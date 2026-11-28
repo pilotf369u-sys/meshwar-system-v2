@@ -6,6 +6,19 @@ import {createClient} from 'npm:@supabase/supabase-js@2';
 const permittedOrigins=(Deno.env.get('KINTO_G16_ORDER_CONTEXT_ALLOWED_ORIGINS')||'')
  .split(',').map(x=>x.trim()).filter(Boolean);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Match the existing employee dashboard's orders/manage_orders capability.
+// A malformed permissions object fails closed; legacy absent permissions retain
+// the dashboard's default order access. No browser-supplied permission is used.
+function canReadOrders(raw:unknown){
+ if(raw==null||raw==='')return true;
+ let value:unknown=raw;
+ if(typeof value==='string'){
+  try{value=JSON.parse(value)}catch{return false}
+ }
+ if(!value||typeof value!=='object'||Array.isArray(value))return false;
+ const p=value as Record<string,unknown>;
+ return p.orders!==false&&p.manage_orders!==false;
+}
 const allowedStates=new Set(['تمت الموافقة - بانتظار الدفع','تمت الموافقة']);
 const currencies=new Set(['IQD','USD']);
 // Production orders.customer_id is TEXT; accept existing non-UUID IDs while
@@ -52,6 +65,8 @@ Deno.serve(async request=>{
   const role=String(actor?.employee?.role||'').trim().toLowerCase();
   if(authError||actor?.ok!==true||!['employee','موظف'].includes(role))
    return output(403,{ok:false,error:'EMPLOYEE_DENIED'},origin);
+  if(!canReadOrders(actor?.employee?.permissions))
+   return output(403,{ok:false,error:'ORDER_PERMISSION_DENIED'},origin);
   const {data:order,error:orderError}=await sb.from('orders')
    .select('id,order_code,customer_id,status,currency,delivery_payment_type')
    .eq('id',orderId).maybeSingle();
