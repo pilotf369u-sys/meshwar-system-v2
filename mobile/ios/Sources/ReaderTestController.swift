@@ -114,7 +114,13 @@ final class ReaderTestController: UIViewController, WKNavigationDelegate {
                 guard let self = self else { return }
                 self.reviewService = nil
                 guard case .success(let quote) = result, quote.amount == "35750", quote.currency == "IQD",
-                      quote.title.contains("KINTO TEST") else { self.finish("FAIL: product review integration"); return }
+                      quote.title.contains("KINTO TEST"), quote.productURL == sample.page,
+                      quote.sourcePrice == "1000" else { self.finish("FAIL: product review integration"); return }
+                // This is a fixture: it must never become a sendable order.
+                let key = UUID().uuidString
+                guard (try? quote.makeDraft(quantity: 1, confirmed: true, requestKey: key, fixture: true)) == nil,
+                      (try? quote.makeDraft(quantity: 1, confirmed: false, requestKey: key, fixture: true)) == nil
+                else { self.finish("FAIL: synthetic draft accepted"); return }
                 self.advance()
             }
             return
