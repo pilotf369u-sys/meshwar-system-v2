@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../supabase/functions/kinto-g16-employee-order-context-read-v1/index.ts'),'utf8');
 function boot(){
- const js=source.replace(/^import .*;\s*/m,'')
+ const js=source.replace('const deployLocked=true;','const deployLocked=false;').replace(/^import .*;\s*/m,'')
   .replace('function output(status:number,data:unknown,origin:string)','function output(status,data,origin)')
   .replace('function validCustomerId(v:unknown)','function validCustomerId(v)')
  .replace('function canReadOrders(raw:unknown)','function canReadOrders(raw)')
@@ -84,4 +84,9 @@ test('context CORS OPTIONS 204 has no body (Deno Response contract)',()=>{
  assert.ok(source.includes('new Response(status===204?null:JSON.stringify('));
  assert.throws(()=>new Response(JSON.stringify({ok:true}),{status:204}),TypeError);
  assert.equal(new Response(null,{status:204}).status,204);
+});
+
+test('production G16 initial deployment is hard-locked regardless of server secrets',()=>{
+ assert.match(source,/const deployLocked=true;/);
+ assert.match(source,/if\(deployLocked \|\| Deno\.env\.get\('/);
 });
