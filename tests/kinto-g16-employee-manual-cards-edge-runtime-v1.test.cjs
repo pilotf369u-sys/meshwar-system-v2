@@ -55,3 +55,10 @@ test('bank account catalogue is denied to staff without order permissions',async
   assert.equal(h.reads(),0);
  }
 });
+
+test('cards CORS OPTIONS 204 has no body (Deno Response contract)',()=>{
+ assert.match(source,/if\([^\n]*method==='OPTIONS'\)/);
+ assert.ok(source.includes('new Response(status===204?null:JSON.stringify('));
+ assert.throws(()=>new Response(JSON.stringify({ok:true}),{status:204}),TypeError);
+ assert.equal(new Response(null,{status:204}).status,204);
+});
