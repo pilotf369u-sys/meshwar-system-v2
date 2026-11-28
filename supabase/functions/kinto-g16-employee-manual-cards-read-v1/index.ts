@@ -2,6 +2,8 @@
 // REVIEW ONLY — NOT DEPLOYED. Reads existing G16 rows, needs NO SQL migration.
 // Completely separate from current production Edge functions/payment workflows.
 import {createClient} from 'npm:@supabase/supabase-js@2';
+// Intentionally hard-locked for initial production deployment; cannot be enabled by secrets.
+const deployLocked=true;
 const allowed=(Deno.env.get('KINTO_G16_CARDS_ALLOWED_ORIGINS')||'')
  .split(',').map(x=>x.trim()).filter(Boolean);
 // Match the existing employee dashboard's orders/manage_orders capability.
@@ -30,7 +32,7 @@ Deno.serve(async req=>{
  const origin=req.headers.get('origin')||'';
  // Disabled by default. Never trust a browser flag to enable this feature.
  // HARD DEPLOY LOCK: explicit production-safe disabled build, independent of all env secrets.
- if(true || Deno.env.get('KINTO_G16_EMPLOYEE_CARDS_READ_APPROVED')!=='true')
+ if(deployLocked || Deno.env.get('KINTO_G16_EMPLOYEE_CARDS_READ_APPROVED')!=='true')
   return response(503,{ok:false,error:'FEATURE_DISABLED'},origin);
  if(!allowed.length||!allowed.includes(origin))
   return response(403,{ok:false,error:'ORIGIN_DENIED'},origin);
