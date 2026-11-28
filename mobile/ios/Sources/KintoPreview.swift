@@ -206,7 +206,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                     do {
                         self.preparedDraft = try quote.makeDraft(quantity: quantity, confirmed: true,
                             requestKey: UUID().uuidString, fixture: false)
-                        self.showDraftMessage("تم تجهيز مسودة محلياً. لم يُرسل الطلب؛ إرساله غير متاح في هذه النسخة.")
+                        self.showDraftMessage("تم تجهيز مسودة مؤقتة تُحذف عند إغلاق المتجر أو مراجعة منتج آخر. لم يُرسل الطلب؛ الإرسال غير متاح في هذه النسخة.")
                     } catch {
                         self.showDraftMessage("تعذر تجهيز المسودة. راجع المنتج وخياراته وأعد المحاولة.")
                     }
