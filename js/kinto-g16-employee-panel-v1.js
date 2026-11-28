@@ -109,7 +109,9 @@
     prepaid:x.invoice?.prepaidMinor,goods:x.invoice?.goodsMinor,
     shipping:x.invoice?.deliveryDueMinor,
     cardId:x.card?.id,recipient:x.card?.recipient_name,
-    account:x.card?.account_reference,label:x.card?.label});
+    account:x.card?.account_reference,label:x.card?.label,
+    bank:x.card?.provider,verifiedAt:x.card?.destination_verified_at,
+    message:x.message});
    if(identity(fresh)!==identity(last)){
     clear();throw Error('INSTRUCTIONS_STALE_PREPARE_AGAIN');
    }
