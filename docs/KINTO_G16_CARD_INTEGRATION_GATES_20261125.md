@@ -190,3 +190,5 @@ The rollback has no external imports and returns HTTP 503 `FEATURE_DISABLED` for
 - To resume after an incident, explicitly reauthorize, restore the original source for each slug from the tested GitHub PR revision and keep the feature flags disabled until revalidated.
 
 **Boundaries:** This is an *endpoint shutdown*, not a database rollback. It does not alter G16 methods, order states, customer chats, P5 or Hostinger. No SQL migration is required for these three read-only functions. If the feature switch already remains disabled, the functions will not access database records in the first place.
+
+**Additional first-release hard lock:** The three new Edge files each contain `const deployLocked=true;` and check it before any request is parsed or database client is created. Thus even a mistakenly preconfigured `*_APPROVED=true` secret cannot activate the first deployment. The emergency replacement remains available for incident response. To run a future live test requires a separately authorized code change and redeployment, not just a secret edit.
