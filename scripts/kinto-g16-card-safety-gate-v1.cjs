@@ -35,7 +35,8 @@ const permitted=[
  /^supabase\/functions\/_shared\/kinto-g16-invoice-quote-v1[.]mjs$/,
  /^supabase\/functions\/_shared\/kinto-g16-emergency-stop-v1[.]ts$/,
  /^tests\/kinto-g16-emergency-stop-v1[.]test[.]cjs$/,
- /^scripts\/kinto-g16-card-safety-gate-v1[.]cjs$/
+ /^scripts\/kinto-g16-card-safety-gate-v1[.]cjs$/,
+ /^scripts\/kinto-g16-live-disabled-probe-v1[.]cjs$/
 ];
 function run(){
  let files;
