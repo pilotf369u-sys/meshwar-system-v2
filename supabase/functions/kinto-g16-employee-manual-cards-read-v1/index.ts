@@ -24,7 +24,7 @@ function response(status:number,body:unknown,origin:string){
   'Access-Control-Allow-Methods':'POST,OPTIONS'
  };
  if(allowed.includes(origin))headers['Access-Control-Allow-Origin']=origin;
- return new Response(JSON.stringify(body),{status,headers});
+ return new Response(status===204?null:JSON.stringify(body),{status,headers});
 }
 Deno.serve(async req=>{
  const origin=req.headers.get('origin')||'';
