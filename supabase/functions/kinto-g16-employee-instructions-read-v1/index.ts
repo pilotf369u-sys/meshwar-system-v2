@@ -52,7 +52,8 @@ function clean(v:unknown,max:number){
 }
 Deno.serve(async req=>{
  const origin=req.headers.get('origin')||'';
- if(Deno.env.get('KINTO_G16_INSTRUCTIONS_APPROVED')!=='true')
+ // HARD DEPLOY LOCK: explicit production-safe disabled build, independent of all env secrets.
+ if(true || Deno.env.get('KINTO_G16_INSTRUCTIONS_APPROVED')!=='true')
   return reply(503,{ok:false,error:'FEATURE_DISABLED'},origin);
  if(!origins.length||!origins.includes(origin))
   return reply(403,{ok:false,error:'ORIGIN_DENIED'},origin);
