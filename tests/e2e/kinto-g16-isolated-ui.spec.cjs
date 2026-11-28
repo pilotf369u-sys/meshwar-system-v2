@@ -20,7 +20,7 @@ test.beforeAll(async()=>{
 <script>
 let cloudOrders=[{id:'${ORDER}',order_code:'KN-000160',
  status:'تمت الموافقة - بانتظار الدفع',delivery_payment_type:'paid_prepaid'}];
-window.__g16Test={changed:false,invocations:[],clipboard:[]};
+window.__g16Test={changed:false,changedMessage:false,changedBank:false,changedVerification:false,invocations:[],clipboard:[]};
 function employeeChatTokenV61(){return 'x'.repeat(40)}
 async function ensureEmployeeSupabase(){return {functions:{invoke:async(name,request)=>{
  const b=request.body;window.__g16Test.invocations.push({name,action:b.action});
@@ -33,10 +33,10 @@ async function ensureEmployeeSupabase(){return {functions:{invoke:async(name,req
   const amount=window.__g16Test.changed?240000:233000;
   const account=window.__g16Test.changed?'ALTERED-ACCOUNT':'TEST-12345';
   return {data:{ok:true,orderCode:'KN-000160',mode:b.mode,
-   message:'KINTO | تسديد الطلب KN-000160\\nالمبلغ المعتمد '+amount+' IQD\\nالحساب '+account,
-   card:{id:'${CARD}',method_type:'manual',is_enabled:true,provider:'مصرف تجريبي',
+   message:'KINTO | تسديد الطلب KN-000160\\nالمبلغ المعتمد '+amount+' IQD\\nالحساب '+account+(window.__g16Test.changedMessage?' UPDATED TERMS':''),
+   card:{id:'${CARD}',method_type:'manual',is_enabled:true,provider:window.__g16Test.changedBank?'مصرف جديد':'مصرف تجريبي',
     label:'بطاقة معتمدة للتجربة',recipient_name:'مستفيد تجريبي',account_reference:account,
-    destination_verified_at:'2026-11-27T10:00:00Z'},
+    destination_verified_at:window.__g16Test.changedVerification?'2026-11-28T10:00:00Z':'2026-11-27T10:00:00Z'},
    invoice:{orderCode:'KN-000160',version:'2026-11-27T10:00:00Z',
     currency:'IQD',amountMinor:amount,prepaidMinor:amount,goodsMinor:218000,
     deliveryDueMinor:15000,source:'server_readonly_v94_parity',serverVerified:true,
@@ -94,3 +94,18 @@ test('exports WebP image only after employee click, without upload or order muta
  expect(trace.every(x=>x.name.includes('employee-'))).toBeTruthy();
  expect(trace.filter(x=>x.name.includes('instructions')).length).toBe(2);
 });
+
+for(const [field,description] of [
+ ['changedMessage','message text'],['changedBank','bank name'],['changedVerification','account verification timestamp']
+]){
+ test('stale '+description+' cannot be silently copied',async({page})=>{
+  await page.goto(`http://127.0.0.1:${port}/employee-dashboard.html?kintoG16Preview=1`);
+  await page.getByRole('button',{name:'تعليمات الدفع — اختبار'}).click();
+  await page.getByRole('button',{name:'تجهيز التعليمات'}).click();
+  await page.evaluate(field=>{window.__g16Test[field]=true},field);
+  await page.getByRole('button',{name:'نسخ التعليمات'}).click();
+  await expect(page.getByText(/INSTRUCTIONS_STALE_PREPARE_AGAIN/)).toBeVisible();
+  await expect(page.getByRole('button',{name:'نسخ التعليمات'})).toBeDisabled();
+  await expect(page.getByRole('button',{name:'حفظ صورة البطاقة'})).toBeDisabled();
+ });
+}
