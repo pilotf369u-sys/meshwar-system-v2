@@ -3,6 +3,16 @@ import WebKit
 
 struct ReviewedQuote {
     let title: String, options: String, amount: String, currency: String
+    let productURL: String, sourcePrice: String, image: String, size: String, color: String
+
+    // Local preparation only; the customer must confirm choices explicitly.
+    func makeDraft(quantity: Int, confirmed: Bool, requestKey: String, fixture: Bool) throws -> WorldOrderHandoff.Draft {
+        let draft = WorldOrderHandoff.Draft(url: productURL, title: title, image: image,
+            price: sourcePrice, size: size, color: color, requestKey: requestKey,
+            quantity: quantity, optionsConfirmed: confirmed, fixture: fixture)
+        _ = try WorldOrderHandoff.reviewURL(draft)
+        return draft
+    }
 }
 
 // Preview-only. No account data, JavaScript bridge, draft storage or order submission.
@@ -148,7 +158,10 @@ final class ProductReviewService: NSObject, WKNavigationDelegate, URLSessionTask
                       finalOptions == (options as NSDictionary),
                       final["title"] as? String == title else { self?.fail(); return }
                 let values = ["size", "color"].compactMap { options[$0] as? String }.filter { !$0.isEmpty }
-                self.finish(.success(ReviewedQuote(title: title, options: values.joined(separator: " • "), amount: amount, currency: currency)))
+                self.finish(.success(ReviewedQuote(title: title, options: values.joined(separator: " • "),
+                    amount: amount, currency: currency, productURL: self.page,
+                    sourcePrice: finalPrice.stringValue, image: final["image"] as? String ?? "",
+                    size: options["size"] as? String ?? "", color: options["color"] as? String ?? "")))
             }
         }
     }
