@@ -5,18 +5,22 @@ function boot(){
  const js=source.replace(/^import .*;\s*/m,'')
   .replace('function output(status:number,data:unknown,origin:string)','function output(status,data,origin)')
   .replace('function validCustomerId(v:unknown)','function validCustomerId(v)')
+ .replace('function canReadOrders(raw:unknown)','function canReadOrders(raw)')
+ .replace('let value:unknown=raw;','let value=raw;')
+ .replace('const p=value as Record<string,unknown>;','const p=value;')
   .replace('const headers:Record<string,string>','const headers')
   .replace('let body:Record<string,unknown>;','let body;')
   .replace('const value:unknown','const value')
   .replace('body=value as Record<string,unknown>;','body=value;');
  let handler,enabled=false,role='employee',orderStatus='تمت الموافقة - بانتظار الدفع',reads=0,
+ permissions=undefined,
  customerId='99999999-2222-3333-4444-555555555555';
  const origin='https://shopkinto.com',id='11111111-2222-3333-4444-555555555555';
  class ResponseMock{constructor(body,opts){this.body=body;this.status=opts.status}}
  const deno={env:{get(key){return({KINTO_G16_ORDER_CONTEXT_APPROVED:enabled?'true':'false',
   KINTO_G16_ORDER_CONTEXT_ALLOWED_ORIGINS:origin,SUPABASE_URL:'https://example.invalid',
   SUPABASE_SERVICE_ROLE_KEY:'mock'})[key]}},serve(fn){handler=fn}};
- const sb={rpc:async()=>({data:{ok:true,employee:{role}},error:null}),from(table){
+ const sb={rpc:async()=>({data:{ok:true,employee:{role,permissions}},error:null}),from(table){
   assert.equal(table,'orders');reads++;
   return {select(fields){assert.doesNotMatch(fields,/total_price|delivery_fee|discount/);return this},
    eq(){return this},async maybeSingle(){return {data:{id,order_code:'KN-000160',
@@ -28,7 +32,7 @@ function boot(){
   text:async()=>JSON.stringify({action:'read_approved_order_context',
    session_token:'x'.repeat(40),order_id:id})});
  return {call:at=>handler(request(at)),enable(){enabled=true},setRole:v=>{role=v},
-  setStatus:v=>{orderStatus=v},setCustomerId:v=>{customerId=v},reads:()=>reads};
+  setStatus:v=>{orderStatus=v},setCustomerId:v=>{customerId=v},setPermissions:v=>{permissions=v},reads:()=>reads};
 }
 test('disabled by default; no DB read',async()=>{
  const r=boot();assert.equal((await r.call()).status,503);assert.equal(r.reads(),0);
@@ -62,5 +66,15 @@ test('bad customer identifiers block order-context release',async()=>{
   const result=await r.call();
   assert.equal(result.status,409,JSON.stringify(identifier));
   assert.equal(JSON.parse(result.body).error,'ORDER_NOT_ELIGIBLE');
+ }
+});
+
+test('read-only order context denies employee lacking order permissions without data reads',async()=>{
+ for(const p of [{orders:false},{manage_orders:false},'no-json',[]]){
+  const h=boot();h.enable();h.setPermissions(p);
+  const response=await h.call();
+  assert.equal(response.status,403,JSON.stringify(p));
+  assert.equal(JSON.parse(response.body).error,'ORDER_PERMISSION_DENIED');
+  assert.equal(h.reads(),0);
  }
 });
