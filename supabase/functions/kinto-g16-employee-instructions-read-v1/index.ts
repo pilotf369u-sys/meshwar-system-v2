@@ -4,6 +4,8 @@
 // Employee manually copies/sends the verified text.
 // DOES NOT send automatically, modify checkout, mark paid, or deduct inventory.
 import {createClient} from 'npm:@supabase/supabase-js@2';
+// Intentionally hard-locked for initial production deployment; cannot be enabled by secrets.
+const deployLocked=true;
 import {derive} from '../_shared/kinto-g16-invoice-quote-v1.mjs';
 const origins=(Deno.env.get('KINTO_G16_INSTRUCTIONS_ALLOWED_ORIGINS')||'')
  .split(',').map(x=>x.trim()).filter(Boolean);
@@ -53,7 +55,7 @@ function clean(v:unknown,max:number){
 Deno.serve(async req=>{
  const origin=req.headers.get('origin')||'';
  // HARD DEPLOY LOCK: explicit production-safe disabled build, independent of all env secrets.
- if(true || Deno.env.get('KINTO_G16_INSTRUCTIONS_APPROVED')!=='true')
+ if(deployLocked || Deno.env.get('KINTO_G16_INSTRUCTIONS_APPROVED')!=='true')
   return reply(503,{ok:false,error:'FEATURE_DISABLED'},origin);
  if(!origins.length||!origins.includes(origin))
   return reply(403,{ok:false,error:'ORIGIN_DENIED'},origin);
