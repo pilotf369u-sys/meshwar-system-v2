@@ -78,3 +78,10 @@ test('read-only order context denies employee lacking order permissions without 
   assert.equal(h.reads(),0);
  }
 });
+
+test('context CORS OPTIONS 204 has no body (Deno Response contract)',()=>{
+ assert.match(source,/if\([^\n]*method==='OPTIONS'\)/);
+ assert.ok(source.includes('new Response(status===204?null:JSON.stringify('));
+ assert.throws(()=>new Response(JSON.stringify({ok:true}),{status:204}),TypeError);
+ assert.equal(new Response(null,{status:204}).status,204);
+});
