@@ -32,7 +32,7 @@ function output(status:number,data:unknown,origin:string){
   'Vary':'Origin','Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info',
   'Access-Control-Allow-Methods':'POST,OPTIONS'};
  if(permittedOrigins.includes(origin))headers['Access-Control-Allow-Origin']=origin;
- return new Response(JSON.stringify(data),{status,headers});
+ return new Response(status===204?null:JSON.stringify(data),{status,headers});
 }
 Deno.serve(async request=>{
  const origin=request.headers.get('origin')||'';
