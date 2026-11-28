@@ -29,7 +29,8 @@ function response(status:number,body:unknown,origin:string){
 Deno.serve(async req=>{
  const origin=req.headers.get('origin')||'';
  // Disabled by default. Never trust a browser flag to enable this feature.
- if(Deno.env.get('KINTO_G16_EMPLOYEE_CARDS_READ_APPROVED')!=='true')
+ // HARD DEPLOY LOCK: explicit production-safe disabled build, independent of all env secrets.
+ if(true || Deno.env.get('KINTO_G16_EMPLOYEE_CARDS_READ_APPROVED')!=='true')
   return response(503,{ok:false,error:'FEATURE_DISABLED'},origin);
  if(!allowed.length||!allowed.includes(origin))
   return response(403,{ok:false,error:'ORIGIN_DENIED'},origin);
