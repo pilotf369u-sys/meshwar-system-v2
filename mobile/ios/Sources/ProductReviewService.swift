@@ -1,7 +1,7 @@
 import Foundation
 import WebKit
 
-struct ReviewedQuote {
+struct ReviewedQuote: Equatable {
     let title: String, options: String, amount: String, currency: String
     let productURL: String, sourcePrice: String, image: String, size: String, color: String
 
