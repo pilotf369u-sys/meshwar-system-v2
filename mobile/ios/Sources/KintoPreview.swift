@@ -174,6 +174,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     @objc private func reviewProduct() {
         guard productReview == nil else { return }
+        preparedDraft = nil
         navigationItem.rightBarButtonItem?.isEnabled = false
         let task = ProductReviewService()
         productReview = task
