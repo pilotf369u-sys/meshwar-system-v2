@@ -6,7 +6,7 @@ const shared=fs.readFileSync(path.join(root,'supabase/functions/_shared/kinto-g1
  .replace('export function derive(order,mode)','function derive(order,mode)');
 const derive=new Function(shared+'\nreturn derive;')();
 function harness(){
- const js=source.replace(/^import .*;\s*/gm,'')
+ const js=source.replace('const deployLocked=true;','const deployLocked=false;').replace(/^import .*;\s*/gm,'')
  .replace('const modeTypes:Record<string,string>','const modeTypes')
  .replace('function reply(status:number,payload:unknown,origin:string)','function reply(status,payload,origin)')
  .replace('function formatted(amount:number,currency:string)','function formatted(amount,currency)')
@@ -155,4 +155,9 @@ test('instructions CORS OPTIONS 204 has no body (Deno Response contract)',()=>{
  assert.ok(source.includes('new Response(status===204?null:JSON.stringify('));
  assert.throws(()=>new Response(JSON.stringify({ok:true}),{status:204}),TypeError);
  assert.equal(new Response(null,{status:204}).status,204);
+});
+
+test('production G16 initial deployment is hard-locked regardless of server secrets',()=>{
+ assert.match(source,/const deployLocked=true;/);
+ assert.match(source,/if\(deployLocked \|\| Deno\.env\.get\('/);
 });
