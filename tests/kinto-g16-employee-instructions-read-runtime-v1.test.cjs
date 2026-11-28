@@ -13,12 +13,15 @@ function harness(){
  .replace('const headers:Record<string,string>','const headers')
  .replace('function clean(v:unknown,max:number)','function clean(v,max)')
  .replace('function validCustomerId(v:unknown)','function validCustomerId(v)')
+ .replace('function canReadOrders(raw:unknown)','function canReadOrders(raw)')
+ .replace('let value:unknown=raw;','let value=raw;')
+ .replace('const p=value as Record<string,unknown>;','const p=value;')
  .replace('let body:Record<string,unknown>;','let body;')
  .replace('const value:unknown','const value')
  .replace('body=value as Record<string,unknown>;','body=value;');
  let handler,enabled=false,role='employee',status='تمت الموافقة - بانتظار الدفع',
  paymentType='paid_prepaid',cardEnabled=true,queries=[],deliveryCurrency='IQD',
- authFailure=false,orderReadFailure=false,cardReadFailure=false,
+ permissions=undefined,authFailure=false,orderReadFailure=false,cardReadFailure=false,
  customerId='99999999-2222-3333-4444-555555555555';
  const origin='https://shopkinto.com',id='11111111-2222-3333-4444-555555555555';
  class MockResponse{constructor(body,init){this.body=body;this.status=init.status}}
@@ -27,7 +30,7 @@ function harness(){
   KINTO_G16_INSTRUCTIONS_ALLOWED_ORIGINS:origin,
   SUPABASE_URL:'https://example.invalid',SUPABASE_SERVICE_ROLE_KEY:'mock'
  })[name]}},serve(fn){handler=fn}};
- const sb={rpc:async()=>authFailure?({data:null,error:{code:'PGRST303'}}):({data:{ok:true,employee:{role}},error:null}),
+ const sb={rpc:async()=>authFailure?({data:null,error:{code:'PGRST303'}}):({data:{ok:true,employee:{role,permissions}},error:null}),
   from(table){queries.push(table);return{select(){return this},eq(){return this},
    async maybeSingle(){
     if((table==='orders'&&orderReadFailure)||(table!=='orders'&&cardReadFailure))
@@ -51,7 +54,7 @@ function harness(){
   paymentType:x=>{paymentType=x},cardEnabled:x=>{cardEnabled=x},
   deliveryCurrency:x=>{deliveryCurrency=x},customerId:x=>{customerId=x},queries:()=>queries,
   failAuth:()=>{authFailure=true},failOrderRead:()=>{orderReadFailure=true},
-  failCardRead:()=>{cardReadFailure=true}};
+  failCardRead:()=>{cardReadFailure=true},permissions:x=>{permissions=x}};
 }
 test('disabled by default with no database reads',async()=>{
  const h=harness();assert.equal((await h.call()).status,503);assert.equal(h.queries().length,0);
@@ -130,5 +133,19 @@ test('empty, control-character, nonstring and oversized customer IDs fail closed
   assert.equal(response.status,409,JSON.stringify(identifier));
   assert.equal(JSON.parse(response.body).error,'ORDER_NOT_ELIGIBLE');
   assert.deepEqual(h.queries(),['orders']);
+ }
+});
+
+test('order permissions checked server-side before reading order or bank data',async()=>{
+ for(const p of [{orders:false},{manage_orders:false},'{"orders":false}','not-json',[]]){
+  const h=harness();h.enable();h.permissions(p);
+  const result=await h.call();
+  assert.equal(result.status,403,JSON.stringify(p));
+  assert.equal(JSON.parse(result.body).error,'ORDER_PERMISSION_DENIED');
+  assert.deepEqual(h.queries(),[]);
+ }
+ for(const p of [null,{orders:true},{manage_orders:true}]){
+  const h=harness();h.enable();h.permissions(p);
+  assert.equal((await h.call()).status,200,JSON.stringify(p));
  }
 });
