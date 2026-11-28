@@ -33,6 +33,8 @@ const permitted=[
  /^supabase\/functions\/kinto-g16-employee-order-context-read-v1\/index[.]ts$/,
  /^supabase\/functions\/kinto-g16-employee-instructions-read-v1\/index[.]ts$/,
  /^supabase\/functions\/_shared\/kinto-g16-invoice-quote-v1[.]mjs$/,
+ /^supabase\/functions\/_shared\/kinto-g16-emergency-stop-v1[.]ts$/,
+ /^tests\/kinto-g16-emergency-stop-v1[.]test[.]cjs$/,
  /^scripts\/kinto-g16-card-safety-gate-v1[.]cjs$/
 ];
 function run(){
