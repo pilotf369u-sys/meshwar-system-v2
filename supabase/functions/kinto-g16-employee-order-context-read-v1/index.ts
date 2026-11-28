@@ -3,6 +3,8 @@
 // This is NOT a final invoice quote; receiving this proof must NEVER enable
 // transferring an amount until a separately trusted invoice provider exists.
 import {createClient} from 'npm:@supabase/supabase-js@2';
+// Intentionally hard-locked for initial production deployment; cannot be enabled by secrets.
+const deployLocked=true;
 const permittedOrigins=(Deno.env.get('KINTO_G16_ORDER_CONTEXT_ALLOWED_ORIGINS')||'')
  .split(',').map(x=>x.trim()).filter(Boolean);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -37,7 +39,7 @@ function output(status:number,data:unknown,origin:string){
 Deno.serve(async request=>{
  const origin=request.headers.get('origin')||'';
  // HARD DEPLOY LOCK: explicit production-safe disabled build, independent of all env secrets.
- if(true || Deno.env.get('KINTO_G16_ORDER_CONTEXT_APPROVED')!=='true')
+ if(deployLocked || Deno.env.get('KINTO_G16_ORDER_CONTEXT_APPROVED')!=='true')
   return output(503,{ok:false,error:'FEATURE_DISABLED'},origin);
  if(!permittedOrigins.length||!permittedOrigins.includes(origin))
   return output(403,{ok:false,error:'ORIGIN_DENIED'},origin);
