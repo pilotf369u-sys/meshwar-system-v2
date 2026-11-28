@@ -13,6 +13,7 @@ on:
       - 'tests/kinto-*.test.cjs'
       - 'tests/e2e/kinto-g16-isolated-ui.spec.cjs'
       - 'scripts/kinto-g16-card-safety-gate-v1.cjs'
+      - 'scripts/kinto-g16-live-disabled-probe-v1.cjs'
       - '.github/workflows/kinto-g16-isolated-gate.yml'
   workflow_dispatch:
 permissions:
@@ -56,3 +57,5 @@ jobs:
         run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
       - name: Run opt-in employee panel Chromium interaction tests
         run: npx playwright test tests/e2e/kinto-g16-isolated-ui.spec.cjs --project=chromium
+      - name: Probe deployed G16 is actually disabled (3 unauthenticated GETs only)
+        run: node scripts/kinto-g16-live-disabled-probe-v1.cjs
