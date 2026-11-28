@@ -165,3 +165,28 @@ The original no-amount interim mode has been superseded **for strictly supported
 - Existing dashboard order access is globally scoped for staff allowed to manage orders; these guards mirror its current capability model, not a newly invented per-order assignment restriction. Scope is not proven safe for future branch-specific/staff-specific order ownership; revisit before enabling a narrower access model.
 - Endpoints still off by default and not deployed. No database query, SQL, migration, payment status write, rollout, or `main`/Hostinger change occurred during this audit.
 - Before production activation, obtain separately authorized real-runtime proof with a verified employee account, no payment state change, no customer messaging, and a documented abort/rollback. Automated mocked-browser or synthetic finance parity tests do not replace that evidence.
+
+## Authorized disabled deployment and emergency stop — 2026-11-28
+
+**User-authorized scope:** Deploy ONLY the three *new* functions listed below, with feature switches off by default; never update existing `kinto-payment-security-g16` or `kinto-payment-p5`, any existing orders/payments SQL, or Hostinger.
+
+New functions:
+1. `kinto-g16-employee-manual-cards-read-v1`
+2. `kinto-g16-employee-order-context-read-v1`
+3. `kinto-g16-employee-instructions-read-v1`
+
+Feature switches (all must be EXACTLY `true` for their respective function to read data; otherwise the function responds with `FEATURE_DISABLED` before any DB request):
+- `KINTO_G16_EMPLOYEE_CARDS_READ_APPROVED`
+- `KINTO_G16_ORDER_CONTEXT_APPROVED`
+- `KINTO_G16_INSTRUCTIONS_APPROVED`
+
+**Emergency-stop code ready:** `supabase/functions/_shared/kinto-g16-emergency-stop-v1.ts`.
+The rollback has no external imports and returns HTTP 503 `FEATURE_DISABLED` for every method, with `Cache-Control: no-store`, and never connects to Supabase or updates any table.
+
+**Emergency procedure** if an unexpected behavior is found:
+- Leave the client feature off (no `?kintoG16Preview=1`). The server feature switches have not been activated.
+- Use Supabase's Edge Function deployment action to deploy the **exact contents** of `supabase/functions/_shared/kinto-g16-emergency-stop-v1.ts` to EACH new function slug above, as its `index.ts` with `verify_jwt=false`. Do not touch legacy functions.
+- Confirm each slug's source is the emergency-stub and metadata status is ACTIVE; optionally one GET per slug must yield HTTP 503 `FEATURE_DISABLED`. No database write or real customer test.
+- To resume after an incident, explicitly reauthorize, restore the original source for each slug from the tested GitHub PR revision and keep the feature flags disabled until revalidated.
+
+**Boundaries:** This is an *endpoint shutdown*, not a database rollback. It does not alter G16 methods, order states, customer chats, P5 or Hostinger. No SQL migration is required for these three read-only functions. If the feature switch already remains disabled, the functions will not access database records in the first place.
