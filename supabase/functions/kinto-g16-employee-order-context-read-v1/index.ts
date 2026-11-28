@@ -36,7 +36,8 @@ function output(status:number,data:unknown,origin:string){
 }
 Deno.serve(async request=>{
  const origin=request.headers.get('origin')||'';
- if(Deno.env.get('KINTO_G16_ORDER_CONTEXT_APPROVED')!=='true')
+ // HARD DEPLOY LOCK: explicit production-safe disabled build, independent of all env secrets.
+ if(true || Deno.env.get('KINTO_G16_ORDER_CONTEXT_APPROVED')!=='true')
   return output(503,{ok:false,error:'FEATURE_DISABLED'},origin);
  if(!permittedOrigins.length||!permittedOrigins.includes(origin))
   return output(403,{ok:false,error:'ORIGIN_DENIED'},origin);
