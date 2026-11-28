@@ -203,15 +203,35 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                         self?.showDraftMessage("أدخل كمية صحيحة من 1 إلى 99.")
                         return
                     }
-                    do {
-                        self.preparedDraft = try quote.makeDraft(quantity: quantity, confirmed: true,
-                            requestKey: UUID().uuidString, fixture: false)
-                        self.showDraftMessage("تم تجهيز مسودة مؤقتة تُحذف عند إغلاق المتجر أو مراجعة منتج آخر. لم يُرسل الطلب؛ الإرسال غير متاح في هذه النسخة.")
-                    } catch {
-                        self.showDraftMessage("تعذر تجهيز المسودة. راجع المنتج وخياراته وأعد المحاولة.")
-                    }
+                    self.confirmCurrentProduct(quote, quantity: quantity)
                 })
                 self.present(alert, animated: true)
+            }
+        }
+    }
+
+    // The customer may leave the confirmation dialog open while a store or
+    // KINTO pricing changes. Re-read both before preparing any draft.
+    private func confirmCurrentProduct(_ expected: ReviewedQuote, quantity: Int) {
+        guard productReview == nil else { return }
+        navigationItem.rightBarButtonItem?.isEnabled = false
+        let task = ProductReviewService()
+        productReview = task
+        task.review(browser) { [weak self] result in
+            guard let self = self else { return }
+            self.productReview = nil
+            self.navigationItem.rightBarButtonItem?.isEnabled = true
+            guard self.viewIfLoaded?.window != nil,
+                  case .success(let current) = result, current == expected else {
+                self.showDraftMessage("تغيّر المنتج أو خياراته أو سعره. راجعه مجدداً قبل التأكيد.")
+                return
+            }
+            do {
+                self.preparedDraft = try current.makeDraft(quantity: quantity, confirmed: true,
+                    requestKey: UUID().uuidString, fixture: false)
+                self.showDraftMessage("تم تجهيز مسودة مؤقتة تُحذف عند إغلاق المتجر أو مراجعة منتج آخر. لم يُرسل الطلب؛ الإرسال غير متاح في هذه النسخة.")
+            } catch {
+                self.showDraftMessage("تعذر تجهيز المسودة. راجع المنتج وخياراته وأعد المحاولة.")
             }
         }
     }
