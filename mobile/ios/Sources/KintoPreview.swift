@@ -221,8 +221,8 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             guard let self = self else { return }
             self.productReview = nil
             self.navigationItem.rightBarButtonItem?.isEnabled = true
-            guard self.viewIfLoaded?.window != nil,
-                  case .success(let current) = result, current == expected else {
+            guard self.viewIfLoaded?.window != nil else { return }
+            guard case .success(let current) = result, current == expected else {
                 self.showDraftMessage("تغيّر المنتج أو خياراته أو سعره. راجعه مجدداً قبل التأكيد.")
                 return
             }
