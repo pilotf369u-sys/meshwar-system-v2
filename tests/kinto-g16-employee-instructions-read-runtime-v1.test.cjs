@@ -149,3 +149,10 @@ test('order permissions checked server-side before reading order or bank data',a
   assert.equal((await h.call()).status,200,JSON.stringify(p));
  }
 });
+
+test('instructions CORS OPTIONS 204 has no body (Deno Response contract)',()=>{
+ assert.match(source,/if\([^\n]*method==='OPTIONS'\)/);
+ assert.ok(source.includes('new Response(status===204?null:JSON.stringify('));
+ assert.throws(()=>new Response(JSON.stringify({ok:true}),{status:204}),TypeError);
+ assert.equal(new Response(null,{status:204}).status,204);
+});
