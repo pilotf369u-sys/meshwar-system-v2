@@ -41,6 +41,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private var invoiceTestState = "initial"
 #endif
     private var productReview: ProductReviewService?
+    private var preparedDraft: WorldOrderHandoff.Draft?
     private var supportTapAt: TimeInterval = 0
     private var supportTapPage: String?
     private let supportWorld = WKContentWorld.world(name: "KINTO.SupportGesture")
@@ -180,17 +181,44 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             guard let self = self else { return }
             self.productReview = nil
             self.navigationItem.rightBarButtonItem?.isEnabled = true
-            let message: String
             switch result {
-            case .success(let quote):
-                message = quote.title + "\n" + quote.options + "\nالسعر: " + quote.amount + " " + quote.currency + "\nالشحن يحدده الموظف بعد المراجعة.\nلا يُطلب المنتج إلا بعد الدفع وحسب توفره.\nإرسال الطلب غير متاح في هذه النسخة الأولية."
             case .failure:
-                message = "تعذر التحقق من المنتج أو سعره. اختر منتجًا وخياراته وأعد المحاولة."
+                let alert = UIAlertController(title: "مراجعة المنتج", message: "تعذر التحقق من المنتج أو سعره. اختر منتجًا وخياراته وأعد المحاولة.", preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "حسنًا", style: .cancel))
+                self.present(alert, animated: true)
+            case .success(let quote):
+                let details = quote.title + "\n" + quote.options + "\nسعر القطعة: " + quote.amount + " " + quote.currency + "\nالشحن يحدده الموظف بعد المراجعة.\nلا يُطلب المنتج إلا بعد الدفع وحسب توفره."
+                let alert = UIAlertController(title: "تأكيد المنتج", message: details, preferredStyle: .alert)
+                alert.addTextField { field in
+                    field.placeholder = "الكمية"
+                    field.text = "1"
+                    field.keyboardType = .numberPad
+                    field.accessibilityLabel = "الكمية"
+                }
+                alert.addAction(UIAlertAction(title: "إلغاء", style: .cancel))
+                alert.addAction(UIAlertAction(title: "تأكيد الخيارات وتجهيز المسودة", style: .default) { [weak self, weak alert] _ in
+                    guard let self = self, let raw = alert?.textFields?.first?.text,
+                          let quantity = Int(raw), (1...99).contains(quantity) else {
+                        self?.showDraftMessage("أدخل كمية صحيحة من 1 إلى 99.")
+                        return
+                    }
+                    do {
+                        self.preparedDraft = try quote.makeDraft(quantity: quantity, confirmed: true,
+                            requestKey: UUID().uuidString, fixture: false)
+                        self.showDraftMessage("تم تجهيز مسودة محلياً. لم يُرسل الطلب؛ إرساله غير متاح في هذه النسخة.")
+                    } catch {
+                        self.showDraftMessage("تعذر تجهيز المسودة. راجع المنتج وخياراته وأعد المحاولة.")
+                    }
+                })
+                self.present(alert, animated: true)
             }
-            let alert = UIAlertController(title: "مراجعة المنتج", message: message, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "حسنًا", style: .cancel))
-            self.present(alert, animated: true)
         }
+    }
+
+    private func showDraftMessage(_ message: String) {
+        let alert = UIAlertController(title: "مسودة المنتج", message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "حسنًا", style: .cancel))
+        present(alert, animated: true)
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
