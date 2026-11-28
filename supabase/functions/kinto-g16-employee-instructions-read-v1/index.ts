@@ -38,7 +38,7 @@ function reply(status:number,payload:unknown,origin:string){
   'Vary':'Origin','Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info',
   'Access-Control-Allow-Methods':'POST,OPTIONS'};
  if(origins.includes(origin))headers['Access-Control-Allow-Origin']=origin;
- return new Response(JSON.stringify(payload),{status,headers});
+ return new Response(status===204?null:JSON.stringify(payload),{status,headers});
 }
 function formatted(amount:number,currency:string){
  return new Intl.NumberFormat('en-US',{
