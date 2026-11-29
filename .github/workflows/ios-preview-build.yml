@@ -83,6 +83,17 @@ jobs:
           test ! -e "$OUT/pricing-fixture.json"
           if compgen -G "$OUT/fixture-*.html" > /dev/null; then exit 1; fi
           echo "Unsigned restricted candidate; not approved for TestFlight or App Store."
+      - name: Build Xcode project for iPhone without signing
+        run: |
+          xcodebuild -project mobile/ios/KintoPreview.xcodeproj -target KintoPreview \
+            -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO \
+            SYMROOT="$RUNNER_TEMP/KintoXcodeBuild" build
+          APP="$RUNNER_TEMP/KintoXcodeBuild/Release-iphoneos/KintoPreview.app"
+          test -f "$APP/KintoPreview"
+          xcrun lipo "$APP/KintoPreview" -verify_arch arm64
+          if /usr/bin/strings "$APP/KintoPreview" | grep -E -- '--isolation-test|--invoice-test|--reader-test|KINTO SYNTHETIC INVOICE'; then exit 1; fi
+          test ! -e "$APP/pricing-fixture.json"
+          if compgen -G "$APP/fixture-*.html" > /dev/null; then exit 1; fi
       - name: Install and launch on simulator
         run: |
           DEVICE="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for runtime,items in d["devices"].items() if "iOS" in runtime for x in items if x["name"].startswith("iPhone")))')"
