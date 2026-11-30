@@ -45,6 +45,9 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private var supportTapAt: TimeInterval = 0
     private var supportTapPage: String?
     private let supportWorld = WKContentWorld.world(name: "KINTO.SupportGesture")
+#if !KINTO_DISTRIBUTION_CANDIDATE
+    private var onDraftReady: ((WorldOrderHandoff.Draft) -> Void)?
+#endif
     init(mode: Mode) { self.mode = mode; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("init(coder:) is unsupported") }
 
@@ -136,7 +139,14 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     private func openRetailer(_ url: URL) {
         guard presentedViewController == nil else { return }
-        let panel = UINavigationController(rootViewController: BrowserController(mode: .retailer(url)))
+        let retailer = BrowserController(mode: .retailer(url))
+#if !KINTO_DISTRIBUTION_CANDIDATE
+        retailer.onDraftReady = { [weak self, weak retailer] draft in
+            guard let self = self, let retailer = retailer else { return }
+            self.transferExperimentalDraft(draft, from: retailer)
+        }
+#endif
+        let panel = UINavigationController(rootViewController: retailer)
         present(panel, animated: true)
     }
 
@@ -229,12 +239,52 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             do {
                 self.preparedDraft = try current.makeDraft(quantity: quantity, confirmed: true,
                     requestKey: UUID().uuidString, fixture: false)
+#if !KINTO_DISTRIBUTION_CANDIDATE
+                self.offerExperimentalHandoff()
+#else
                 self.showDraftMessage("تم تجهيز مسودة مؤقتة تُحذف عند إغلاق المتجر أو مراجعة منتج آخر. لم يُرسل الطلب؛ الإرسال غير متاح في هذه النسخة.")
+#endif
             } catch {
                 self.showDraftMessage("تعذر تجهيز المسودة. راجع المنتج وخياراته وأعد المحاولة.")
             }
         }
     }
+
+#if !KINTO_DISTRIBUTION_CANDIDATE
+    private func offerExperimentalHandoff() {
+        guard let draft = preparedDraft, let handoff = onDraftReady else {
+            showDraftMessage("تعذر تجهيز الانتقال للمراجعة.")
+            return
+        }
+        let alert = UIAlertController(title: "مراجعة الطلب في KINTO",
+            message: "ستنتقل إلى حساب KINTO لإكمال البيانات والمراجعة. لم يُرسل الطلب بعد.", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "إلغاء", style: .cancel))
+        alert.addAction(UIAlertAction(title: "متابعة المراجعة", style: .default) { _ in handoff(draft) })
+        present(alert, animated: true)
+    }
+
+    private func transferExperimentalDraft(_ draft: WorldOrderHandoff.Draft, from retailer: BrowserController) {
+        guard case .account = mode, let url = try? WorldOrderHandoff.reviewURL(draft),
+              let page = browser.url?.absoluteString, KintoURLPolicy.classify(page) == .account,
+              !browser.isLoading else {
+            retailer.showDraftMessage("تعذر فتح الحساب للمراجعة. تأكد من اتصال KINTO وأعد المحاولة.")
+            return
+        }
+        // Do not replace a pending website draft or guess whether it was submitted.
+        let check = "(() => { try { return !sessionStorage.getItem('kinto_world_review_draft_v1') && !sessionStorage.getItem('kinto_world_pending_handoff_v1'); } catch (_) { return false; } })()"
+        browser.evaluateJavaScript(check) { [weak self, weak retailer] result, error in
+            guard let self = self, let retailer = retailer else { return }
+            guard error == nil, result as? Bool == true, !self.browser.isLoading,
+                  self.browser.url?.absoluteString == page, retailer.viewIfLoaded?.window != nil else {
+                retailer.showDraftMessage("توجد مسودة قيد المراجعة أو تعذر التحقق منها. افتح طلبات KINTO وراجعها قبل المحاولة مجدداً.")
+                return
+            }
+            retailer.dismiss(animated: true) {
+                self.browser.load(URLRequest(url: url))
+            }
+        }
+    }
+#endif
 
     private func showDraftMessage(_ message: String) {
         let alert = UIAlertController(title: "مسودة المنتج", message: message, preferredStyle: .alert)
