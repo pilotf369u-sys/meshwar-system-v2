@@ -32,7 +32,7 @@ async function ensureEmployeeSupabase(){return {functions:{invoke:async(name,req
  if(name==='kinto-g16-employee-instructions-read-v1'){
   const amount=window.__g16Test.changed?240000:233000;
   const account=window.__g16Test.changed?'ALTERED-ACCOUNT':'TEST-12345';
-  return {data:{ok:true,orderCode:'KN-000160',mode:b.mode,
+  return {data:{ok:true,orderCode:'KN-000160',customerId:'customer-fixture',mode:b.mode,
    message:'KINTO | تسديد الطلب KN-000160\\nالمبلغ المعتمد '+amount+' IQD\\nالحساب '+account+(window.__g16Test.changedMessage?' UPDATED TERMS':''),
    card:{id:'${CARD}',method_type:'manual',is_enabled:true,provider:window.__g16Test.changedBank?'مصرف جديد':'مصرف تجريبي',
     label:'بطاقة معتمدة للتجربة',recipient_name:'مستفيد تجريبي',account_reference:account,
