@@ -9,6 +9,14 @@ function money(amount,currency){
  if(!Number.isSafeInteger(amount)||amount<0||!['IQD','USD'].includes(currency))throw Error('INVALID_APPROVED_INVOICE_AMOUNT');
  return new Intl.NumberFormat('en-US',{minimumFractionDigits:currency==='USD'?2:0,maximumFractionDigits:currency==='USD'?2:0}).format(amount/(currency==='USD'?100:1))+' '+currency;
 }
+// The invoice components must be explicitly supplied by a verified source.
+// Inform the customer about pending fees without adding to amounts.
+function shippingNote(invoice){
+ const notes=[];
+ if(invoice?.externalShippingMinor===0)notes.push('الشحن الخارجي مسجل حالياً بقيمة صفر، وهذا لا يعني بالضرورة أنه مجاني؛ سيتم توضيح أجرته إذا انطبقت.');
+ if(invoice?.localDeliveryMinor===0)notes.push('التوصيل الداخلي لم يُحتسب بعد؛ تُحدد أجرته بعد إرسال الطلب إلى المتجر وفق الأجور المتعارف عليها، ويُبلّغ العميل بها قبل تحصيلها.');
+ return notes.length?'\n\n🚚 ملاحظة الشحن والتوصيل:\n'+notes.join('\n'):'';
+}
 function compose(input){
  const mode=String(input?.mode||'');if(!MODES.includes(mode))throw Error('INVALID_PAYMENT_MODE');
  const orderCode=String(input?.approvedInvoice?.orderCode||'').trim();
@@ -28,7 +36,7 @@ function compose(input){
  const title='KINTO | تسديد الطلب '+orderCode;
  if(!transfer){
   return Object.freeze({title,mode,requiresCard:false,amountMinor:0,currency,
-   text:'مرحباً من KINTO، تمت الموافقة على طلبكم '+orderCode+'.\nتم اختيار الدفع الكامل عند الباب. يرجى مراجعة المبلغ الواجب تحصيله مع الفاتورة المعتمدة عند التسليم.\nKINTO — راحتك وثقتك أولويتنا.'});
+   text:'مرحباً من KINTO، تمت الموافقة على طلبكم '+orderCode+'.\nتم اختيار الدفع الكامل عند الباب. يرجى مراجعة المبلغ الواجب تحصيله مع الفاتورة المعتمدة عند التسليم.'+shippingNote(input.approvedInvoice)+'\nKINTO — راحتك وثقتك أولويتنا.'});
  }
  let text='مرحباً من KINTO، تمت الموافقة على طلبكم '+orderCode+'.\n';
  text+='طريقة الدفع: '+(mode==='card_full'?'تحويل إلى البطاقة المصرفية.':'دفع المنتجات الآن والشحن عند الباب.')+'\n';
@@ -36,7 +44,7 @@ function compose(input){
  if(mode==='goods_now_shipping_cod')text+='الشحن المستحق عند الباب: '+money(shipping,currency)+'.\n';
  text+='البطاقة المعتمدة: '+String(card.label||'بطاقة التحويل')+'.\n';
  text+='اسم الحساب: '+String(card.recipient_name)+'.\n';
- text+='رقم التحويل: '+String(card.account_reference)+'.\n\n'+reassurance;
+ text+='رقم التحويل: '+String(card.account_reference)+'.'+shippingNote(input.approvedInvoice)+'\n\n'+reassurance;
  return Object.freeze({title,mode,requiresCard:true,amountMinor:chosen,currency,cardId:String(card.id),text});
 }
 return Object.freeze({compose,money,reassurance,MODES});
