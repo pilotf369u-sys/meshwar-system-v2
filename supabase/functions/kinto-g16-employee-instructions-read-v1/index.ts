@@ -48,6 +48,15 @@ function formatted(amount:number,currency:string){
   maximumFractionDigits:currency==='USD'?2:0
  }).format(amount/(currency==='USD'?100:1))+' '+currency;
 }
+// Clarifications only: read verified invoice components, never add charges.
+function shippingClarification(quote:{externalShippingMinor:number,localDeliveryMinor:number}){
+ const parts:string[]=[];
+ if(quote.externalShippingMinor===0)
+  parts.push('الشحن الخارجي مسجل حالياً بقيمة صفر، وهذا لا يعني بالضرورة أنه مجاني؛ سيتم توضيح أجرته إذا انطبقت.');
+ if(quote.localDeliveryMinor===0)
+  parts.push('التوصيل الداخلي لم يُحتسب بعد؛ تُحدد أجرته بعد إرسال الطلب إلى المتجر وفق الأجور المتعارف عليها، ويُبلّغ العميل بها قبل تحصيلها.');
+ return parts.length?'\n\n🚚 ملاحظة الشحن والتوصيل:\n'+parts.join('\n'):'';
+}
 function clean(v:unknown,max:number){
  if(typeof v!=='string'||!v.trim()||v.length>max||/[\u0000-\u001f\u007f]/.test(v))throw Error('INVALID_ACCOUNT_DATA');
  return v.trim();
@@ -113,7 +122,7 @@ Deno.serve(async req=>{
   }
   if(mode==='full_cod'){
    if(body.card_id!=null&&body.card_id!=='')return reply(400,{ok:false,error:'CARD_NOT_ALLOWED'},origin);
-   const msg='KINTO | تسديد الطلب '+order.order_code+'\nتم اختيار الدفع الكامل عند الباب.\nالمبلغ المعتمد عند الباب: '+formatted(quote.prepaidMinor,quote.currency)+'\nKINTO — راحتك وثقتك أولويتنا.';
+   const msg='KINTO | تسديد الطلب '+order.order_code+'\nتم اختيار الدفع الكامل عند الباب.\nالمبلغ المعتمد عند الباب: '+formatted(quote.prepaidMinor,quote.currency)++shippingClarification(quote)+'\nKINTO — راحتك وثقتك أولويتنا.';
    return reply(200,{ok:true,orderCode:order.order_code,mode,message:msg,
     invoice:quote,amountMinor:0,currency:quote.currency,amountIncluded:true,
     requiresEmployeeSend:true,paymentConfirmed:false,changesOrder:false});
@@ -136,7 +145,7 @@ Deno.serve(async req=>{
    'المبلغ المطلوب تحويله الآن: '+formatted(quote.amountMinor,quote.currency)+'\n'+
    (mode==='goods_now_shipping_cod'?'الشحن المستحق عند الباب: '+formatted(quote.deliveryDueMinor,quote.currency)+'\n':'')+
    'البطاقة المعتمدة: '+label+' — '+bank+'\n'+
-   'اسم الحساب: '+recipient+'\nرقم التحويل: '+account+'\n\n'+reassurance;
+   'اسم الحساب: '+recipient+'\nرقم التحويل: '+account+shippingClarification(quote)+'\n\n'+reassurance;
   return reply(200,{ok:true,orderCode:order.order_code,mode,
    card:{id:card.id,label,provider:bank,recipient_name:recipient,account_reference:account,
     method_type:'manual',is_enabled:true,destination_verified_at:card.destination_verified_at},
