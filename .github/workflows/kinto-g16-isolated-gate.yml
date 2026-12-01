@@ -14,6 +14,7 @@ on:
       - 'tests/e2e/kinto-g16-isolated-ui.spec.cjs'
       - 'scripts/kinto-g16-card-safety-gate-v1.cjs'
       - 'scripts/kinto-g16-live-disabled-probe-v1.cjs'
+      - 'scripts/kinto-g16-only-edge-rollback.sh'
       - '.github/workflows/kinto-g16-isolated-gate.yml'
   workflow_dispatch:
 permissions:
@@ -33,6 +34,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Check rollback script syntax and guarded dry run
+        run: |
+          bash -n scripts/kinto-g16-only-edge-rollback.sh
+          bash scripts/kinto-g16-only-edge-rollback.sh
       - name: Verify protected files differ only by one opt-in loader
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
