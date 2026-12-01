@@ -9,6 +9,9 @@ const root=path.resolve(__dirname,'..');
 const ref=process.argv[2]||'origin/main';
 const permitted=[
  /^employee-dashboard[.]html$/,
+ /^admin-dashboard[.]html$/,
+ /^js\/admin-payment-methods-g16[.]js$/,
+ /^js\/kinto-g16-admin-card-image-panel-v1[.]js$/,
  /^supabase\/config[.]toml$/,
  /^[.]github\/workflows\/kinto-g16-isolated-gate[.]yml$/,
  /^docs\/KINTO_G16_[^/]+[.]md$/,
@@ -28,6 +31,7 @@ const permitted=[
  /^tests\/e2e\/kinto-g16-isolated-ui[.]spec[.]cjs$/,
  /^tests\/kinto-(?:g16-card-api|g16-verified-manual-cards-read|manual-card-policy|manual-dispatch-preflight|manual-payment-isolated|manual-payment-preview-scope|manual-instruction-assembly|manual-payment-flow-matrix|payment-brand|payment-instruction-snapshot|payment-whatsapp-handoff|card-image-share|invoice-readonly)-v1[.]test[.]cjs$/,
  /^sql\/kinto-g16-card-assets-isolated-v1[.](?:review|verify-readonly|rollback[.]review)[.]sql$/,
+ /^sql\/kinto-g16-card-assets-isolated-v2[.]additive[.]review[.]sql$/,
  /^supabase\/functions\/kinto-card-images-v1\/index[.]ts$/,
  /^supabase\/functions\/kinto-g16-employee-manual-cards-read-v1\/index[.]ts$/,
  /^supabase\/functions\/kinto-g16-employee-order-context-read-v1\/index[.]ts$/,
@@ -35,6 +39,7 @@ const permitted=[
  /^supabase\/functions\/_shared\/kinto-g16-invoice-quote-v1[.]mjs$/,
  /^supabase\/functions\/_shared\/kinto-g16-emergency-stop-v1[.]ts$/,
  /^tests\/kinto-g16-emergency-stop-v1[.]test[.]cjs$/,
+ /^tests\/kinto-g16-admin-card-integration-v1[.]test[.]cjs$/,
  /^scripts\/kinto-g16-card-safety-gate-v1[.]cjs$/,
  /^scripts\/kinto-g16-live-disabled-probe-v1[.]cjs$/,
  /^scripts\/kinto-g16-only-edge-rollback[.]sh$/
@@ -57,6 +62,28 @@ function run(){
   if(current!==original+suffix)throw Error('G16 altered protected employee dashboard beyond one optional script loader');
  }
 
+
+ // Admin additions must be EXACTLY the card-image loader plus one photo button;
+ // all original admin payment/OTP/simulator logic must be preserved.
+ if(files.includes('admin-dashboard.html')){
+  const original=cp.execFileSync('git',['show',ref+':admin-dashboard.html'],{cwd:root,encoding:'utf8'});
+  const current=fs.readFileSync(path.join(root,'admin-dashboard.html'),'utf8');
+  const addition='\n<!-- Card-photo extension: separate, no writes to order/invoice/payment flows. -->\n<script defer src="js/kinto-card-image-prepare-v1.js"></script>\n<script defer src="js/kinto-g16-card-api-v1.js"></script>\n<script defer src="js/kinto-g16-admin-card-image-panel-v1.js"></script>';
+  if(current.replace(addition,'')!==original)throw Error('Protected admin dashboard changed beyond three image helper scripts');
+ }
+ if(files.includes('js/admin-payment-methods-g16.js')){
+  const original=cp.execFileSync('git',['show',ref+':js/admin-payment-methods-g16.js'],{cwd:root,encoding:'utf8'});
+  const current=fs.readFileSync(path.join(root,'js/admin-payment-methods-g16.js'),'utf8');
+  const addition="actions.append(preview);\n   const image= document.createElement('button');image.type='button';\n   image.textContent='إضافة / تغيير صورة البطاقة';\n   image.onclick=()=>{if(!window.KintoG16AdminCardImagePanelV1)\n    return message('إدارة صور البطاقات غير متاحة حالياً.',true);\n    window.KintoG16AdminCardImagePanelV1.open(m).catch(error=>message(error?.message||'تعذر فتح إدارة صورة البطاقة.',true));\n   };\n   actions.append(image);";
+  if(current.replace(addition,'actions.append(preview);')!==original)
+   throw Error('Protected payment admin module changed beyond photo action');
+ }
+ const additive=fs.readFileSync(path.join(root,'sql/kinto-g16-card-assets-isolated-v2.additive.review.sql'),'utf8');
+ for(const check of ['enable row level security','revoke all on','public,false','private.require_admin_session_v147','employee_session_identity_v143']){
+  if(!additive.includes(check))throw Error('Image extension migration security marker missing '+check);
+ }
+ if(/\b(?:drop|truncate)\s+(?:table|function)/i.test(additive.replace(/^--[^\n]*$/gm,'')))
+  throw Error('Image migration must be additive only');
  // Ensure only isolated G16 sections were appended to Supabase config.
  if(files.includes('supabase/config.toml')){
   const original=cp.execFileSync('git',['show',ref+':supabase/config.toml'],{
