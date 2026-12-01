@@ -1,0 +1,26 @@
+name: iOS offline website integration checks
+on:
+  push:
+    branches: [app/kinto-ios-preview-20261027]
+    paths: [mobile/ios/ReaderTests/offline-world-and-support.cjs, .github/workflows/ios-offline-integration.yml]
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 874d35a741ebd1be4967f003b097f4a32fc0915c
+          path: release-fixture
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install test browser
+        run: |
+          npm install --no-save --no-package-lock playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Test mocked order retry and support link without network
+        run: node mobile/ios/ReaderTests/offline-world-and-support.cjs
