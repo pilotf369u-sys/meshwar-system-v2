@@ -79,7 +79,7 @@ function run(){
    throw Error('Protected payment admin module changed beyond photo action');
  }
  const additive=fs.readFileSync(path.join(root,'sql/kinto-g16-card-assets-isolated-v2.additive.review.sql'),'utf8');
- for(const check of ['enable row level security','revoke all on','public,false','private.require_admin_session_v147','employee_session_identity_v143']){
+ for(const check of ['enable row level security','revoke all on','public=false','private.require_admin_session_v147','employee_session_identity_v143']){
   if(!additive.includes(check))throw Error('Image extension migration security marker missing '+check);
  }
  if(/\b(?:drop|truncate)\s+(?:table|function)/i.test(additive.replace(/^--[^\n]*$/gm,'')))
