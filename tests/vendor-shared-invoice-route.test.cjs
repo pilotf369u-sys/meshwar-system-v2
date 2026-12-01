@@ -175,6 +175,7 @@ function makeEnvironment({ proof = true, canonicalOrder = null, throwRpc = false
     assert.deepEqual(JSON.parse(JSON.stringify(env.state.invoiceCalls[0].options)), {
       canonicalOnly: true,
       invoiceWindow: { closed: false },
+      showProductBarcodes: true,
     });
     assert.equal(env.order.delivery_payment_type, 'cod_full');
   }
@@ -187,7 +188,7 @@ function makeEnvironment({ proof = true, canonicalOrder = null, throwRpc = false
     assert.equal(popup.closed, true);
   }
 
-  assert.match(vendorHtml, /<script src="js\/kinto-bundle-ui-v93\.js\?v=20261020-p5-paid-goods-invoice-v1"><\/script>/);
+  assert.match(vendorHtml, /<script src="js\/kinto-bundle-ui-v93\.js\?v=20261201-vendor-invoice-barcode-v1"><\/script>/);
   assert.match(vendorHtml, /await kintoVendorAttachPaidElectronicInvoice\(o,modal,body\)/);
   assert.match(vendorHtml, /window\.kintoVendorPrintPaidElectronicInvoice\s*=\s*kintoVendorPrintPaidElectronicInvoice/, 'V95 must be able to call the existing invoice handler');
   assert.match(vendorHtml, /function closeVendorOrderDetails\(\)/);
