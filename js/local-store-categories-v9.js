@@ -357,8 +357,9 @@
       #mwCategoryShell .mw-subcategory-bar:empty{display:none}
       #mwCategoryShell button{flex:0 0 auto;border-radius:999px;border:1px solid rgba(212,175,55,.34);background:rgba(255,255,255,.06);color:#f8fafc;padding:9px 14px;font-size:14px;font-weight:900;cursor:pointer;white-space:nowrap;transition:.2s}
       #mwCategoryShell .mw-category-logo{position:relative}
-      #mwCategoryShell .mw-category-logo img{position:absolute;inset:2px 10%;width:80%;height:calc(100% - 4px);object-fit:contain}
-      #mwCategoryShell .mw-category-logo.mw-category-logo-loaded span{opacity:0}
+      #mwCategoryShell .mw-category-logo-graphic{position:absolute;inset:3px 5px;display:flex;align-items:center;justify-content:center}
+      #mwCategoryShell .mw-category-logo-graphic :is(img,canvas){display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;border-radius:3px}
+      #mwCategoryShell .mw-category-logo-loaded > span:first-child{opacity:0}
       #mwCategoryShell button:hover{border-color:#D4AF37;background:rgba(212,175,55,.14)}
       #mwCategoryShell button.active{background:linear-gradient(135deg,#D4AF37,#FFDF73);color:#111827;border-color:#D4AF37;box-shadow:0 6px 18px rgba(212,175,55,.22)}
       @media(max-width:720px){#mwCategoryShell{border-radius:12px;padding:8px;margin-inline:-2px}#mwCategoryShell button{font-size:13px;padding:8px 12px}}
@@ -401,6 +402,36 @@
     if(updateUrl)updateCategoryUrl(selected);
   }
 
+  function cropCategoryLogo(image){
+    const {naturalWidth:width,naturalHeight:height}=image;
+    if(!width||!height||width>160||height>160)return image;
+    const canvas=document.createElement('canvas');
+    canvas.width=width;canvas.height=height;
+    const context=canvas.getContext('2d',{willReadFrequently:true});
+    if(!context)return image;
+    context.drawImage(image,0,0);
+    const pixels=context.getImageData(0,0,width,height).data;
+    const isWhite=i=>pixels[i]>=240&&pixels[i+1]>=240&&pixels[i+2]>=240&&pixels[i+3]>=240;
+    const whiteBackground=[0,width-1,width*(height-1),width*height-1].every(i=>isWhite(i*4));
+    let left=width,top=height,right=-1,bottom=-1;
+    for(let y=0;y<height;y++){
+      for(let x=0;x<width;x++){
+        const i=(y*width+x)*4;
+        if(pixels[i+3]<24||(whiteBackground&&isWhite(i)))continue;
+        left=Math.min(left,x);right=Math.max(right,x);
+        top=Math.min(top,y);bottom=Math.max(bottom,y);
+      }
+    }
+    if(right<left||bottom<top)return image;
+    left=Math.max(0,left-2);top=Math.max(0,top-2);
+    right=Math.min(width-1,right+2);bottom=Math.min(height-1,bottom+2);
+    const croppedWidth=right-left+1,croppedHeight=bottom-top+1;
+    if(croppedWidth===width&&croppedHeight===height)return image;
+    canvas.width=croppedWidth;canvas.height=croppedHeight;
+    context.drawImage(image,left,top,croppedWidth,croppedHeight,0,0,croppedWidth,croppedHeight);
+    return canvas;
+  }
+
   function renderCategoryShell(){
     const grid=document.getElementById('localStoreProductsGrid'),container=ensureProductsContainer();if(!grid||!container)return;
     cleanupLegacyCategoryBars();
@@ -416,9 +447,16 @@
       const button=main.children[index],image=document.createElement('img');
       button.classList.add('mw-category-logo');
       image.alt='';
-      image.addEventListener('load',()=>button.classList.add('mw-category-logo-loaded'),{once:true});
-      image.addEventListener('error',()=>image.remove(),{once:true});
-      button.append(image);
+      image.addEventListener('load',()=>{
+        const graphic=document.createElement('span');
+        graphic.className='mw-category-logo-graphic';
+        graphic.setAttribute('aria-hidden','true');
+        let visual=image;
+        try{visual=cropCategoryLogo(image)}catch{}
+        graphic.append(visual);
+        button.append(graphic);
+        button.classList.add('mw-category-logo-loaded');
+      },{once:true});
       image.src=logo;
     });
     const showSubs=(filter,selected='')=>{
