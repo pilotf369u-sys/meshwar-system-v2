@@ -63,6 +63,7 @@ export function derive(order,mode){
  if(mode!=='full_cod'&&amount===0)throw Error('ZERO_TRANSFER_AMOUNT');
  return Object.freeze({orderCode:code,version:rev,currency:c,
   prepaidMinor:grand,goodsMinor:goodsDue,deliveryDueMinor:shipping,
+  externalShippingMinor:external,localDeliveryMinor:local,
   amountMinor:amount,mode,source:'server_readonly_v94_parity',
   serverVerified:true,orderEligible:true,amountIncluded:true});
 }
