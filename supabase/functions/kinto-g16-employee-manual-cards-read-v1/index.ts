@@ -86,9 +86,26 @@ Deno.serve(async req=>{
    recipient_name:row.recipient_name,account_reference:row.account_reference,
    instructions:row.instructions,is_enabled:true,
    destination_verified_at:row.destination_verified_at,
-   is_default:false,image_available:false
+   is_default:false,image_available:false,image_url:null
   }));
-  // No image, sensitive OTP, payment status, order, customer, or invoice data.
+  // Private card art: one short-lived signed read URL per verified card;
+  // only cards with an explicitly saved admin image can produce a link.
+  if(cards.length){
+   const ids=cards.map(card=>card.id);
+   const {data:assets,error:imageError}=await sb.from('kinto_g16_card_assets_v1')
+    .select('method_id,image_object_key').in('method_id',ids).limit(100);
+   if(imageError)return response(503,{ok:false,error:'CARD_IMAGE_CATALOGUE_UNAVAILABLE'},origin);
+   const byId=new Map((assets||[]).map(asset=>[asset.method_id,asset.image_object_key]));
+   for(const card of cards){
+    const key=byId.get(card.id);
+    if(typeof key!=='string'||!key.startsWith('g16-cards/'+card.id+'/'))continue;
+    const {data:link,error:linkError}=await sb.storage
+      .from('kinto-g16-card-images-v1').createSignedUrl(key,120);
+    if(linkError||!link?.signedUrl)continue;
+    card.image_available=true;card.image_url=link.signedUrl;
+   }
+  }
+  // No OTP, bank code or payment state changes. Only signed private art URLs.
   return response(200,{ok:true,cards},origin);
  }catch{
   return response(503,{ok:false,error:'READ_ONLY_BACKEND_UNAVAILABLE'},origin);
