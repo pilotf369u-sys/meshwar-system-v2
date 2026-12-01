@@ -20,6 +20,7 @@ function api(invoke){
  }
  return Object.freeze({
   employeeCards(session){return call('employee_cards',session)},
+  adminImage(session,methodId){return call('admin_image',session,{method_id:method(methodId)})},
   employeeImage(session,methodId){return call('employee_image',session,{method_id:method(methodId)})},
   adminRequestOtp(session,methodId,makeDefault=false){
    return call('admin_request_image_otp',session,{method_id:method(methodId),make_default:makeDefault===true});
