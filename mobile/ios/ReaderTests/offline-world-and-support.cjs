@@ -1,0 +1,51 @@
+const { chromium } = require('playwright');
+const fs = require('fs');
+const assert = require('assert');
+(async () => {
+ const browser = await chromium.launch({args:['--no-sandbox']});
+ const context = await browser.newContext();
+ const sent = [];
+ let attempts = 0;
+ const html = '<!doctype html><html><head></head><body><div id="policy"></div><button id="refresh"></button><div id="orders"></div><div id="notice"></div><section id="draft" hidden><div id="draftSummary"></div><input id="recipient"><input id="phone"><input id="address"><input id="accept" type="checkbox"><button id="submit">Submit</button></section></body></html>';
+ await context.route('**/*', async route => {
+   const u = route.request().url();
+   if (u.startsWith('https://shopkinto.com/')) return route.fulfill({status:200,contentType:'text/html',body:html});
+   if (u.endsWith('/kinto_world_list_v1')) return route.fulfill({status:200,contentType:'application/json',body:'[]'});
+   if (u.endsWith('/kinto_world_submit_v1')) {
+     sent.push(route.request().postDataJSON()); attempts++;
+     return route.fulfill({status:attempts===1?503:200,contentType:'application/json',body:JSON.stringify(attempts===1?{message:'SIMULATED_OFFLINE'}:{id:'test-receipt',reference:'TEST-1'})});
+   }
+   throw new Error('Blocked unexpected network: '+u);
+ });
+ const page = await context.newPage();
+ await page.addInitScript(() => { window.KintoCustomerSessionV150 = {read:()=>({token:'SYNTHETIC-ONLY'})}; });
+ const key='12345678-1234-4234-8234-123456789abc';
+ const batch={requestKey:key,items:[{url:'https://www.trendyol.com/test-p-123456',title:'منتج تجريبي',image:'',price:'12.00',quantity:1,selectedOptions:{size:'L',color:'Black'},optionsConfirmed:true,fixture:false,pricingSource:'admin-global-v1'}]};
+ await page.goto('https://shopkinto.com/dashboard.html?tab=activeOrders#draft='+encodeURIComponent(JSON.stringify(batch)));
+ await page.addScriptTag({path:'release-fixture/js/kinto-world-core-v1.js'});
+ await page.addScriptTag({path:'release-fixture/js/kinto-world-workspace-v1.js'});
+ await page.waitForSelector('#draft:not([hidden])');
+ await page.fill('#recipient','Test User'); await page.fill('#phone','123456789'); await page.fill('#address','A simulated address 123'); await page.check('#accept');
+ await page.click('#submit');
+ await page.waitForFunction(() => document.getElementById('notice').textContent.includes('SIMULATED_OFFLINE'));
+ assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('kinto_world_review_draft_v1')).key),key);
+ await page.click('#submit');
+ await page.waitForFunction(() => document.getElementById('notice').textContent.includes('TEST-1'));
+ assert.equal(sent.length,2); assert.equal(sent[0].p_request_key,key); assert.deepEqual(sent[0],sent[1]);
+ assert.equal(await page.evaluate(()=>sessionStorage.getItem('kinto_world_review_draft_v1')),null);
+ console.log('PASS: simulated order failure and retry keep the same request key, then clear after a mocked receipt.');
+ await context.close();
+ const ctx = await browser.newContext();
+ await ctx.route('**/*',route=>route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><html><head></head><body></body></html>'}));
+ const wa = await ctx.newPage();
+ await wa.addInitScript(() => { window.ensureKintoSupabase = async()=>({rpc:async()=>({data:{whatsapp_active:true,support_phone:'905551234567'},error:null})}); window.open = u=>{window.__opened=u}; });
+ await wa.goto('https://shopkinto.com/global-stores.html');
+ await wa.addScriptTag({path:'release-fixture/js/kinto-floating-support-v1.js'});
+ await wa.click('#kinto-support-v1-button');
+ await wa.locator('.kinto-support-choice').first().click();
+ const opened=await wa.evaluate(()=>window.__opened);
+ assert(opened.startsWith('https://wa.me/905551234567?text='));
+ assert(decodeURIComponent(opened).includes('KINTO'));
+ console.log('PASS: support button uses the simulated administration phone and creates a WhatsApp link.');
+ await browser.close();
+})().catch(e=>{console.error(e);process.exit(1)});
