@@ -162,17 +162,27 @@ async function addInvoiceProductBarcodes(frame,items){
   if(!frame.isConnected||frame.contentDocument!==doc)return;
   cells.forEach((cell,index)=>{
     const code=codes[index]||catalog.get(ids[index]);
-    if(!code||cell.querySelector('[data-product-barcode]'))return;
+    const productRow=cell.closest('tr');
+    if(!code||!productRow||productRow.nextElementSibling?.classList.contains('product-barcode-row'))return;
+    const barcodeRow=doc.createElement('tr');
+    barcodeRow.className='product-barcode-row';
+    const barcodeCell=doc.createElement('td');
+    barcodeCell.colSpan=productRow.cells.length;
     const line=doc.createElement('small');
+    line.style.cssText='display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 10px;direction:ltr';
     const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg');
     svg.setAttribute('data-product-barcode',code);
     svg.setAttribute('aria-hidden','true');
-    svg.style.cssText='display:none;max-width:100%;height:auto';
+    svg.style.cssText='display:none;max-width:100%;height:auto;flex-shrink:1';
     const number=doc.createElement('bdi');
     number.dir='ltr';
     number.textContent=code;
     line.append(svg,number);
-    cell.append(line);
+    barcodeCell.append(line);
+    barcodeRow.append(barcodeCell);
+    productRow.style.breakAfter='avoid';
+    barcodeRow.style.breakInside='avoid';
+    productRow.after(barcodeRow);
   });
   ensureInvoiceBarcode(frame);
 }
