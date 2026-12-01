@@ -306,6 +306,13 @@ function paint(data){
   const brand=document.createElement('div');brand.className='g16-bank-identity';brand.append(bankBadge(m.provider));const bankText=document.createElement('span');bankText.textContent=bankIdentity(m.provider).name;brand.append(bankText);info.prepend(brand);
   if(m.method_type==='manual'){
    const preview=document.createElement('button');preview.type='button';preview.textContent='معاينة رسالة العميل';preview.onclick=()=>{const out=document.getElementById('g16CustomerPreview');out.hidden=false;out.textContent=customerMessage(m);out.scrollIntoView({block:'nearest',behavior:'smooth'})};actions.append(preview);
+   const image= document.createElement('button');image.type='button';
+   image.textContent='إضافة / تغيير صورة البطاقة';
+   image.onclick=()=>{if(!window.KintoG16AdminCardImagePanelV1)
+    return message('إدارة صور البطاقات غير متاحة حالياً.',true);
+    window.KintoG16AdminCardImagePanelV1.open(m).catch(error=>message(error?.message||'تعذر فتح إدارة صورة البطاقة.',true));
+   };
+   actions.append(image);
   }
   card.append(info,actions);list.append(card);
  }
