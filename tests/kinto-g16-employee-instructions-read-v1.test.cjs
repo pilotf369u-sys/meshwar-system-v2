@@ -5,7 +5,7 @@ const invoice={orderCode:'KN-000160',version:'2026-11-27T12:00:00Z',
  currency:'IQD',prepaidMinor:233000,goodsMinor:218000,deliveryDueMinor:15000,
  amountMinor:233000,mode:'card_full',source:'server_readonly_v94_parity',
  serverVerified:true,orderEligible:true,amountIncluded:true};
-const baseReply=()=>({ok:true,orderCode:'KN-000160',mode:'card_full',
+const baseReply=()=>({ok:true,orderCode:'KN-000160',customerId:'customer-fixture',mode:'card_full',
  message:'KINTO | تسديد الطلب KN-000160\nالمبلغ المعتمد 233,000 IQD\nالحساب: ACCOUNT123',
  card:{id:cardId,account_reference:'ACCOUNT123',recipient_name:'KINTO'},
  invoice,amountMinor:233000,currency:'IQD',amountIncluded:true,
