@@ -356,10 +356,11 @@
       #mwCategoryShell .mw-subcategory-bar{margin-top:8px;padding-top:8px;border-top:1px solid rgba(212,175,55,.14)}
       #mwCategoryShell .mw-subcategory-bar:empty{display:none}
       #mwCategoryShell button{flex:0 0 auto;border-radius:999px;border:1px solid rgba(212,175,55,.34);background:rgba(255,255,255,.06);color:#f8fafc;padding:9px 14px;font-size:14px;font-weight:900;cursor:pointer;white-space:nowrap;transition:.2s}
-      #mwCategoryShell .mw-category-logo{position:relative}
-      #mwCategoryShell .mw-category-logo-graphic{position:absolute;inset:3px 5px;display:flex;align-items:center;justify-content:center}
-      #mwCategoryShell .mw-category-logo-graphic :is(img,canvas){display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;border-radius:3px}
-      #mwCategoryShell .mw-category-logo-loaded > span:first-child{opacity:0}
+      #mwCategoryShell [data-main-row]{align-items:center}
+      #mwCategoryShell button.mw-category-logo-loaded{display:grid;place-items:center;padding:2px 4px;border-radius:8px}
+      #mwCategoryShell .mw-category-logo-loaded > span:first-child{display:none}
+      #mwCategoryShell .mw-category-logo-graphic{display:grid;place-items:center;width:clamp(30px,var(--mw-logo-width),116px);height:30px}
+      #mwCategoryShell .mw-category-logo-graphic :is(img,canvas){display:block;width:100%;height:100%;object-fit:contain;border-radius:4px}
       #mwCategoryShell button:hover{border-color:#D4AF37;background:rgba(212,175,55,.14)}
       #mwCategoryShell button.active{background:linear-gradient(135deg,#D4AF37,#FFDF73);color:#111827;border-color:#D4AF37;box-shadow:0 6px 18px rgba(212,175,55,.22)}
       @media(max-width:720px){#mwCategoryShell{border-radius:12px;padding:8px;margin-inline:-2px}#mwCategoryShell button{font-size:13px;padding:8px 12px}}
@@ -445,7 +446,6 @@
     tabs.forEach(([, ,logo],index)=>{
       if(typeof logo!=='string'||logo.length>LOGO_LIMIT||!LOGO_PATTERN.test(logo))return;
       const button=main.children[index],image=document.createElement('img');
-      button.classList.add('mw-category-logo');
       image.alt='';
       image.addEventListener('load',()=>{
         const graphic=document.createElement('span');
@@ -453,6 +453,10 @@
         graphic.setAttribute('aria-hidden','true');
         let visual=image;
         try{visual=cropCategoryLogo(image)}catch{}
+        const width=visual.naturalWidth||visual.width;
+        const height=visual.naturalHeight||visual.height;
+        graphic.style.setProperty('--mw-logo-width',`${30*width/height}px`);
+        button.setAttribute('aria-label',button.textContent);
         graphic.append(visual);
         button.append(graphic);
         button.classList.add('mw-category-logo-loaded');
