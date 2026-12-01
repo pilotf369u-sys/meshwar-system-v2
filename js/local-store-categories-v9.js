@@ -357,11 +357,13 @@
       #mwCategoryShell .mw-subcategory-bar:empty{display:none}
       #mwCategoryShell button{flex:0 0 auto;border-radius:999px;border:1px solid rgba(212,175,55,.34);background:rgba(255,255,255,.06);color:#f8fafc;padding:9px 14px;font-size:14px;font-weight:900;cursor:pointer;white-space:nowrap;transition:.2s}
       #mwCategoryShell [data-main-row]{align-items:center}
-      #mwCategoryShell [data-main-row] > button{box-sizing:border-box;display:grid;place-items:center;width:80px;height:36px;padding:0 5px;border-radius:8px}
+      #mwCategoryShell [data-main-row] > button{box-sizing:border-box;display:grid;place-items:center;width:80px;height:36px;padding:0 5px;border-radius:12px}
       #mwCategoryShell [data-main-row] > button > span:first-child{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}
       #mwCategoryShell [data-main-row] > button.mw-category-logo-loaded > span:first-child{display:none}
       #mwCategoryShell .mw-category-logo-graphic{display:block;width:68px;height:28px}
-      #mwCategoryShell .mw-category-logo-graphic :is(img,canvas){display:block;width:100%;height:100%;object-fit:contain;border-radius:4px}
+      #mwCategoryShell [data-main-row] > button.mw-category-logo-loaded{background:var(--mw-logo-background,rgba(255,255,255,.06))}
+      #mwCategoryShell [data-main-row] > button.mw-category-logo-loaded.active{box-shadow:0 0 0 1px #D4AF37,inset 0 0 0 1px #D4AF37}
+      #mwCategoryShell .mw-category-logo-graphic :is(img,canvas){display:block;width:100%;height:100%;object-fit:contain}
       #mwCategoryShell button:hover{border-color:#D4AF37;background:rgba(212,175,55,.14)}
       #mwCategoryShell button.active{background:linear-gradient(135deg,#D4AF37,#FFDF73);color:#111827;border-color:#D4AF37;box-shadow:0 6px 18px rgba(212,175,55,.22)}
       @media(max-width:720px){#mwCategoryShell{border-radius:12px;padding:8px;margin-inline:-2px}#mwCategoryShell button{font-size:13px;padding:8px 12px}}
@@ -404,34 +406,39 @@
     if(updateUrl)updateCategoryUrl(selected);
   }
 
-  function cropCategoryLogo(image){
+  function prepareStorefrontLogo(image){
     const {naturalWidth:width,naturalHeight:height}=image;
-    if(!width||!height||width>160||height>160)return image;
+    if(!width||!height||width>160||height>160)return {visual:image};
     const canvas=document.createElement('canvas');
     canvas.width=width;canvas.height=height;
     const context=canvas.getContext('2d',{willReadFrequently:true});
-    if(!context)return image;
+    if(!context)return {visual:image};
     context.drawImage(image,0,0);
     const pixels=context.getImageData(0,0,width,height).data;
-    const isWhite=i=>pixels[i]>=240&&pixels[i+1]>=240&&pixels[i+2]>=240&&pixels[i+3]>=240;
-    const whiteBackground=[0,width-1,width*(height-1),width*height-1].every(i=>isWhite(i*4));
+    const [red,green,blue]=pixels;
+    const matchesBackground=(i,tolerance)=>pixels[i+3]>=240&&
+      Math.abs(pixels[i]-red)<=tolerance&&Math.abs(pixels[i+1]-green)<=tolerance&&Math.abs(pixels[i+2]-blue)<=tolerance;
+    const sampleColumns=[0,Math.floor(width/4),Math.floor(width/2),Math.floor(width*3/4),width-1];
+    const hasSolidBackground=sampleColumns.every(x=>
+      matchesBackground(x*4,12)&&matchesBackground((width*(height-1)+x)*4,12));
+    const background=hasSolidBackground?`rgb(${red}, ${green}, ${blue})`:'';
     let left=width,top=height,right=-1,bottom=-1;
     for(let y=0;y<height;y++){
       for(let x=0;x<width;x++){
         const i=(y*width+x)*4;
-        if(pixels[i+3]<24||(whiteBackground&&isWhite(i)))continue;
+        if(pixels[i+3]<24||(hasSolidBackground&&matchesBackground(i,24)))continue;
         left=Math.min(left,x);right=Math.max(right,x);
         top=Math.min(top,y);bottom=Math.max(bottom,y);
       }
     }
-    if(right<left||bottom<top)return image;
+    if(right<left||bottom<top)return {visual:image};
     left=Math.max(0,left-2);top=Math.max(0,top-2);
     right=Math.min(width-1,right+2);bottom=Math.min(height-1,bottom+2);
     const croppedWidth=right-left+1,croppedHeight=bottom-top+1;
-    if(croppedWidth===width&&croppedHeight===height)return image;
+    if(croppedWidth===width&&croppedHeight===height)return {visual:image,background};
     canvas.width=croppedWidth;canvas.height=croppedHeight;
     context.drawImage(image,left,top,croppedWidth,croppedHeight,0,0,croppedWidth,croppedHeight);
-    return canvas;
+    return {visual:canvas,background};
   }
 
   function renderCategoryShell(){
@@ -452,10 +459,11 @@
         const graphic=document.createElement('span');
         graphic.className='mw-category-logo-graphic';
         graphic.setAttribute('aria-hidden','true');
-        let visual=image;
-        try{visual=cropCategoryLogo(image)}catch{}
+        let logo={visual:image};
+        try{logo=prepareStorefrontLogo(image)}catch{}
+        if(logo.background)button.style.setProperty('--mw-logo-background',logo.background);
         button.setAttribute('aria-label',button.textContent);
-        graphic.append(visual);
+        graphic.append(logo.visual);
         button.append(graphic);
         button.classList.add('mw-category-logo-loaded');
       },{once:true});
