@@ -122,7 +122,7 @@ Deno.serve(async req=>{
   }
   if(mode==='full_cod'){
    if(body.card_id!=null&&body.card_id!=='')return reply(400,{ok:false,error:'CARD_NOT_ALLOWED'},origin);
-   const msg='KINTO | تسديد الطلب '+order.order_code+'\nتم اختيار الدفع الكامل عند الباب.\nالمبلغ المعتمد عند الباب: '+formatted(quote.prepaidMinor,quote.currency)++shippingClarification(quote)+'\nKINTO — راحتك وثقتك أولويتنا.';
+   const msg='KINTO | تسديد الطلب '+order.order_code+'\nتم اختيار الدفع الكامل عند الباب.\nالمبلغ المعتمد عند الباب: '+formatted(quote.prepaidMinor,quote.currency)+shippingClarification(quote)+'\nKINTO — راحتك وثقتك أولويتنا.';
    return reply(200,{ok:true,orderCode:order.order_code,mode,message:msg,
     invoice:quote,amountMinor:0,currency:quote.currency,amountIncluded:true,
     requiresEmployeeSend:true,paymentConfirmed:false,changesOrder:false});
