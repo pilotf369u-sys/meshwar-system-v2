@@ -85,7 +85,9 @@
   const bankTitle=el('div','',{className:'g16banktitle'});
   const bankNumber=el('div','',{className:'g16banknumber'});
   const bankHolder=el('div','',{className:'g16bankholder'});
-  bankCard.append(bankTitle,bankNumber,bankHolder);
+  const bankPhoto=el('img');bankPhoto.alt='صورة البطاقة المعتمدة من الأدمن';bankPhoto.hidden=true;
+  bankPhoto.style.cssText='max-width:100%;max-height:190px;object-fit:contain;border-radius:13px;display:block;margin:auto auto 14px';
+  bankCard.append(bankPhoto,bankTitle,bankNumber,bankHolder);
   const facts=el('div',null,{className:'g16facts'});facts.hidden=true;
   const fields={};
   for(const [key,label] of [['recipient','اسم الحساب'],['account','رقم التحويل'],['amount','المبلغ المطلوب']]){
@@ -101,14 +103,20 @@
   const safetyBody=el('p','يرجى إتمام التحويل بعد مطابقة اسم ورقم الحساب. لن نطلب كلمة المرور أو الرقم السري أو رمز التحقق.');
   const safetyFinish=el('p','بعد التحويل أرسل إشعار العملية ليُراجع فريقنا وصول المبلغ ويؤكد تسديد الطلب.');
   security.append(safetyTitle,safetyBody,safetyFinish);
+  const channelLabel=el('label','إرسال للعميل عبر');
+  const channel=el('select');channel.setAttribute('aria-label','قناة إرسال تعليمات الدفع');
+  for(const [value,label] of [['whatsapp','واتساب'],['internal_chat','الدردشة الداخلية']]){
+   const option=el('option',label);option.value=value;channel.append(option);
+  }
+  const send=el('button','إرسال تعليمات الدفع للعميل');send.type='button';send.disabled=true;
   const controls=el('div',null,{className:'g16controls'});
 
-  controls.append(prepare,copy,artwork);
+  controls.append(prepare,copy,artwork,send);
   panel.append(brand,header,note,close,orderLabel,orderSelect,cardLabel,cardSelect,
-   trust,bankCard,facts,security,controls,message,status);shade.append(panel);document.body.append(shade);
+   trust,bankCard,facts,security,channelLabel,channel,controls,message,status);shade.append(panel);document.body.append(shade);
   shade.addEventListener('click',e=>{if(e.target===shade)shade.remove()});
   let verifiedCards=[],last=null;
-  const clear=()=>{last=null;message.value='';copy.disabled=true;artwork.disabled=true;
+  const clear=()=>{last=null;message.value='';copy.disabled=true;artwork.disabled=true;send.disabled=true;bankPhoto.hidden=true;bankPhoto.removeAttribute('src');
    bankCard.hidden=true;facts.hidden=true;
    for(const entry of Object.values(fields)){entry.button.disabled=true;entry.value.textContent='—'}
   };
@@ -125,6 +133,10 @@
    fields.recipient.row.hidden=isCod;
    fields.account.row.hidden=isCod;
    if(!isCod){
+    const selected=verifiedCards.find(c=>c.id===result.card.id);
+    if(selected?.image_available&&typeof selected.image_url==='string'&&selected.image_url.startsWith('https://')){
+     bankPhoto.src=selected.image_url;bankPhoto.hidden=false;
+    }
     bankTitle.textContent=String(result.card.provider||'KINTO');
     bankNumber.textContent=result.card.account_reference;
     bankHolder.textContent=result.card.recipient_name;
@@ -165,7 +177,7 @@
      invoke:sb.functions.invoke.bind(sb.functions),employeeSessionToken:token,
      orderId:String(order.id),mode,cardId:mode==='full_cod'?null:cardSelect.value
     });
-    last=result;message.value=result.message;populate(result);copy.disabled=false;
+    last=result;message.value=result.message;populate(result);copy.disabled=false;send.disabled=false;
     artwork.disabled=mode==='full_cod';
     status.textContent='تم تجهيز التعليمات من الخادم فقط. الرجاء مراجعتها ثم نسخها. لا يوجد إرسال تلقائي.';
    }catch(e){status.textContent='تعذر التجهيز: '+String(e.message||e)}
@@ -183,7 +195,7 @@
     mode:modeFor(order.delivery_payment_type),
     cardId:last.mode==='full_cod'?null:cardSelect.value
    });
-   const identity=x=>JSON.stringify({orderCode:x.orderCode,mode:x.mode,
+   const identity=x=>JSON.stringify({orderCode:x.orderCode,customerId:x.customerId,mode:x.mode,
     revision:x.invoice?.version,currency:x.currency,amount:x.amountMinor,
     prepaid:x.invoice?.prepaidMinor,goods:x.invoice?.goodsMinor,
     shipping:x.invoice?.deliveryDueMinor,
@@ -196,6 +208,32 @@
    }
    return fresh;
   }
+  send.addEventListener('click',async()=>{
+   if(!last)return;
+   send.disabled=true;
+   try{
+    const fresh=await currentConfirmed();
+    const order=orders.find(o=>String(o.id)===orderSelect.value);
+    if(!order||!root.confirm('تأكيد إرسال تعليمات التسديد للعميل '+fresh.orderCode+'؟'))return;
+    if(channel.value==='whatsapp'){
+     const phone=String(order._customer_phone||order.customer_phone||'').replace(/[^0-9]/g,'');
+     if(phone.length<10||phone.length>15)throw Error('CUSTOMER_PHONE_UNAVAILABLE');
+     const url='https://wa.me/'+phone+'?text='+encodeURIComponent(fresh.message);
+     // A WhatsApp draft only: the employee confirms sending in WhatsApp.
+     root.location.assign(url);
+     status.textContent='تم فتح مسودة واتساب؛ لم نؤكد تسديد الطلب.';
+    }else if(channel.value==='internal_chat'){
+     const sb=await ensureEmployeeSupabase();
+     const {data,error}=await sb.rpc('employee_chat_send_v61',{
+      p_session_token:employeeChatTokenV61(),
+      p_customer_id:fresh.customerId,p_message:fresh.message,p_file_url:null
+     });
+     if(error||!data)throw Error('CHAT_SEND_FAILED');
+     status.textContent='تم إرسال نص التعليمات إلى الدردشة الداخلية فقط؛ تأكيد التسديد يبقى يدوياً.';
+    }else throw Error('CHANNEL_INVALID');
+   }catch(e){status.textContent='تعذر إرسال التعليمات: '+String(e.message||e)}
+   finally{send.disabled=!last}
+  });
   copy.addEventListener('click',async()=>{
    if(!last)return;
    try{
