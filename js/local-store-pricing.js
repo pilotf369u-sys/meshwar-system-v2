@@ -301,7 +301,7 @@ html:not(.dark) .logo-container>.store-logo{mix-blend-mode:multiply!important}
 (function(){
   if(document.querySelector('script[data-mw-product-details-v4]'))return;
   const s=document.createElement('script');
-  s.src='js/local-store-product-details-v4.js?v=20261201-category-logo-fit-v2';
+  s.src='js/local-store-product-details-v4.js?v=20261201-category-logo-fit-v3';
   s.defer=true;
   s.dataset.mwProductDetailsV4='1';
   document.head.appendChild(s);
