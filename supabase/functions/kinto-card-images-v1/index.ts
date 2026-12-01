@@ -85,7 +85,7 @@ Deno.serve(async request=>{
    if(se||!signed?.signedUrl)return reply(500,{ok:false,error:'IMAGE_LINK_FAILED'});
    return reply(200,{ok:true,signed_url:signed.signedUrl,expires_in_seconds:120});
   }
-  if(action!=='admin_request_image_otp'&&action!=='admin_commit_image')return reply(400,{ok:false,error:'INVALID_ACTION'});
+  if(!['admin_request_image_otp','admin_commit_image','admin_image'].includes(action))return reply(400,{ok:false,error:'INVALID_ACTION'});
   const {data:admin,error:ae}=await sb.rpc('admin_session_identity_v147',{p_session_token:session});
   if(ae||admin?.ok!==true)return reply(403,{ok:false,error:'ADMIN_DENIED'});
   const adminId=String(admin?.admin?.id||'');
@@ -95,6 +95,15 @@ Deno.serve(async request=>{
     .select('id,method_type,is_enabled,destination_verified_at').eq('id',methodId).maybeSingle();
   if(me||!method||method.method_type!=='manual'||method.is_enabled!==true||!method.destination_verified_at)
    return reply(403,{ok:false,error:'METHOD_NOT_APPROVED'});
+  if(action==='admin_image'){
+   const {data:asset,error:re}=await sb.from('kinto_g16_card_assets_v1')
+     .select('image_object_key').eq('method_id',methodId).maybeSingle();
+   if(re||!asset?.image_object_key)return reply(404,{ok:false,error:'IMAGE_NOT_AVAILABLE'});
+   const {data:signed,error:se}=await sb.storage.from(bucket)
+     .createSignedUrl(asset.image_object_key,120);
+   if(se||!signed?.signedUrl)return reply(503,{ok:false,error:'IMAGE_LINK_FAILED'});
+   return reply(200,{ok:true,signed_url:signed.signedUrl,expires_in_seconds:120});
+  }
   if(action==='admin_request_image_otp'){
    const resend=Deno.env.get('RESEND_API_KEY'),email=Deno.env.get('KINTO_SECURITY_EMAIL');
    if(!resend||!email)return reply(503,{ok:false,error:'SECURITY_MAIL_UNCONFIGURED'});
@@ -123,9 +132,16 @@ Deno.serve(async request=>{
   }
   const challengeId=String(body.challenge_id||''),otp=String(body.code||'');
   if(!uuid.test(challengeId)||!/^[0-9]{6}$/.test(otp))return reply(400,{ok:false,error:'INVALID_CHALLENGE_INPUT'});
+  // Reject a wrong/expired OTP BEFORE writing any storage object.
+  const {data:pre,error:preError}=await sb.rpc('kinto_g16_card_image_code_valid_v1',{
+   p_admin_session_token:session,p_challenge_id:challengeId,
+   p_otp_hash:await digest(otp+key),p_method_id:methodId});
+  if(preError||pre?.ok!==true)return reply(403,{ok:false,error:pre?.error||'OTP_PREFLIGHT_DENIED'});
   const bytes=decodeBase64(body.webp_base64);
   const objectName=hex(crypto.getRandomValues(new Uint8Array(16)))+'.webp';
   const objectPath='g16-cards/'+methodId+'/'+objectName;
+  const {data:previous}=await sb.from('kinto_g16_card_assets_v1')
+    .select('image_object_key').eq('method_id',methodId).maybeSingle();
   const {error:ue}=await sb.storage.from(bucket).upload(objectPath,new Blob([bytes],{type:'image/webp'}),{
    contentType:'image/webp',cacheControl:'3600',upsert:false});
   if(ue)return reply(500,{ok:false,error:'PRIVATE_IMAGE_UPLOAD_FAILED'});
@@ -136,6 +152,9 @@ Deno.serve(async request=>{
    await sb.storage.from(bucket).remove([objectPath]);
    return reply(400,{ok:false,error:committed?.error||'CARD_IMAGE_COMMIT_DENIED'});
   }
+  // Clean up the previous object only after the new reference is committed.
+  if(previous?.image_object_key&&previous.image_object_key!==objectPath)
+   await sb.storage.from(bucket).remove([previous.image_object_key]);
   return reply(200,{ok:true,method_id:methodId});
  }catch(e){
   const message=String(e instanceof Error?e.message:'REQUEST_INVALID');
