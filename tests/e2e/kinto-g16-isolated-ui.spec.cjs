@@ -109,3 +109,29 @@ for(const [field,description] of [
   await expect(page.getByRole('button',{name:'حفظ صورة البطاقة'})).toBeDisabled();
  });
 }
+
+test('approved KINTO card preview has exactly three field copy controls and no customer send',async({page,context})=>{
+ await context.grantPermissions(['clipboard-read','clipboard-write']);
+ await page.goto(`http://127.0.0.1:${port}/employee-dashboard.html?kintoG16Preview=1`);
+ await page.getByRole('button',{name:'تعليمات الدفع — اختبار'}).click();
+ await page.getByRole('button',{name:'تجهيز التعليمات'}).click();
+ await expect(page.locator('.g16brand')).toHaveText('KINTO');
+ await expect(page.locator('.g16trust')).toContainText('KN-000160');
+ await expect(page.locator('.g16bankcard')).toBeVisible();
+ await expect(page.locator('.g16banknumber')).toHaveText('TEST-12345');
+ const rows=page.locator('.g16fact');
+ await expect(rows).toHaveCount(3);
+ await rows.nth(0).getByRole('button',{name:'نسخ'}).click();
+ expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe('مستفيد تجريبي');
+ await rows.nth(1).getByRole('button',{name:'نسخ'}).click();
+ expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe('TEST-12345');
+ await rows.nth(2).getByRole('button',{name:'نسخ'}).click();
+ expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe('233,000 IQD');
+ expect(await page.evaluate(()=>window.__g16Test.invocations.map(x=>x.name))).toEqual([
+  'kinto-g16-employee-manual-cards-read-v1',
+  'kinto-g16-employee-instructions-read-v1',
+  'kinto-g16-employee-instructions-read-v1',
+  'kinto-g16-employee-instructions-read-v1',
+  'kinto-g16-employee-instructions-read-v1'
+ ]);
+});
