@@ -12,6 +12,8 @@ function harness(){
  .replace('function formatted(amount:number,currency:string)','function formatted(amount,currency)')
  .replace('const headers:Record<string,string>','const headers')
  .replace('function clean(v:unknown,max:number)','function clean(v,max)')
+ .replace('function shippingClarification(quote:{externalShippingMinor:number,localDeliveryMinor:number})','function shippingClarification(quote)')
+ .replace('const parts:string[]=[];','const parts=[];')
  .replace('function validCustomerId(v:unknown)','function validCustomerId(v)')
  .replace('function canReadOrders(raw:unknown)','function canReadOrders(raw)')
  .replace('let value:unknown=raw;','let value=raw;')
@@ -22,7 +24,7 @@ function harness(){
  let handler,enabled=false,role='employee',status='تمت الموافقة - بانتظار الدفع',
  paymentType='paid_prepaid',cardEnabled=true,queries=[],deliveryCurrency='IQD',
  permissions=undefined,authFailure=false,orderReadFailure=false,cardReadFailure=false,
- customerId='99999999-2222-3333-4444-555555555555';
+ customerId='99999999-2222-3333-4444-555555555555',externalShipping=10000,localDelivery=5000;
  let pilotEmployee='employee-fixture',pilotOrder='11111111-2222-3333-4444-555555555555';
  const origin='https://shopkinto.com',id='11111111-2222-3333-4444-555555555555';
  class MockResponse{constructor(body,init){this.body=body;this.status=init.status}}
@@ -41,7 +43,7 @@ function harness(){
     return{data:table==='orders'?{id,order_code:'KN-000160',status,
      customer_id:customerId,currency:'IQD',
      delivery_payment_type:paymentType,updated_at:'2026-11-27T10:00:00Z',
-     details:'{}',total_price:218000,external_shipping_fee:10000,delivery_fee:5000,
+     details:'{}',total_price:218000,external_shipping_fee:externalShipping,delivery_fee:localDelivery,
      delivery_currency:deliveryCurrency}:
      {id,method_type:'manual',is_enabled:cardEnabled,destination_verified_at:'2026-11-27T10:00:00Z',
       label:'بطاقة KINTO',provider:'مصرف',recipient_name:'المستفيد',account_reference:'ACCOUNT-123'},error:null};
@@ -55,7 +57,8 @@ function harness(){
  });
  return {call,enable(){enabled=true},role:x=>{role=x},status:x=>{status=x},
   paymentType:x=>{paymentType=x},cardEnabled:x=>{cardEnabled=x},
-  deliveryCurrency:x=>{deliveryCurrency=x},customerId:x=>{customerId=x},queries:()=>queries,
+  deliveryCurrency:x=>{deliveryCurrency=x},customerId:x=>{customerId=x},
+  setExternalShipping:x=>{externalShipping=x},setLocalDelivery:x=>{localDelivery=x},queries:()=>queries,
   failAuth:()=>{authFailure=true},failOrderRead:()=>{orderReadFailure=true},
   failCardRead:()=>{cardReadFailure=true},permissions:x=>{permissions=x},setPilotEmployee:x=>{pilotEmployee=x},setPilotOrder:x=>{pilotOrder=x}};
 }
@@ -181,4 +184,43 @@ test('G16 pilot rejects unapproved order before checking session or reading rows
  assert.equal(result.status,403);
  assert.equal(JSON.parse(result.body).error,'PILOT_SCOPE_DENIED');
  assert.equal(h.queries().length,0);
+});
+
+test('zero external and local fees are clarified without altering totals or marking paid',async()=>{
+ const h=harness();h.enable();h.setExternalShipping(0);h.setLocalDelivery(0);
+ const r=await h.call(),body=JSON.parse(r.body);
+ assert.equal(r.status,200);assert.equal(body.invoice.externalShippingMinor,0);
+ assert.equal(body.invoice.localDeliveryMinor,0);
+ assert.equal(body.invoice.prepaidMinor,218000);
+ assert.equal(body.amountMinor,218000);
+ assert.match(body.message,/الشحن الخارجي مسجل حالياً بقيمة صفر/);
+ assert.match(body.message,/لا يعني بالضرورة أنه مجاني/);
+ assert.match(body.message,/التوصيل الداخلي لم يُحتسب بعد/);
+ assert.match(body.message,/بعد إرسال الطلب إلى المتجر/);
+ assert.match(body.message,/قبل تحصيلها/);
+ assert.equal(body.paymentConfirmed,false);
+ assert.deepEqual(h.queries(),['orders','kinto_payment_methods_g16']);
+});
+test('already assessed shipping does not show pending zero-fee note',async()=>{
+ const h=harness();h.enable();const r=await h.call(),body=JSON.parse(r.body);
+ assert.equal(r.status,200);
+ assert.equal(body.invoice.externalShippingMinor,10000);
+ assert.equal(body.invoice.localDeliveryMinor,5000);
+ assert.doesNotMatch(body.message,/الشحن الخارجي مسجل حالياً بقيمة صفر/);
+ assert.doesNotMatch(body.message,/التوصيل الداخلي لم يُحتسب بعد/);
+});
+test('only missing external fee produces external clarification',async()=>{
+ const h=harness();h.enable();h.setExternalShipping(0);
+ const r=await h.call(),body=JSON.parse(r.body);
+ assert.equal(r.status,200);
+ assert.match(body.message,/الشحن الخارجي مسجل حالياً بقيمة صفر/);
+ assert.doesNotMatch(body.message,/التوصيل الداخلي لم يُحتسب بعد/);
+});
+test('only missing local fee produces internal clarification, including full COD',async()=>{
+ const h=harness();h.enable();h.setLocalDelivery(0);h.paymentType('cod_full');
+ const r=await h.call({mode:'full_cod'}),body=JSON.parse(r.body);
+ assert.equal(r.status,200);
+ assert.match(body.message,/التوصيل الداخلي لم يُحتسب بعد/);
+ assert.doesNotMatch(body.message,/الشحن الخارجي مسجل حالياً بقيمة صفر/);
+ assert.doesNotMatch(body.message,/ACCOUNT-123/);
 });
