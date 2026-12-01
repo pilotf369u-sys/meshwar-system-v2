@@ -86,7 +86,7 @@ Deno.serve(async req=>{
    recipient_name:row.recipient_name,account_reference:row.account_reference,
    instructions:row.instructions,is_enabled:true,
    destination_verified_at:row.destination_verified_at,
-   is_default:false,image_available:false,image_url:null
+   is_default:false,image_available:false,image_url:''
   }));
   // Private card art: one short-lived signed read URL per verified card;
   // only cards with an explicitly saved admin image can produce a link.
