@@ -18,9 +18,11 @@ function boot(){
  const origin='https://shopkinto.com',id='11111111-2222-3333-4444-555555555555';
  class ResponseMock{constructor(body,opts){this.body=body;this.status=opts.status}}
  const deno={env:{get(key){return({KINTO_G16_ORDER_CONTEXT_APPROVED:enabled?'true':'false',
-  KINTO_G16_ORDER_CONTEXT_ALLOWED_ORIGINS:origin,SUPABASE_URL:'https://example.invalid',
+  KINTO_G16_ORDER_CONTEXT_ALLOWED_ORIGINS:origin,
+  KINTO_G16_PILOT_EMPLOYEE_ID:'employee-fixture',
+  KINTO_G16_PILOT_ORDER_ID:'11111111-2222-3333-4444-555555555555',SUPABASE_URL:'https://example.invalid',
   SUPABASE_SERVICE_ROLE_KEY:'mock'})[key]}},serve(fn){handler=fn}};
- const sb={rpc:async()=>({data:{ok:true,employee:{role,permissions}},error:null}),from(table){
+ const sb={rpc:async()=>({data:{ok:true,employee:{id:'employee-fixture',role,permissions}},error:null}),from(table){
   assert.equal(table,'orders');reads++;
   return {select(fields){assert.doesNotMatch(fields,/total_price|delivery_fee|discount/);return this},
    eq(){return this},async maybeSingle(){return {data:{id,order_code:'KN-000160',
