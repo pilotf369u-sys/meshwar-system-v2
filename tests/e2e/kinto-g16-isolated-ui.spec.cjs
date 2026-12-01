@@ -20,7 +20,7 @@ test.beforeAll(async()=>{
 <script>
 let cloudOrders=[{id:'${ORDER}',order_code:'KN-000160',
  status:'تمت الموافقة - بانتظار الدفع',delivery_payment_type:'paid_prepaid'}];
-window.__g16Test={changed:false,changedMessage:false,changedBank:false,changedVerification:false,invocations:[],clipboard:[]};
+window.__g16Test={changed:false,changedMessage:false,changedBank:false,changedVerification:false,invocations:[],clipboard:[],chat:[]};
 function employeeChatTokenV61(){return 'x'.repeat(40)}
 async function ensureEmployeeSupabase(){return {functions:{invoke:async(name,request)=>{
  const b=request.body;window.__g16Test.invocations.push({name,action:b.action});
@@ -45,7 +45,7 @@ async function ensureEmployeeSupabase(){return {functions:{invoke:async(name,req
    paymentConfirmed:false,changesOrder:false},error:null}
  }
  return {error:{message:'UNKNOWN_ENDPOINT'},data:null}
- }}}
+ }},rpc:async(name,params)=>{window.__g16Test.chat.push({name,params});return {data:{id:'msg-demo'},error:null}}}
 }
 </script><script src="/js/kinto-g16-employee-panel-v1.js"></script></body></html>`);
    return;
@@ -134,4 +134,20 @@ test('approved KINTO card preview has exactly three field copy controls and no c
   'kinto-g16-employee-instructions-read-v1',
   'kinto-g16-employee-instructions-read-v1'
  ]);
+});
+
+test('explicit employee chat-send requires confirmation and does not mark payment',async({page})=>{
+ await page.goto(`http://127.0.0.1:${port}/employee-dashboard.html?kintoG16Preview=1`);
+ await page.getByRole('button',{name:'تعليمات الدفع — اختبار'}).click();
+ await page.getByRole('button',{name:'تجهيز التعليمات'}).click();
+ await page.getByRole('combobox',{name:'قناة إرسال تعليمات الدفع'}).selectOption('internal_chat');
+ page.on('dialog',dialog=>dialog.accept());
+ await page.getByRole('button',{name:'إرسال تعليمات الدفع للعميل'}).click();
+ await expect(page.getByText(/تم إرسال نص التعليمات إلى الدردشة الداخلية فقط/)).toBeVisible();
+ const sent=await page.evaluate(()=>window.__g16Test.chat);
+ expect(sent).toHaveLength(1);
+ expect(sent[0].name).toBe('employee_chat_send_v61');
+ expect(sent[0].params.p_customer_id).toBe('customer-fixture');
+ expect(sent[0].params.p_message).toMatch(/KN-000160/);
+ expect(sent[0].params.p_file_url).toBeNull();
 });
