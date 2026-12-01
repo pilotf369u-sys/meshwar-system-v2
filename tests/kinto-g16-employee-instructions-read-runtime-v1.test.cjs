@@ -23,13 +23,14 @@ function harness(){
  paymentType='paid_prepaid',cardEnabled=true,queries=[],deliveryCurrency='IQD',
  permissions=undefined,authFailure=false,orderReadFailure=false,cardReadFailure=false,
  customerId='99999999-2222-3333-4444-555555555555';
+ let pilotEmployee='employee-fixture',pilotOrder='11111111-2222-3333-4444-555555555555';
  const origin='https://shopkinto.com',id='11111111-2222-3333-4444-555555555555';
  class MockResponse{constructor(body,init){this.body=body;this.status=init.status}}
  const deno={env:{get(name){return({
   KINTO_G16_INSTRUCTIONS_APPROVED:enabled?'true':'false',
   KINTO_G16_INSTRUCTIONS_ALLOWED_ORIGINS:origin,
-  KINTO_G16_PILOT_EMPLOYEE_ID:'employee-fixture',
-  KINTO_G16_PILOT_ORDER_ID:'11111111-2222-3333-4444-555555555555',
+  KINTO_G16_PILOT_EMPLOYEE_ID:pilotEmployee,
+  KINTO_G16_PILOT_ORDER_ID:pilotOrder,
   SUPABASE_URL:'https://example.invalid',SUPABASE_SERVICE_ROLE_KEY:'mock'
  })[name]}},serve(fn){handler=fn}};
  const sb={rpc:async()=>authFailure?({data:null,error:{code:'PGRST303'}}):({data:{ok:true,employee:{id:'employee-fixture',role,permissions}},error:null}),
@@ -56,7 +57,7 @@ function harness(){
   paymentType:x=>{paymentType=x},cardEnabled:x=>{cardEnabled=x},
   deliveryCurrency:x=>{deliveryCurrency=x},customerId:x=>{customerId=x},queries:()=>queries,
   failAuth:()=>{authFailure=true},failOrderRead:()=>{orderReadFailure=true},
-  failCardRead:()=>{cardReadFailure=true},permissions:x=>{permissions=x}};
+  failCardRead:()=>{cardReadFailure=true},permissions:x=>{permissions=x},setPilotEmployee:x=>{pilotEmployee=x},setPilotOrder:x=>{pilotOrder=x}};
 }
 test('disabled by default with no database reads',async()=>{
  const h=harness();assert.equal((await h.call()).status,503);assert.equal(h.queries().length,0);
@@ -162,4 +163,22 @@ test('instructions CORS OPTIONS 204 has no body (Deno Response contract)',()=>{
 test('production G16 initial deployment is hard-locked regardless of server secrets',()=>{
  assert.match(source,/const deployLocked=true;/);
  assert.match(source,/if\(deployLocked \|\| Deno\.env\.get\('/);
+});
+
+test('G16 pilot rejects unapproved employee account before sensitive reads',async()=>{
+ const h=harness();h.enable();
+ h.setPilotEmployee('different-employee');
+ const result=await h.call();
+ assert.equal(result.status,403);
+ assert.equal(JSON.parse(result.body).error,'PILOT_EMPLOYEE_DENIED');
+ assert.equal(h.queries().length,0);
+});
+
+test('G16 pilot rejects unapproved order before checking session or reading rows',async()=>{
+ const h=harness();h.enable();
+ h.setPilotOrder('22222222-3333-4444-5555-666666666666');
+ const result=await h.call();
+ assert.equal(result.status,403);
+ assert.equal(JSON.parse(result.body).error,'PILOT_SCOPE_DENIED');
+ assert.equal(h.queries().length,0);
 });
