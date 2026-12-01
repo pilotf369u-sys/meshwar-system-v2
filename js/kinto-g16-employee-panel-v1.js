@@ -16,6 +16,31 @@
  function addCss(){
   const style=el('style');
   style.textContent='.g16float{position:fixed;right:18px;bottom:24px;z-index:7000;background:#0a2f23;color:#f4d684;border:1px solid #d9b862;border-radius:16px;padding:12px 16px;font-weight:900;cursor:pointer}.g16shade{position:fixed;inset:0;z-index:7001;background:#00150dba;display:grid;place-items:center;padding:12px}.g16panel{direction:rtl;background:#0a2f23;color:#fff;border:1px solid #cbb170;border-radius:20px;max-width:600px;max-height:92vh;overflow:auto;width:100%;padding:18px;font:15px/1.7 Tahoma,sans-serif}.g16panel select,.g16panel textarea,.g16panel button{font:inherit}.g16panel select,.g16panel textarea{width:100%;margin:6px 0 12px;padding:9px;background:#09261c;color:#fff;border:1px solid #71957e;border-radius:10px}.g16panel button{padding:9px 14px;background:#e6c677;color:#082c20;border:0;border-radius:10px;margin:5px;cursor:pointer;font-weight:bold}.g16panel button:disabled{opacity:.5}.g16panel label{display:block;font-weight:bold}.g16panel .g16note{color:#eed691;font-size:13px}';
+
+  style.textContent+=`
+.g16panel{max-width:680px;padding:22px;background:radial-gradient(circle at top right,#176644 0%,#062c20 65%);box-shadow:0 18px 60px #0009}
+.g16panel h3{color:#f5d985;font-size:24px;text-align:center;margin:4px 0 8px}
+.g16panel .g16trust{margin:14px 0;border:1px solid #d3b766;border-radius:17px;padding:14px;background:linear-gradient(135deg,#115737,#073524);color:#fff;text-align:center;font-weight:800;font-size:18px}
+.g16panel .g16brand{color:#eed488;text-align:center;font-size:23px;font-weight:900;letter-spacing:2px}
+.g16panel .g16bankcard{background:linear-gradient(145deg,#18854c,#063e2a);border:1px solid #e4c36a;color:#f6edcb;border-radius:18px;padding:22px;min-height:174px;position:relative;box-shadow:inset 0 1px 14px #a3d3a51c,0 14px 24px #001b1577}
+.g16bankcard:before{content:"";position:absolute;width:160px;height:160px;left:12%;top:5%;border:1px solid #a3c59a46;border-radius:50%;pointer-events:none}
+.g16bankcard .g16banktitle{font-size:20px;font-weight:900;color:#fce397;position:relative}
+.g16bankcard .g16banknumber{font-size:18px;font-weight:800;letter-spacing:1px;direction:ltr;text-align:left;overflow-wrap:anywhere;position:relative;margin-top:28px}
+.g16bankcard .g16bankholder{font-size:16px;margin-top:9px;position:relative}
+.g16facts{border:1px solid #477e63;border-radius:18px;margin:15px 0;background:#0b4a33;padding:7px 14px}
+.g16fact{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:69px;padding:10px 2px;border-bottom:1px solid #62907380}
+.g16fact:last-child{border-bottom:0}
+.g16fact .g16factlabel{color:#c5dbcf;font-size:13px}
+.g16fact .g16factvalue{color:#fff;font-weight:850;overflow-wrap:anywhere}
+.g16fact button{flex-shrink:0;min-width:70px;padding:6px 10px!important;margin:0!important;border:1px solid #e5c66e!important;background:transparent!important;color:#fce098!important}
+.g16panel .g16security{background:#0c4732;border:1px solid #e8cc79;border-radius:18px;padding:14px;margin-top:12px;color:#e8f5ec}
+.g16security strong{color:#f7d984;display:block;text-align:center;font-size:19px}
+.g16security p{font-size:13px;margin:7px 0}
+.g16panel .g16controls{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}
+.g16panel .g16controls button{flex:1;min-width:145px}
+.g16panel .g16note{color:#dfdebc}
+@media(max-width:520px){.g16panel{padding:13px}.g16fact{gap:7px}.g16bankcard{padding:15px}.g16fact .g16factvalue{font-size:13px}}
+`;
   document.head.append(style);
  }
  function scripts(){
@@ -51,11 +76,65 @@
   const copy=el('button','نسخ التعليمات');copy.disabled=true;
   const artwork=el('button','حفظ صورة البطاقة');artwork.disabled=true;
   const message=el('textarea');message.rows=10;message.readOnly=true;
-  panel.append(header,note,close,orderLabel,orderSelect,cardLabel,cardSelect,
-   prepare,copy,artwork,message,status);shade.append(panel);document.body.append(shade);
+
+  // The approved KINTO green/gold layout: one card and three contextual copy
+  // actions for the employee, never a second customer checkout interface.
+  const brand=el('div','KINTO',{className:'g16brand'});
+  const trust=el('div','طلبك جاهز لاستكمال الدفع',{className:'g16trust'});
+  const bankCard=el('div',null,{className:'g16bankcard'});bankCard.hidden=true;
+  const bankTitle=el('div','',{className:'g16banktitle'});
+  const bankNumber=el('div','',{className:'g16banknumber'});
+  const bankHolder=el('div','',{className:'g16bankholder'});
+  bankCard.append(bankTitle,bankNumber,bankHolder);
+  const facts=el('div',null,{className:'g16facts'});facts.hidden=true;
+  const fields={};
+  for(const [key,label] of [['recipient','اسم الحساب'],['account','رقم التحويل'],['amount','المبلغ المطلوب']]){
+   const row=el('div',null,{className:'g16fact'}),content=el('div');
+   const heading=el('div',label,{className:'g16factlabel'});
+   const value=el('div','—',{className:'g16factvalue'});
+   const button=el('button','نسخ');button.type='button';button.disabled=true;
+   content.append(heading,value);row.append(content,button);facts.append(row);
+   fields[key]={row,value,button};
+  }
+  const security=el('div',null,{className:'g16security'});
+  const safetyTitle=el('strong','💚 تسوّق بثقة مع KINTO');
+  const safetyBody=el('p','يرجى إتمام التحويل بعد مطابقة اسم ورقم الحساب. لن نطلب كلمة المرور أو الرقم السري أو رمز التحقق.');
+  const safetyFinish=el('p','بعد التحويل أرسل إشعار العملية ليُراجع فريقنا وصول المبلغ ويؤكد تسديد الطلب.');
+  security.append(safetyTitle,safetyBody,safetyFinish);
+  const controls=el('div',null,{className:'g16controls'});
+
+  controls.append(prepare,copy,artwork);
+  panel.append(brand,header,note,close,orderLabel,orderSelect,cardLabel,cardSelect,
+   trust,bankCard,facts,security,controls,message,status);shade.append(panel);document.body.append(shade);
   shade.addEventListener('click',e=>{if(e.target===shade)shade.remove()});
   let verifiedCards=[],last=null;
-  const clear=()=>{last=null;message.value='';copy.disabled=true;artwork.disabled=true};
+  const clear=()=>{last=null;message.value='';copy.disabled=true;artwork.disabled=true;
+   bankCard.hidden=true;facts.hidden=true;
+   for(const entry of Object.values(fields)){entry.button.disabled=true;entry.value.textContent='—'}
+  };
+  function displayAmount(value,currency){
+   if(!Number.isSafeInteger(value)||value<0||!['IQD','USD'].includes(currency))throw Error('INVALID_VERIFIED_AMOUNT');
+   return new Intl.NumberFormat('en-US',{minimumFractionDigits:currency==='USD'?2:0,
+    maximumFractionDigits:currency==='USD'?2:0}).format(currency==='USD'?value/100:value)+' '+currency;
+  }
+  function populate(result){
+   trust.textContent='تمت الموافقة على طلبك '+result.orderCode+' — تعليمات التسديد المعتمدة';
+   const isCod=result.mode==='full_cod';
+   bankCard.hidden=isCod;
+   facts.hidden=false;
+   fields.recipient.row.hidden=isCod;
+   fields.account.row.hidden=isCod;
+   if(!isCod){
+    bankTitle.textContent=String(result.card.provider||'KINTO');
+    bankNumber.textContent=result.card.account_reference;
+    bankHolder.textContent=result.card.recipient_name;
+    fields.recipient.value.textContent=result.card.recipient_name;
+    fields.account.value.textContent=result.card.account_reference;
+   }
+   fields.amount.value.textContent=displayAmount(isCod?result.invoice.prepaidMinor:result.amountMinor,result.currency);
+   for(const [key,entry] of Object.entries(fields))entry.button.disabled=isCod&&key!=='amount';
+  }
+
   const orders=currentOrders();
   for(const o of orders){
    const opt=el('option',String(o.order_code||o.id)+' — '+String(o.status));
@@ -86,7 +165,7 @@
      invoke:sb.functions.invoke.bind(sb.functions),employeeSessionToken:token,
      orderId:String(order.id),mode,cardId:mode==='full_cod'?null:cardSelect.value
     });
-    last=result;message.value=result.message;copy.disabled=false;
+    last=result;message.value=result.message;populate(result);copy.disabled=false;
     artwork.disabled=mode==='full_cod';
     status.textContent='تم تجهيز التعليمات من الخادم فقط. الرجاء مراجعتها ثم نسخها. لا يوجد إرسال تلقائي.';
    }catch(e){status.textContent='تعذر التجهيز: '+String(e.message||e)}
@@ -125,6 +204,21 @@
     status.textContent='تم النسخ فقط. الصق النص في المحادثة الداخلية أو واتساب بعد مراجعته.';
    }catch(e){status.textContent='تعذر النسخ: '+String(e.message||e)}
   });
+
+  for(const [key,entry] of Object.entries(fields)){
+   entry.button.addEventListener('click',async()=>{
+    if(!last)return;
+    try{
+     const fresh=await currentConfirmed();
+     const copied=key==='amount'?displayAmount(fresh.mode==='full_cod'?fresh.invoice.prepaidMinor:fresh.amountMinor,fresh.currency):
+      key==='recipient'?fresh.card?.recipient_name:fresh.card?.account_reference;
+     if(typeof copied!=='string'||!copied||typeof navigator.clipboard?.writeText!=='function')
+      throw Error('COPY_UNAVAILABLE');
+     await navigator.clipboard.writeText(copied);
+     status.textContent='تم نسخ '+({recipient:'اسم الحساب',account:'رقم التحويل',amount:'المبلغ'}[key])+' فقط. لم نرسل شيئاً إلى العميل.';
+    }catch(e){status.textContent='تعذر النسخ: '+String(e.message||e)}
+   });
+  }
   artwork.addEventListener('click',async()=>{
    if(!last?.card)return;
    try{
