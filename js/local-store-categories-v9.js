@@ -357,9 +357,10 @@
       #mwCategoryShell .mw-subcategory-bar:empty{display:none}
       #mwCategoryShell button{flex:0 0 auto;border-radius:999px;border:1px solid rgba(212,175,55,.34);background:rgba(255,255,255,.06);color:#f8fafc;padding:9px 14px;font-size:14px;font-weight:900;cursor:pointer;white-space:nowrap;transition:.2s}
       #mwCategoryShell [data-main-row]{align-items:center}
-      #mwCategoryShell button.mw-category-logo-loaded{display:grid;place-items:center;padding:2px 4px;border-radius:8px}
-      #mwCategoryShell .mw-category-logo-loaded > span:first-child{display:none}
-      #mwCategoryShell .mw-category-logo-graphic{display:grid;place-items:center;width:clamp(30px,var(--mw-logo-width),116px);height:30px}
+      #mwCategoryShell [data-main-row] > button{box-sizing:border-box;display:grid;place-items:center;width:80px;height:36px;padding:0 5px;border-radius:8px}
+      #mwCategoryShell [data-main-row] > button > span:first-child{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+      #mwCategoryShell [data-main-row] > button.mw-category-logo-loaded > span:first-child{display:none}
+      #mwCategoryShell .mw-category-logo-graphic{display:grid;place-items:center;width:68px;height:28px}
       #mwCategoryShell .mw-category-logo-graphic :is(img,canvas){display:block;width:100%;height:100%;object-fit:contain;border-radius:4px}
       #mwCategoryShell button:hover{border-color:#D4AF37;background:rgba(212,175,55,.14)}
       #mwCategoryShell button.active{background:linear-gradient(135deg,#D4AF37,#FFDF73);color:#111827;border-color:#D4AF37;box-shadow:0 6px 18px rgba(212,175,55,.22)}
@@ -442,7 +443,7 @@
     cleanupLegacyCategoryBars(shell);
     const main=shell.querySelector('[data-main-row]'),sub=shell.querySelector('[data-sub-row]');
     const rs=frontRoots(),hasGeneral=[...state.frontProducts.values()].some(p=>!p.category_id),tabs=[['all','الكل'],['featured','⭐ المميزة'],...(hasGeneral?[['general','عام']]:[]),...rs.map(c=>[c.slug,c.name,c.logo_data])];
-    main.innerHTML=tabs.map(([value,label])=>`<button type="button" data-cat-filter="${esc(value)}"><span>${esc(label)}</span></button>`).join('');
+    main.innerHTML=tabs.map(([value,label])=>`<button type="button" data-cat-filter="${esc(value)}" title="${esc(label)}"><span>${esc(label)}</span></button>`).join('');
     tabs.forEach(([, ,logo],index)=>{
       if(typeof logo!=='string'||logo.length>LOGO_LIMIT||!LOGO_PATTERN.test(logo))return;
       const button=main.children[index],image=document.createElement('img');
@@ -453,9 +454,6 @@
         graphic.setAttribute('aria-hidden','true');
         let visual=image;
         try{visual=cropCategoryLogo(image)}catch{}
-        const width=visual.naturalWidth||visual.width;
-        const height=visual.naturalHeight||visual.height;
-        graphic.style.setProperty('--mw-logo-width',`${30*width/height}px`);
         button.setAttribute('aria-label',button.textContent);
         graphic.append(visual);
         button.append(graphic);
