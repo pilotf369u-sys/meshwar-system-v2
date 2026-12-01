@@ -21,10 +21,11 @@ function boot(){
   recipient_name:'Verified',account_reference:'NUMBER',
   destination_verified_at:'2026-11-27T05:00:00Z',is_enabled:true};
  const sb={rpc:async()=>({data:{ok:true,employee:{id:'employee-fixture',role,permissions}},error:null}),from(table){
-  assert.equal(table,'kinto_payment_methods_g16');reads++;
+  assert.ok(['kinto_payment_methods_g16','kinto_g16_card_assets_v1'].includes(table));reads++;
   return {select(){return this},eq(){return this},not(){return this},order(){return this},
-   async limit(){return {data:[row],error:null}}};
- }};
+   in(){return this},
+   async limit(){return {data:table==='kinto_payment_methods_g16'?[row]:[],error:null}}};
+ },storage:{from(){return {createSignedUrl:async()=>({data:null,error:{message:'no image'}})}}}};
  new Function('Deno','createClient','Response',js)(deno,()=>sb,FakeResponse);
  const request=(at=origin)=>({method:'POST',headers:{get(k){return k==='origin'?at:k==='content-length'?'90':null}},
   text:async()=>JSON.stringify({action:'list_verified_manual_cards',session_token:'x'.repeat(40)})});
@@ -41,7 +42,7 @@ test('cross-origin calls denied before accessing existing G16 rows',async()=>{
 test('existing verified employee can read current G16 approved bank rows',async()=>{
  const env=boot();env.enable();const result=await env.call();
  assert.equal(result.status,200);assert.equal(JSON.parse(result.body).cards.length,1);
- assert.equal(env.reads(),1);
+ assert.equal(env.reads(),2);
 });
 test('valid session without employee role is denied',async()=>{
  const env=boot();env.enable();env.setRole('viewer');
