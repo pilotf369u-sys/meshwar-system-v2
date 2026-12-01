@@ -32,6 +32,7 @@ const permitted=[
  /^tests\/kinto-(?:g16-card-api|g16-verified-manual-cards-read|manual-card-policy|manual-dispatch-preflight|manual-payment-isolated|manual-payment-preview-scope|manual-instruction-assembly|manual-payment-flow-matrix|payment-brand|payment-instruction-snapshot|payment-whatsapp-handoff|card-image-share|invoice-readonly)-v1[.]test[.]cjs$/,
  /^sql\/kinto-g16-card-assets-isolated-v1[.](?:review|verify-readonly|rollback[.]review)[.]sql$/,
  /^sql\/kinto-g16-card-assets-isolated-v2[.]additive[.]review[.]sql$/,
+ /^sql\/kinto-g16-card-assets-isolated-v2[.]rollback[.]review[.]sql$/,
  /^supabase\/functions\/kinto-card-images-v1\/index[.]ts$/,
  /^supabase\/functions\/kinto-g16-employee-manual-cards-read-v1\/index[.]ts$/,
  /^supabase\/functions\/kinto-g16-employee-order-context-read-v1\/index[.]ts$/,
