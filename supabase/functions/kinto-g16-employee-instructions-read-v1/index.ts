@@ -80,11 +80,19 @@ Deno.serve(async req=>{
   return reply(400,{ok:false,error:'ORDER_ID_INVALID'},origin);
  if(typeof mode!=='string'||!Object.hasOwn(modeTypes,mode))
   return reply(400,{ok:false,error:'MODE_INVALID'},origin);
+ // Strict pilot order scope, checked BEFORE any service-role query.
+ const pilotOrder=Deno.env.get('KINTO_G16_PILOT_ORDER_ID')||'';
+ if(!uuid.test(pilotOrder)||pilotOrder!==orderId)
+  return reply(403,{ok:false,error:'PILOT_SCOPE_DENIED'},origin);
  const sb=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
  try{
   const {data:actor,error:ae}=await sb.rpc('employee_session_identity_v143',{p_session_token:session});
   if(ae||actor?.ok!==true||!['employee','موظف'].includes(String(actor?.employee?.role||'').trim().toLowerCase()))
    return reply(403,{ok:false,error:'EMPLOYEE_DENIED'},origin);
+  // Test account scope is enforced server-side, never selected by client.
+  const pilotEmployee=Deno.env.get('KINTO_G16_PILOT_EMPLOYEE_ID')||'';
+  if(!pilotEmployee||String(actor?.employee?.id||'')!==pilotEmployee)
+   return reply(403,{ok:false,error:'PILOT_EMPLOYEE_DENIED'},origin);
   if(!canReadOrders(actor?.employee?.permissions))
    return reply(403,{ok:false,error:'ORDER_PERMISSION_DENIED'},origin);
   const {data:order,error:oe}=await sb.from('orders')
