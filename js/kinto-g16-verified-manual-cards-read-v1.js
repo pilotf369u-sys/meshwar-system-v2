@@ -40,7 +40,8 @@
    method_type:'manual',is_enabled:true,
    destination_verified_at:row.destination_verified_at,
    instructions:typeof row.instructions==='string'?row.instructions:'',
-   is_default:false,image_available:false
+   is_default:false,image_available:row.image_available===true,
+   image_url:row.image_available===true&&typeof row.image_url==='string'&&/^https:\/\//.test(row.image_url)?row.image_url:''
   })));
  }
  return Object.freeze({list,approved,endpoint});
