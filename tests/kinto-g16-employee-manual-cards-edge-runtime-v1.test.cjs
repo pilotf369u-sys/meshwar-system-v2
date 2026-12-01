@@ -14,11 +14,12 @@ function boot(){
  const origin='https://shopkinto.com';
  class FakeResponse{constructor(body,options){this.body=body;this.status=options.status}}
  const deno={env:{get(k){return ({KINTO_G16_EMPLOYEE_CARDS_READ_APPROVED:enabled?'true':'false',
-  KINTO_G16_CARDS_ALLOWED_ORIGINS:origin,SUPABASE_URL:'https://example.invalid',SUPABASE_SERVICE_ROLE_KEY:'not-real'})[k]}},serve(fn){handler=fn}};
+  KINTO_G16_CARDS_ALLOWED_ORIGINS:origin,
+  KINTO_G16_PILOT_EMPLOYEE_ID:'employee-fixture',SUPABASE_URL:'https://example.invalid',SUPABASE_SERVICE_ROLE_KEY:'not-real'})[k]}},serve(fn){handler=fn}};
  const row={id:'card-1',method_type:'manual',label:'Validated',provider:'Example bank',
   recipient_name:'Verified',account_reference:'NUMBER',
   destination_verified_at:'2026-11-27T05:00:00Z',is_enabled:true};
- const sb={rpc:async()=>({data:{ok:true,employee:{role,permissions}},error:null}),from(table){
+ const sb={rpc:async()=>({data:{ok:true,employee:{id:'employee-fixture',role,permissions}},error:null}),from(table){
   assert.equal(table,'kinto_payment_methods_g16');reads++;
   return {select(){return this},eq(){return this},not(){return this},order(){return this},
    async limit(){return {data:[row],error:null}}};
