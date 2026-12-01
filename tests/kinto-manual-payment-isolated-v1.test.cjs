@@ -40,3 +40,27 @@ test('USD cents are displayed without whole-dollar rounding',()=>{
  const x=messages.compose({mode:'card_full',card,approvedInvoice:{orderCode:'KN-000160',currency:'USD',prepaidMinor:145,goodsMinor:145,deliveryDueMinor:0}});
  assert.match(x.text,/1\.45 USD/);
 });
+
+test('approved zero shipping shows future-charge clarification without changing transfer amount',()=>{
+ const invoice={...approvedInvoice,externalShippingMinor:0,localDeliveryMinor:0};
+ const r=messages.compose({mode:'card_full',card,approvedInvoice:invoice});
+ assert.equal(r.amountMinor,1500);
+ assert.match(r.text,/الشحن الخارجي مسجل حالياً بقيمة صفر/);
+ assert.match(r.text,/لا يعني بالضرورة أنه مجاني/);
+ assert.match(r.text,/التوصيل الداخلي لم يُحتسب بعد/);
+ assert.match(r.text,/بعد إرسال الطلب إلى المتجر/);
+});
+test('known shipping charges and absent verified components do not invent warnings',()=>{
+ const specified={...approvedInvoice,externalShippingMinor:300,localDeliveryMinor:100};
+ for(const invoice of [approvedInvoice,specified]){
+  const r=messages.compose({mode:'card_full',card,approvedInvoice:invoice});
+  assert.doesNotMatch(r.text,/ملاحظة الشحن والتوصيل/);
+ }
+});
+test('COD includes only applicable internal pending fee note',()=>{
+ const invoice={...approvedInvoice,externalShippingMinor:200,localDeliveryMinor:0};
+ const r=messages.compose({mode:'full_cod',approvedInvoice:invoice});
+ assert.match(r.text,/التوصيل الداخلي لم يُحتسب بعد/);
+ assert.doesNotMatch(r.text,/الشحن الخارجي مسجل حالياً بقيمة صفر/);
+ assert.equal(r.amountMinor,0);
+});
