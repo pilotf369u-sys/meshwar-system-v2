@@ -19,10 +19,15 @@ test('opt-in script adds a single standalone loader and never overrides existing
  }
 });
 test('employee panel sends no messages and updates no orders',()=>{
- for(const pattern of ['employee_chat_send_v61','.update(','.insert(','.upsert(','.delete(',
+ for(const pattern of ['.update(','.insert(','.upsert(','.delete(',
   'fetch(','window.open(','location.replace('])
   assert.equal(js.includes(pattern),false,'Forbidden '+pattern);
  assert.match(js,/kintoG16Preview/);
  assert.match(js,/navigator[.]clipboard/);
+ assert.match(js,/send[.]addEventListener\('click'/);
+ assert.match(js,/root[.]confirm\(/);
+ assert.match(js,/employee_chat_send_v61/);
+ assert.match(js,/p_file_url:null/);
+ assert.doesNotMatch(js,/mark_as_paid|stock_deduct|saveOrderRow/);
  assert.match(js,/requiresEmployeeSend|KintoG16EmployeeInstructionsReadV1/);
 });
