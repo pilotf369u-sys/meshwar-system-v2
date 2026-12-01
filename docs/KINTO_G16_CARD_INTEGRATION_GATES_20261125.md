@@ -192,3 +192,14 @@ The rollback has no external imports and returns HTTP 503 `FEATURE_DISABLED` for
 **Boundaries:** This is an *endpoint shutdown*, not a database rollback. It does not alter G16 methods, order states, customer chats, P5 or Hostinger. No SQL migration is required for these three read-only functions. If the feature switch already remains disabled, the functions will not access database records in the first place.
 
 **Additional first-release hard lock:** The three new Edge files each contain `const deployLocked=true;` and check it before any request is parsed or database client is created. Thus even a mistakenly preconfigured `*_APPROVED=true` secret cannot activate the first deployment. The emergency replacement remains available for incident response. To run a future live test requires a separately authorized code change and redeployment, not just a secret edit.
+
+## Single-order COD pilot readiness — 2026-12-01 (read-only checked)
+- Production project: `hsmmbloouskqdnptiiad`, confirmed healthy.
+- Pilot employee: **جورج**, V143-compatible employee ID `56a18ef3-c6f5-4e6b-aba0-26fadbd8069c`. Role normalized to `موظف`; order permission true. This is NOT a session token.
+- Pilot order: `KN-000161`, ID `0b1bb4e3-9cd3-4c2f-bf3f-34b82b0caab3`, current database status `تمت الموافقة - بانتظار الدفع`; method `cod_full`, currency `IQD`.
+- Narrow read-only financial check: goods 23,500 IQD, local delivery 0, external shipping 0, discounts 0. Expected COD door collection **23,500 IQD**, subject to the invoice-parity service's additional guards and snapshots. Never mark paid during this pilot.
+- The *deployed* G16 functions are still hard-locked. The scoped employee/order checks exist only on the feature branch, not in live deployed code.
+- No isolated employee-dashboard preview with these new functions is published, and per-function origin/approval secret configuration has not been proven. Therefore do **not** unlock or deploy live read functionality yet; first establish a privately controlled preview for George and verify only his intended order is visible.
+- Current allowed pilot outcome is a **prepared message for full COD at door only**, no bank details; a separate approved bank-transfer order is required to test transfer messages.
+- Rollback: original `const deployLocked=true;` build or `supabase/functions/_shared/kinto-g16-emergency-stop-v1.ts` redeployed to ONLY the three new G16 employee functions. Never touch legacy `kinto-payment-security-g16` or `kinto-payment-p5`.
+- No SQL writes, status changes, gateway toggles, sends, new sessions, payment confirmation, Hostinger updates, or main merges in this readiness check.
