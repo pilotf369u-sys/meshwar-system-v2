@@ -40,8 +40,12 @@
   if(mode!=='full_cod'&&(!data.card||String(data.card.id)!==cardId||
    typeof data.card.account_reference!=='string'||!data.card.account_reference.trim()))
    throw Error('CARD_ACCOUNT_MISMATCH');
+  const customerId=data.customerId;
+  if(typeof customerId!=='string'||!customerId.trim()||customerId.length>128||
+   /[\x00-\x1f\x7f]/.test(customerId))
+   throw Error('APPROVED_ORDER_CUSTOMER_UNAVAILABLE');
   return Object.freeze({
-   message:data.message,orderCode:data.orderCode,mode,
+   message:data.message,orderCode:data.orderCode,customerId,mode,
    card:mode==='full_cod'?null:Object.freeze({...data.card}),
    invoice:Object.freeze({...quote}),amountMinor:quote.amountMinor,currency:quote.currency,
    employeeMustSend:true,amountIncluded:true,
