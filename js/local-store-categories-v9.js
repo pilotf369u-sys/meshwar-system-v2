@@ -360,7 +360,7 @@
       #mwCategoryShell [data-main-row] > button{box-sizing:border-box;display:grid;place-items:center;width:80px;height:36px;padding:0 5px;border-radius:8px}
       #mwCategoryShell [data-main-row] > button > span:first-child{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}
       #mwCategoryShell [data-main-row] > button.mw-category-logo-loaded > span:first-child{display:none}
-      #mwCategoryShell .mw-category-logo-graphic{display:grid;place-items:center;width:68px;height:28px}
+      #mwCategoryShell .mw-category-logo-graphic{display:block;width:68px;height:28px}
       #mwCategoryShell .mw-category-logo-graphic :is(img,canvas){display:block;width:100%;height:100%;object-fit:contain;border-radius:4px}
       #mwCategoryShell button:hover{border-color:#D4AF37;background:rgba(212,175,55,.14)}
       #mwCategoryShell button.active{background:linear-gradient(135deg,#D4AF37,#FFDF73);color:#111827;border-color:#D4AF37;box-shadow:0 6px 18px rgba(212,175,55,.22)}
