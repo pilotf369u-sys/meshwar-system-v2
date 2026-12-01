@@ -28,9 +28,11 @@ function harness(){
  const deno={env:{get(name){return({
   KINTO_G16_INSTRUCTIONS_APPROVED:enabled?'true':'false',
   KINTO_G16_INSTRUCTIONS_ALLOWED_ORIGINS:origin,
+  KINTO_G16_PILOT_EMPLOYEE_ID:'employee-fixture',
+  KINTO_G16_PILOT_ORDER_ID:'11111111-2222-3333-4444-555555555555',
   SUPABASE_URL:'https://example.invalid',SUPABASE_SERVICE_ROLE_KEY:'mock'
  })[name]}},serve(fn){handler=fn}};
- const sb={rpc:async()=>authFailure?({data:null,error:{code:'PGRST303'}}):({data:{ok:true,employee:{role,permissions}},error:null}),
+ const sb={rpc:async()=>authFailure?({data:null,error:{code:'PGRST303'}}):({data:{ok:true,employee:{id:'employee-fixture',role,permissions}},error:null}),
   from(table){queries.push(table);return{select(){return this},eq(){return this},
    async maybeSingle(){
     if((table==='orders'&&orderReadFailure)||(table!=='orders'&&cardReadFailure))
