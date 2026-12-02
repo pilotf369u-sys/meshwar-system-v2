@@ -129,7 +129,7 @@ async function openDetails(id){
   let modal=document.getElementById('vendorOrderDetailsModal');if(modal)modal.remove();modal=document.createElement('div');modal.id='vendorOrderDetailsModal';modal.className='fixed inset-0 z-[80] hidden items-center justify-center bg-black/85 p-2 backdrop-blur-sm sm:p-4';modal.innerHTML=`<div class="flex h-[96vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-slate-950 shadow-2xl"><div class="flex items-center justify-between border-b border-white/10 px-3 py-2"><h3 class="vendor-text text-sm font-black sm:text-base">فاتورة المتجر — تفاصيل الطلب</h3><div class="flex gap-2"><button type="button" class="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-black text-white" onclick="printV95VendorStoreInvoice()">تحميل / طباعة PDF</button><button type="button" class="rounded-lg bg-rose-500 px-3 py-2 font-black text-white" onclick="closeVendorOrderDetails()">×</button></div></div><iframe id="vendorStoreInvoiceFrame" title="فاتورة المتجر" class="min-h-0 w-full flex-1 bg-white" referrerpolicy="no-referrer"></iframe></div>`;document.body.appendChild(modal);const invoiceFrame=document.getElementById('vendorStoreInvoiceFrame');invoiceFrame.onload=()=>{
     finalizeInvoiceFrame(invoiceFrame,invoiceData);
     addInvoiceProductBarcodes(invoiceFrame,list).catch(error=>console.warn('Vendor invoice product barcodes unavailable',error));
-    try{installInvoicePacking(invoiceFrame.contentDocument)}catch(error){console.warn('Vendor invoice packing unavailable',error)}
+    try{installInvoicePacking(invoiceFrame.contentDocument,active?.token&&o._v95SegmentId&&Array.isArray(secureDetails?.items)?{segmentId:o._v95SegmentId,items:list}:null)}catch(error){console.warn('Vendor invoice packing unavailable',error)}
   };invoiceFrame.srcdoc=storeInvoiceDocument(invoiceData);modal.classList.remove('hidden');modal.classList.add('flex');
 }
 
@@ -145,7 +145,7 @@ async function loadInvoiceContacts(){if(invoiceContactsPromise)return invoiceCon
 function storeInvoiceDocument(data){const rows=data.items.map((item,index)=>{const quantity=Math.max(1,Number(item.quantity)||1),isGift=item.is_deal_gift===true&&Number(item.unit_price_local)===0&&Number(item.line_total_local)===0&&Number(item.gift_original_unit_price_local)>0&&Number(item.gift_discount_local)===Number(item.gift_original_unit_price_local),unit=Number(item.unit_price_local)||0,total=Number(item.line_total_local)||(unit*quantity),options=invoiceOptions(item),giftOriginal=isGift?html(runtime.money(Number(item.gift_original_unit_price_local),item.currency||data.currency)):'',giftUnit=isGift?`<s>${giftOriginal}</s><br><strong>مجاناً</strong>`:html(runtime.money(unit,item.currency||data.currency)),giftTotal=isGift?`<small>خصم هدية 100%: − ${giftOriginal}</small><br><strong>0</strong>`:html(runtime.money(total,item.currency||data.currency));return`<tr><td class="invoice-sequence">${index+1}</td><td class="invoice-product-barcode"></td><td>${item.product_image?`<img src="${html(item.product_image)}" alt="">`:'---'}</td><td class="product-cell"><b>${html(item.product_name||'المنتج')}</b>${options?`<small>${html(options)}</small>`:''}</td><td data-pack-quantity="${quantity}">${quantity}</td><td dir="ltr">${giftUnit}</td><td dir="ltr">${giftTotal}</td></tr>`}).join('');const c=data.customer,collection=invoiceCollectionInfo(data.collectionType),reward=data.reward||{amount:0,currency:data.currency},rewardRow=reward.amount>0?`<div class="reward-discount"><span>خصم المكافآت / الولاء</span><b dir="ltr">− ${html(runtime.money(reward.amount,reward.currency))}</b></div>`:'',grandLabel=vendorRewardGrand({...data,reward});return`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KINTO Invoice ${html(data.code)}</title><style>@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:Tahoma,Arial;color:#13231d;margin:0;background:#fff}.invoice{max-width:190mm;margin:12px auto;padding:0 8px}.invoice-head{direction:ltr;display:grid;grid-template-columns:1fr 1.25fr 1fr;align-items:start;gap:18px;border-bottom:3px solid #ff7a00;padding:0 0 12px;margin-bottom:12px;min-height:72px}.date-block{text-align:left;font-size:10px;line-height:1.45;padding-top:4px}.date-block b{display:block;font-size:12px}.order-status{display:inline-block;margin-top:5px;max-width:190px;padding:4px 9px;border:1px solid #0f8a68;border-radius:6px;background:#ecfdf5;color:#075f48;font-size:9px;line-height:1.25;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.order-block{text-align:center;min-width:0}.order-code{display:block;font-size:17px}.invoice-barcode{display:block;width:160px;height:34px;margin:3px auto}.siparis-number{font-size:10px;font-weight:800;direction:ltr;min-height:14px}.brand-block{direction:ltr;display:flex;align-items:center;justify-content:flex-end;gap:8px}.brand-copy{display:flex;flex-direction:column;align-items:center}.brand-name{font-size:28px;font-weight:950;color:#063b2d;letter-spacing:1px;line-height:1}.brand-copy small{font-size:8px;color:#64748b;margin-top:4px}.brand-mark{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:#063b2d;color:#ff7a00;font-size:29px;font-weight:950}.invoice-track{position:relative;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:5px 0 12px;padding-top:2px}.track-line{position:absolute;top:10px;right:8%;left:8%;height:3px;border-radius:999px;background:#dbe5e0;overflow:hidden}.track-line i{display:block;height:100%;background:#0f8a68;border-radius:999px}.track-step{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:3px;color:#7b8983}.track-step span{width:22px;height:22px;display:grid;place-items:center;border:2px solid #cbd8d2;border-radius:7px;background:#fff;font-size:11px;font-weight:950;line-height:1}.track-step b{font-size:8px;white-space:nowrap}.track-step:not(:last-of-type)::after{content:"‹";position:absolute;left:-4px;top:1px;color:#94a3b8;font-size:16px;font-weight:950}.track-step.done:not(:last-of-type)::after{color:#0f8a68;text-shadow:0 0 7px #34d399;animation:trackGlow 1.5s ease-in-out infinite}.track-step.current span{animation:trackGlow 1.5s ease-in-out infinite}@keyframes trackGlow{0%,100%{filter:drop-shadow(0 0 0 rgba(16,185,129,0))}50%{filter:drop-shadow(0 0 5px rgba(16,185,129,.95))}}.track-step.done{color:#087454}.track-step.done span{border-color:#0f8a68;background:#0f8a68;color:#fff}.track-step.current span{box-shadow:0 0 0 3px #d1fae5}.invoice-track>small{grid-column:1/-1;text-align:center;font-size:8px;font-weight:800;color:#52625c}.invoice-track.rejected .track-line i{background:#dc2626}.invoice-track.rejected .track-step:first-of-type span{border-color:#dc2626;background:#dc2626;color:#fff}.invoice-track.rejected>small{color:#b91c1c}.store-total{display:flex;justify-content:space-between;padding:9px;background:#fff8ec;border:1px solid #f1cf9c;border-radius:8px;margin:12px 0 8px;font-weight:900}table{width:100%;border-collapse:collapse;table-layout:fixed}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}th,td{border-bottom:1px solid #dbe5e0;padding:7px;text-align:center;font-size:11px}th{background:#063b2d;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}td img{width:42px;height:42px;object-fit:contain}.invoice-product-barcode{overflow:hidden}.invoice-product-barcode small{display:block;direction:ltr;font-size:8px;overflow-wrap:anywhere}.invoice-product-barcode svg{margin:0 auto}.invoice-product-barcode bdi{display:block;line-height:1}.product-cell{text-align:right;overflow-wrap:anywhere}.product-cell small{display:block;color:#64748b;margin-top:3px}.bottom{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:16px;break-inside:avoid}.card{border:1px solid #dbe5e0;border-radius:10px;padding:10px;font-size:10px}.card div{padding:3px 0}.totals div{display:flex;justify-content:space-between;padding:6px;border-bottom:1px solid #eee}.totals .reward-discount{margin:5px 0;border:1px solid #93c5fd;border-radius:7px;background:#eff6ff;color:#1d4ed8;font-weight:950;-webkit-print-color-adjust:exact;print-color-adjust:exact}.totals .collection-status{display:block;margin-top:7px;border:1px solid currentColor;border-radius:8px;padding:8px 10px;text-align:center;font-size:14px;font-weight:950;line-height:1.35}.collection-status.danger{color:#b91c1c;background:#fef2f2}.collection-status.warning{color:#b45309;background:#fffbeb}.collection-status.success{color:#15803d;background:#f0fdf4}.collection-status.neutral{color:#475569;background:#f8fafc}.totals .grand{margin-top:8px;padding:11px 12px;border:2px solid #063b2d;border-radius:8px;background:#fff8ec;box-shadow:inset 4px 0 0 #ff7a00;font-size:18px;font-weight:950}.footer-contacts{margin-top:22px;border-top:1px solid #ccd6d1;padding-top:8px;text-align:center;font-size:8px;color:#52625c}@media screen and (max-width:650px){.invoice-head{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr);gap:5px}.brand-block{gap:3px}.brand-name{font-size:16px}.brand-mark{width:24px;height:24px;flex:0 0 24px;font-size:15px}.order-code{font-size:13px}.invoice-barcode{width:100%;max-width:120px;height:auto}.bottom{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.card{padding:5px;overflow-wrap:anywhere}.totals div{padding:4px 0;gap:3px}.totals .grand,.totals .collection-status{font-size:11px;padding:5px}.invoice th,.invoice td{font-size:9px;padding:4px 2px;overflow-wrap:anywhere}.invoice td img{max-width:100%;height:auto}.invoice-product-barcode small{font-size:7px}}.invoice-packing button,.invoice-packing input{font:inherit;max-width:100%}section.invoice-packing{padding:6px;margin:6px 0;border:1px solid #dbe5e0;border-radius:6px;font-size:12px}section.invoice-packing p{margin:4px 0}@media print{.invoice-packing{display:none!important}body{background:#fff}.invoice{margin:0;max-width:none;padding:0}.store-total,.totals .grand{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body><main class="invoice"><header class="invoice-head"><div class="date-block"><b>Date / Time</b><span dir="ltr">${html(invoiceDate(data.createdAt))}</span><small class="order-status">${html(data.status||'---')}</small></div><div class="order-block"><b class="order-code" dir="ltr">${html(data.code)}</b><svg id="invoiceBarcode" class="invoice-barcode" data-value="${html(data.code)}"></svg><div class="siparis-number">Sipariş No: ${html(data.reference)}</div></div><div class="brand-block"><div class="brand-copy"><span class="brand-name">KINTO</span><small>Official Invoice</small></div><span class="brand-mark" aria-label="KINTO Logo">K</span></div></header>${vendorInvoiceTimeline(data.status)}<div class="store-total"><span>مجموع ${html(data.storeName)}</span><b dir="ltr">${html(runtime.money(data.subtotal,data.currency))}</b></div><table><colgroup><col style="width:5%"><col style="width:24%"><col style="width:12%"><col style="width:23%"><col style="width:8%"><col style="width:14%"><col style="width:14%"></colgroup><thead><tr><th scope="col">#</th><th scope="col">الباركود</th><th>الصورة</th><th>المنتج / الخيارات</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th></tr></thead><tbody>${rows}</tbody></table><section class="bottom"><div class="card"><b>معلومات العميل</b><div>الاسم: ${html(c.name||c.customer_name||'---')}</div><div>كود العميل: ${html(c.customer_code||c.code||'---')}</div><div>الهاتف: <span dir="ltr">${html(c.phone||c.customer_phone||'---')}</span></div><div>الهاتف الاحتياطي: <span dir="ltr">${html(c.secondary_phone||c.phone2||'---')}</span></div><div>الدولة: ${html(c.country||'---')}</div><div>المحافظة: ${html(c.province||c.governorate||c.city||'---')}</div><div>العنوان: ${html(c.address||c.address_details||c.full_address||'---')}</div></div><div class="card totals"><div><span>مجموع السلع</span><b dir="ltr">${html(runtime.money(data.subtotal,data.currency))}</b></div><div><span>الشحن الخارجي</span><b dir="ltr">${html(runtime.money(data.externalShippingFee||0,data.currency))}</b></div><div><span>شركة الشحن</span><b>${html(data.shippingCompany||'غير محددة')}</b></div><div><span>تكلفة التوصيل</span><b data-role="delivery-total" dir="ltr">${html(runtime.money(data.deliveryFee,data.deliveryCurrency||data.currency))}</b></div>${rewardRow}<div class="grand"><span>الإجمالي</span><b data-role="grand-total" dir="ltr">${html(grandLabel)}</b></div><strong class="collection-status ${collection.tone}">${html(collection.label)}</strong></div></section><div class="footer-contacts"><b>KINTO Contact</b></div></main><script>function draw(){var svg=document.getElementById('invoiceBarcode'),lib=parent.JsBarcode;if(lib&&svg){try{lib(svg,svg.dataset.value,{format:'CODE128',displayValue:false,height:32,margin:0,width:1.5})}catch(e){console.warn(e)}}}document.addEventListener('DOMContentLoaded',draw);setTimeout(draw,100)<\/script></body></html>`}
 function printStoreInvoice(){const frame=document.getElementById('vendorStoreInvoiceFrame');if(!frame?.contentWindow)return runtime.showNotice('تعذر فتح الفاتورة للطباعة.',true);frame.contentWindow.focus();frame.contentWindow.print()}
 function finalizeInvoiceFrame(frame,data){ensureInvoiceBarcode(frame);const doc=frame?.contentDocument,delivery=doc?.querySelector('[data-role="delivery-total"]'),grand=doc?.querySelector('[data-role="grand-total"]');if(delivery)delivery.textContent=runtime.money(data.deliveryFee,data.deliveryCurrency||data.currency);if(grand)grand.textContent=vendorRewardGrand(data);const footer=doc?.querySelector('.footer-contacts'),contacts=Array.isArray(data?.contacts)?data.contacts.filter(Boolean):[];if(!footer)return;if(!contacts.length){footer.remove();return}footer.innerHTML=`<b>KINTO Contact</b><div>${contacts.map(html).join(' · ')}</div>`}
-function installInvoicePacking(doc){
+function installInvoicePacking(doc,confirmation){
   const table=doc?.querySelector('.invoice table');
   if(!table||doc.querySelector('.invoice-packing'))return;
   const rows=[...table.querySelectorAll('[data-pack-quantity]')].map((cell,index)=>({
@@ -156,29 +156,66 @@ function installInvoicePacking(doc){
   if(!rows.length)return;
   const panel=doc.createElement('section');
   panel.className='invoice-packing';
-  panel.innerHTML='<button type="button" data-pack-start>بدء التجهيز</button><form hidden><label>امسح باركود المنتج <input type="text" autocomplete="off" maxlength="150" dir="ltr"></label> <button type="submit">احتساب</button> <button type="button" data-pack-undo disabled>تراجع عن آخر قراءة</button></form><p role="status" aria-live="polite"></p><div data-pack-choices></div>';
+  panel.innerHTML='<button type="button" data-pack-start>بدء التجهيز</button><form hidden><label>امسح باركود المنتج <input type="text" autocomplete="off" maxlength="150" dir="ltr"></label> <button type="submit">احتساب</button> <button type="button" data-pack-undo disabled>تراجع عن آخر قراءة</button></form><p role="status" aria-live="polite"></p><div data-pack-choices></div><button type="button" data-pack-confirm hidden>تأكيد تجهيز الطلب</button><button type="button" data-pack-reopen hidden>إعادة فتح التجهيز</button><p data-pack-saved hidden></p>';
   table.before(panel);
   const form=panel.querySelector('form'),input=form.querySelector('input'),undo=form.querySelector('[data-pack-undo]');
   const status=panel.querySelector('[role=status]'),choices=panel.querySelector('[data-pack-choices]');
   const history=[],needed=rows.reduce((sum,row)=>sum+row.needed,0);
+  const start=panel.querySelector('[data-pack-start]'),confirm=panel.querySelector('[data-pack-confirm]');
+  const reopen=panel.querySelector('[data-pack-reopen]'),saved=panel.querySelector('[data-pack-saved]');
+  let confirmedAt=null,busy=false,started=false;
+  async function saveConfirmation(action){
+    if(!confirmation||busy)return;
+    busy=true;confirm.disabled=true;reopen.disabled=true;
+    try{
+      const active=session();
+      if(!active?.token)throw new Error('SESSION_REQUIRED');
+      const {data,error}=await runtime.sb.rpc('vendor_invoice_packing_v1',{
+        p_session_token:active.token,p_segment_id:confirmation.segmentId,
+        p_items:confirmation.items,p_action:action,p_expected_at:confirmedAt
+      });
+      if(error)throw error;
+      if(action==='reopen'&&!data?.confirmed_at){
+        history.length=0;
+        rows.forEach(row=>{row.count=0});
+      }
+      confirmedAt=data?.confirmed_at||null;
+      saved.hidden=!confirmedAt;
+      saved.textContent=confirmedAt?'✓ تم تجهيز الطلب — '+new Date(confirmedAt).toLocaleString('ar'):'';
+      if(action!=='read'||confirmedAt)refresh();
+    }catch(error){
+      const message=String(error?.message||'').includes('PACKING_ITEMS_CHANGED')
+        ?'تغيّرت منتجات الطلب. أعد تحميل الصفحة قبل التأكيد.'
+        :action==='read'?'تعذّر استرجاع تأكيد التجهيز.':'تعذّر حفظ التغيير. حاول مرة ثانية.';
+      status.hidden=false;status.textContent=message;
+    }finally{busy=false;confirm.disabled=false;reopen.disabled=false}
+  }
   function refresh(message=''){
     const count=history.length;
+    start.hidden=started||Boolean(confirmedAt);
+    form.hidden=!started||Boolean(confirmedAt);
+    confirm.hidden=!confirmation||count!==needed||Boolean(confirmedAt);
+    reopen.hidden=!confirmedAt;
+    status.hidden=Boolean(confirmedAt)&&!message;
     status.textContent=(message?message+' — ':'')+(count===needed?'اكتمل التجهيز':`تجهّزت ${count} من ${needed} قطعة`);
     undo.disabled=!count;
     rows.forEach(row=>{
+      if(!row.progress)return;
       row.progress.textContent=row.count===row.needed?`✓ ${row.count}/${row.needed} اكتمل`:`${row.count}/${row.needed}`;
       row.progress.style.color=row.count===row.needed?'#08774c':'';
-      row.manual.hidden=Boolean(row.code());
+      row.manual.hidden=Boolean(confirmedAt)||Boolean(row.code());
       row.manual.disabled=row.count>=row.needed;
     });
   }
   function add(row){
+    if(busy||confirmedAt)return;
     choices.replaceChildren();
     if(row.count>=row.needed){refresh('اكتمل العدد المطلوب لهذا المنتج');return}
     row.count++;history.push(row);refresh();input.focus();
   }
-  panel.querySelector('[data-pack-start]').addEventListener('click',event=>{
-    event.currentTarget.hidden=true;form.hidden=false;
+  start.addEventListener('click',()=>{
+    if(busy||confirmedAt)return;
+    started=true;
     rows.forEach(row=>{
       row.progress=doc.createElement('small');
       row.progress.className='invoice-packing';
@@ -193,7 +230,7 @@ function installInvoicePacking(doc){
     refresh();input.focus();
   });
   form.addEventListener('submit',event=>{
-    event.preventDefault();choices.replaceChildren();
+    event.preventDefault();if(busy||confirmedAt)return;choices.replaceChildren();
     const barcode=input.value.trim();input.value='';
     if(!barcode)return;
     const matches=rows.filter(row=>row.code()===barcode);
@@ -209,9 +246,12 @@ function installInvoicePacking(doc){
     choices.firstElementChild.focus();
   });
   undo.addEventListener('click',()=>{
-    if(!history.length)return;
+    if(busy||confirmedAt||!history.length)return;
     history.pop().count--;choices.replaceChildren();refresh('تم التراجع');input.focus();
   });
+  confirm.addEventListener('click',()=>{if(history.length===needed&&!confirmedAt)void saveConfirmation('confirm')});
+  reopen.addEventListener('click',()=>void saveConfirmation('reopen'));
+  if(confirmation)void saveConfirmation('read');
 }
 async function addInvoiceProductBarcodes(frame,items){
   const doc=frame.contentDocument;
