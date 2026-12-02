@@ -50,10 +50,11 @@
   function filterExistingRows(win){
     const d=win.document;
     const q=String(d.getElementById('vendorSmartProductSearch')?.value||'').trim().toLowerCase();
+    const lowOnly=d.getElementById('lowStockBanner')?.getAttribute('aria-pressed')==='true';
     d.querySelectorAll('#productsBody tr').forEach(row=>{
       if(!row.querySelector('button[onclick*="editProduct("]'))return;
       const hay=String(row.dataset.mwSearch||row.textContent||'').toLowerCase();
-      row.style.display=!q||hay.includes(q)?'':'none';
+      row.style.display=(!lowOnly||row.dataset.lowStock==='true')&&(!q||hay.includes(q))?'':'none';
     });
   }
 
@@ -112,6 +113,17 @@
       if(name){const input=d.createElement('input');input.id='productBarcode';input.className='field';input.placeholder='الباركود';input.autocomplete='off';input.inputMode='numeric';name.insertAdjacentElement('afterend',input)}
     }
     ensureBarcodeColumn(win);
+    const lowStock=d.getElementById('lowStockBanner');
+    if(lowStock&&!lowStock.dataset.filterBound){
+      lowStock.dataset.filterBound='true';
+      lowStock.addEventListener('click',()=>{
+        const active=lowStock.getAttribute('aria-pressed')!=='true';
+        lowStock.setAttribute('aria-pressed',String(active));
+        lowStock.textContent=active?'عرض كل المنتجات':`⚠️ عرض المنتجات ذات المخزون المنخفض أو النافد (${lowStock.dataset.lowStockCount})`;
+        filterExistingRows(win);
+        window.MeshwarVendorThemePaginationV16?.applyPagination(win,'products',{reset:true});
+      });
+    }
     const productsPanel=d.getElementById('vendorTab-products'),tableWrap=productsPanel?.querySelector('.vendor-table-wrap');
     if(tableWrap&&!d.getElementById('vendorSmartProductSearch')){
       const box=d.createElement('div');box.className='vendor-product-search-box mb-3 rounded-2xl border border-amber-400/20 bg-amber-500/10 p-3';
