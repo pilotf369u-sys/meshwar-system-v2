@@ -69,7 +69,7 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
     @media(max-width:900px){.vendor-orders-table-wrap{max-height:none;overflow:visible}.vendor-orders-table-wrap .vendor-responsive-table thead{position:static}.light .vendor-responsive-table tr{background:#fff!important;border-color:#cbd5e1!important}.light .vendor-responsive-table td{border-color:#e2e8f0!important}.light .vendor-responsive-table td::before{color:#526176!important}}
   </style>
   <link rel="stylesheet" href="css/vendor-kinto-glass-v166.css?v=20260923-v166">
-  <link rel="stylesheet" href="css/vendor-desktop-sidebar.css?v=20261202-v3">
+  <link rel="stylesheet" href="css/vendor-desktop-sidebar.css?v=20261202-v4">
   <script defer src="js/vendor-desktop-sidebar.js?v=20261202-v1"></script>
 </head>
 <body class="min-h-screen text-slate-100 transition-colors duration-300">
@@ -298,13 +298,13 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
       </div>
     </section>
     <section id="vendorTab-products" class="vendor-tab-panel">
-      <div class="grid gap-4 xl:grid-cols-[1.45fr_.55fr]">
-        <div class="glass rounded-3xl p-4 md:p-5">
-          <div class="mb-4 flex flex-wrap items-center justify-between gap-2"><div><h2 class="vendor-text text-lg font-black">إدارة المنتجات والمخزون</h2><p class="vendor-muted text-xs text-slate-400">الوصف المختصر بحد أقصى 30 حرفًا.</p></div><button type="button" onclick="openProductModal()" class="rounded-xl bg-emerald-500 px-4 py-2 text-sm font-black transition hover:bg-emerald-400">+ منتج جديد</button></div>
+      <div class="vendor-inventory-layout grid gap-4 xl:grid-cols-[1.45fr_.55fr]">
+        <div class="vendor-inventory-list glass rounded-3xl p-4 md:p-5">
+          <div class="vendor-inventory-heading mb-4 flex flex-wrap items-center justify-between gap-2"><div><h2 class="vendor-text text-lg font-black">إدارة المنتجات والمخزون</h2><p class="vendor-muted text-xs text-slate-400">الوصف المختصر بحد أقصى 30 حرفًا.</p></div><button type="button" onclick="openProductModal()" class="rounded-xl bg-emerald-500 px-4 py-2 text-sm font-black transition hover:bg-emerald-400">+ منتج جديد</button></div>
           <div id="lowStockBanner" class="mb-3 hidden rounded-2xl border border-amber-400/20 bg-amber-500/10 p-3 text-sm font-bold text-amber-200"></div>
           <div class="vendor-table-wrap"><table class="vendor-compact-table text-sm"><thead class="border-b border-white/10 text-slate-400"><tr><th>المنتج</th><th>السعر</th><th>المخزون</th><th>الخيارات</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody id="productsBody"></tbody></table></div>
         </div>
-        <div class="glass rounded-3xl p-4 md:p-5">
+        <div class="vendor-inventory-pricing glass rounded-3xl p-4 md:p-5">
           <h2 class="vendor-text text-lg font-black">سعر الصرف المركزي</h2>
           <p class="vendor-muted mt-1 text-xs leading-6 text-slate-400">يُحفظ السعر على مستوى المتجر وتُعرض جميع أسعار المنتجات بالقيمة المحولة فورًا دون إتلاف السعر الأصلي.</p>
           <div class="mt-4 grid grid-cols-2 gap-3">
