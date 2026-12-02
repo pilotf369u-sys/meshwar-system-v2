@@ -163,3 +163,69 @@
   html.light #productModal .product-editor-actions{background:#f8fafc}
   #productModal .product-editor-actions button{padding:5px 12px;font-size:.78rem}
 }
+
+@media screen and (max-width:900px){
+  #dashboardView>main.vendor-sidebar-layout>section[aria-label="ملخص المتجر المتراكم"]>.grid{
+    grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-bottom:7px
+  }
+  .vendor-sidebar-layout>section[aria-label="ملخص المتجر المتراكم"] .mw-kpi-icon-card{min-height:0!important;padding:5px 7px!important}
+  .vendor-sidebar-layout>section[aria-label="ملخص المتجر المتراكم"] .mw-kpi-icon-badge{
+    top:5px;inset-inline-start:6px;width:19px;height:19px;border-radius:5px;font-size:10px
+  }
+  .vendor-sidebar-layout>section[aria-label="ملخص المتجر المتراكم"] .mw-kpi-icon-card>.vendor-muted{
+    padding-inline-start:23px!important;min-height:19px;font-size:.67rem;line-height:1.2
+  }
+  .vendor-sidebar-layout>section[aria-label="ملخص المتجر المتراكم"] article .text-lg{font-size:.84rem;margin-top:2px}
+  .vendor-sidebar-layout .vendor-orders-heading p,
+  .vendor-sidebar-layout .vendor-orders-scope-note,
+  .vendor-sidebar-layout .vendor-inventory-heading p{display:none}
+  .vendor-sidebar-layout .vendor-orders-heading,
+  .vendor-sidebar-layout .vendor-inventory-heading{margin-bottom:5px}
+  .vendor-sidebar-layout #vendorOrderSmartSearchBox,
+  .vendor-sidebar-layout .vendor-inventory-list div:has(>#vendorSmartProductSearch){padding:6px;margin-bottom:6px}
+  .vendor-sidebar-layout #vendorOrderSmartSearchBox:has(input:placeholder-shown) #vendorOrderSmartSearchHint,
+  .vendor-sidebar-layout #vendorSmartProductSearch:placeholder-shown+#vendorSmartProductSearchHint{display:none}
+
+  #vendorTab-products .vendor-inventory-layout{grid-template-columns:minmax(0,1fr);gap:7px}
+  #vendorTab-products .vendor-inventory-pricing{grid-row:1;padding:7px!important}
+  #vendorTab-products .vendor-inventory-pricing h2{font-size:.84rem}
+  #vendorTab-products .vendor-inventory-pricing>p{display:none}
+  #vendorTab-products .vendor-inventory-pricing>.grid{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+  #vendorTab-products .vendor-inventory-pricing>.grid>div{display:flex;gap:4px;max-width:100%}
+  #vendorTab-products .vendor-inventory-pricing :is(input,select,button){
+    width:auto;min-width:0;max-width:100%;padding:4px 6px;font-size:.69rem
+  }
+  #vendorTab-products .vendor-inventory-pricing input{width:66px}
+  #vendorTab-products #exchangePreview{margin-top:5px;padding:4px 6px;font-size:.67rem}
+  #vendorTab-products .vendor-inventory-list .vendor-table-wrap{overflow:visible!important}
+  #vendorTab-products .vendor-inventory-list .vendor-compact-table{display:block;min-width:0;width:100%}
+  #vendorTab-products .vendor-inventory-list .vendor-compact-table thead{
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)
+  }
+  #vendorTab-products .vendor-inventory-list .vendor-compact-table :is(tbody,tr){display:block;width:100%}
+  #vendorTab-products #productsBody tr{margin-bottom:6px;border:1px solid rgba(212,175,55,.15);border-radius:8px}
+  #vendorTab-products #productsBody td{
+    display:grid;grid-template-columns:64px minmax(0,1fr);gap:5px;align-items:center;
+    width:100%;padding:4px 7px!important;text-align:start;white-space:normal;overflow-wrap:anywhere
+  }
+  #vendorTab-products #productsBody td:not([colspan])::before{color:#94a3b8;font-size:.67rem;text-align:right}
+  #vendorTab-products #productsBody td[data-mw-barcode-cell]::before{content:"الباركود";direction:rtl}
+  #vendorTab-products #productsBody td:nth-last-child(5)::before{content:"السعر"}
+  #vendorTab-products #productsBody td:nth-last-child(4)::before{content:"المخزون"}
+  #vendorTab-products #productsBody td:nth-last-child(3)::before{content:"الخيارات"}
+  #vendorTab-products #productsBody td:nth-last-child(2)::before{content:"الحالة"}
+  #vendorTab-products #productsBody td:last-child:not([colspan])::before{content:"الإجراء"}
+  #vendorTab-products #productsBody td:is(:first-child,[colspan]){display:block}
+  #vendorTab-products #productsBody td:first-child>div{gap:6px}
+  #vendorTab-products #productsBody td:first-child img{width:34px;height:34px;flex:0 0 34px}
+  #vendorTab-products #productsBody td:first-child .vendor-text{font-size:.82rem;line-height:1.2}
+  #vendorTab-products #productsBody td:first-child .vendor-text+div{font-size:.69rem!important}
+  #vendorTab-products #productsBody td[data-mw-barcode-cell]{direction:rtl;text-align:start}
+
+  #productModal .product-editor-shell{max-height:calc(100dvh - 18px)!important}
+  #productModal #productDetailedDescription{min-height:98px}
+  #productModal .product-editor-actions{
+    position:sticky;bottom:-.8rem;z-index:2;padding:6px 0;margin-top:7px;background:#0b261d
+  }
+  html.light #productModal .product-editor-actions{background:#f8fafc}
+}
