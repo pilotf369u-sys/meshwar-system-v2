@@ -1,0 +1,49 @@
+.vendor-sidebar-toggle{display:none}
+.vendor-sidebar-icon{width:16px;height:16px;flex:0 0 16px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle;margin-inline-end:.25rem}
+
+@media screen and (min-width:901px){
+  #dashboardView>main.vendor-sidebar-layout{
+    --vendor-sidebar-width:158px;
+    display:grid;grid-template-columns:var(--vendor-sidebar-width) minmax(0,1fr);
+    grid-template-rows:auto auto 1fr;column-gap:12px;align-items:start;
+    max-width:1600px;padding:10px 12px
+  }
+  #dashboardView>main.vendor-sidebar-collapsed{--vendor-sidebar-width:47px}
+  .vendor-sidebar-layout>*{grid-column:2;min-width:0}
+  .vendor-sidebar-layout>#globalNotice{grid-row:1}
+  .vendor-sidebar-layout>section[aria-label="ملخص المتجر المتراكم"]{grid-row:2}
+  .vendor-sidebar-layout>.vendor-tab-panel{grid-row:3}
+  .vendor-sidebar-layout>.vendor-main-tabs{
+    grid-column:1;grid-row:1 / span 3;position:sticky;top:66px;
+    display:flex!important;flex-direction:column;gap:3px;padding:4px;
+    border:1px solid rgba(212,175,55,.18);border-radius:12px;margin:0;
+    max-height:calc(100dvh - 75px);overflow:auto;overscroll-behavior:contain
+  }
+  .vendor-sidebar-layout .vendor-sidebar-toggle{
+    display:grid;place-items:center;min-height:31px;border:1px solid rgba(212,175,55,.18);border-radius:7px;color:inherit
+  }
+  .vendor-sidebar-layout .vendor-main-tabs>.vendor-main-tab{
+    display:flex;align-items:center;gap:5px;text-align:start;position:relative;
+    min-width:0!important;width:100%;min-height:31px;padding:4px 6px!important;
+    font-size:.71rem!important;line-height:1.2;white-space:normal;overflow-wrap:anywhere;border-radius:7px
+  }
+  .vendor-sidebar-layout .vendor-sidebar-icon{margin-inline-end:0}
+  .vendor-sidebar-collapsed .vendor-main-tabs>.vendor-main-tab{justify-content:center}
+  .vendor-sidebar-collapsed .vendor-sidebar-label{display:none}
+  .vendor-sidebar-collapsed .vendor-main-tab .vendor-order-count{position:absolute;inset-block-start:1px;inset-inline-end:1px;min-width:12px;height:12px;margin:0;padding:0 2px;font-size:8px}
+  .vendor-sidebar-layout>section[aria-label="ملخص المتجر المتراكم"]>.grid{
+    grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:8px
+  }
+  .vendor-sidebar-layout>section[aria-label="ملخص المتجر المتراكم"] article{min-width:0;padding:7px!important}
+  .vendor-sidebar-layout>section[aria-label="ملخص المتجر المتراكم"] article .text-lg{font-size:.93rem;margin-top:3px;overflow-wrap:anywhere}
+  .vendor-sidebar-layout>.vendor-tab-panel>.glass{min-width:0;padding:10px!important}
+  .vendor-sidebar-layout .vendor-tab-panel .vendor-table-wrap,
+  .vendor-sidebar-layout .vendor-tab-panel :is([class~="overflow-x-auto"],[class~="overflow-auto"]):has(table){max-width:100%;min-width:0;overflow-x:visible}
+  .vendor-sidebar-layout .vendor-tab-panel table{width:100%;max-width:100%;min-width:0!important;table-layout:fixed}
+  .vendor-sidebar-layout .vendor-tab-panel :is(th,td){min-width:0!important;padding:5px 3px;white-space:normal!important;overflow-wrap:anywhere}
+  .vendor-sidebar-layout .vendor-tab-panel td :is(button,a,select,input){max-width:100%;min-width:0!important;white-space:normal!important;overflow-wrap:anywhere}
+  .vendor-sidebar-layout .vendor-tab-panel td :is(div,span){min-width:0!important;max-width:100%;white-space:normal!important;overflow-wrap:anywhere}
+  .vendor-sidebar-layout .vendor-orders-table-wrap{max-height:clamp(220px,calc(100dvh - 370px),620px)}
+  .vendor-sidebar-layout .vendor-tab-panel td img{max-width:100%;object-fit:contain}
+  .vendor-sidebar-layout .vendor-order-filters{flex-wrap:wrap!important;overflow:visible!important}
+}
