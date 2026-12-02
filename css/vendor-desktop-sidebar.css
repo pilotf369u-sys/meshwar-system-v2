@@ -125,3 +125,35 @@
   .vendor-sidebar-layout #productsBody td:first-child .vendor-text+div{font-size:.69rem!important;line-height:1.25!important;word-break:normal}
   .vendor-sidebar-layout #productsBody td:last-child>div{flex-wrap:wrap;justify-content:center}
 }
+
+@media screen and (min-width:901px){
+  #productModal .product-editor-shell{
+    width:min(100%,1080px);max-width:none;max-height:calc(100dvh - 24px);
+    padding:10px 12px;border-radius:14px
+  }
+  #productModal .product-editor-heading{margin-bottom:6px}
+  #productModal .product-editor-heading h2{font-size:1rem}
+  #productModal .product-editor-fields{grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+  #productModal .product-editor-fields > :is(input,textarea){grid-column:span 2;min-width:0}
+  #productModal .product-editor-fields > :is(#productName,#productBarcode){grid-column:span 3}
+  #productModal:has(.product-editor-fields:not(:has(#productBarcode))) #productName{grid-column:1/-1}
+  #productModal .product-editor-images{grid-column:span 2;grid-row:span 2;min-width:0}
+  #productModal .product-editor-fields > :is(#productDescription,#productDetailedDescription){grid-column:span 4}
+  #productModal #productDetailedDescription{min-height:55px;height:60px;resize:vertical}
+  #productModal .field{min-width:0;padding:5px 8px;font-size:.78rem;line-height:1.3}
+  #productModal .product-editor-images [role="note"]{margin-top:3px;font-size:.63rem;line-height:1.3}
+  #productModal .product-editor-images div:has(>#productImagePreview){
+    flex-wrap:wrap;gap:4px;margin-top:4px
+  }
+  #productModal .product-editor-images div:has(>#productImagePreview)>span{display:none}
+  #productModal :is(#productImagePreview,#imagePreviewContainer img){
+    width:38px;height:38px;border-radius:6px;object-fit:cover
+  }
+  #productModal #imagePreviewContainer{margin-top:4px}
+  #productModal #mwProductTaxonomy{grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr)) auto;padding:5px 7px;gap:6px}
+  #productModal #mwProductTaxonomy label{gap:3px;font-size:.67rem}
+  #productModal #mwProductTaxonomy .mw-featured{grid-column:auto;align-self:end;min-height:31px}
+  #productModal .product-editor-actions{position:sticky;bottom:-10px;z-index:2;margin-top:6px;padding:5px 0;background:#0b261d}
+  html.light #productModal .product-editor-actions{background:#f8fafc}
+  #productModal .product-editor-actions button{padding:5px 12px;font-size:.78rem}
+}

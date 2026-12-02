@@ -1,4 +1,31 @@
 (() => {
+  const productModal = document.getElementById('productModal');
+  if (productModal) {
+    let dirty = false;
+    let beganOnBackdrop = false;
+    const markDirty = event => {
+      if (event.isTrusted && !productModal.classList.contains('hidden')) dirty = true;
+    };
+    productModal.addEventListener('input', markDirty);
+    productModal.addEventListener('change', markDirty);
+    productModal.addEventListener('pointerdown', event => {
+      beganOnBackdrop = event.target === productModal;
+    });
+    productModal.addEventListener('click', event => {
+      const backdropClick = beganOnBackdrop && event.target === productModal;
+      beganOnBackdrop = false;
+      if (!backdropClick || productModal.classList.contains('hidden')) return;
+      if (dirty && !window.confirm('عندك تعديلات غير محفوظة. تغلق نافذة المنتج؟')) return;
+      window.closeProductModal();
+    });
+    new MutationObserver(() => {
+      if (productModal.classList.contains('hidden')) {
+        dirty = false;
+        beganOnBackdrop = false;
+      }
+    }).observe(productModal, {attributes:true, attributeFilter:['class']});
+  }
+
   const nav = document.querySelector('.vendor-main-tabs');
   const main = nav?.parentElement;
   if (!main) return;

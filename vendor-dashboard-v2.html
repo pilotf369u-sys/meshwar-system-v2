@@ -69,8 +69,8 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
     @media(max-width:900px){.vendor-orders-table-wrap{max-height:none;overflow:visible}.vendor-orders-table-wrap .vendor-responsive-table thead{position:static}.light .vendor-responsive-table tr{background:#fff!important;border-color:#cbd5e1!important}.light .vendor-responsive-table td{border-color:#e2e8f0!important}.light .vendor-responsive-table td::before{color:#526176!important}}
   </style>
   <link rel="stylesheet" href="css/vendor-kinto-glass-v166.css?v=20260923-v166">
-  <link rel="stylesheet" href="css/vendor-desktop-sidebar.css?v=20261202-v4">
-  <script defer src="js/vendor-desktop-sidebar.js?v=20261202-v1"></script>
+  <link rel="stylesheet" href="css/vendor-desktop-sidebar.css?v=20261202-v5">
+  <script defer src="js/vendor-desktop-sidebar.js?v=20261202-v2"></script>
 </head>
 <body class="min-h-screen text-slate-100 transition-colors duration-300">
 
@@ -321,12 +321,12 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
 </div>
 
 <div id="productModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-  <div class="glass max-h-[92vh] w-full max-w-3xl overflow-auto rounded-3xl p-5 shadow-glass">
-    <div class="mb-4 flex items-center justify-between"><h2 id="productModalTitle" class="vendor-text text-xl font-black">إضافة منتج</h2><button onclick="closeProductModal()" class="rounded-lg bg-rose-500 px-3 py-1 font-black">×</button></div>
+  <div class="product-editor-shell glass max-h-[92vh] w-full max-w-3xl overflow-auto rounded-3xl p-5 shadow-glass">
+    <div class="product-editor-heading mb-4 flex items-center justify-between"><h2 id="productModalTitle" class="vendor-text text-xl font-black">إضافة منتج</h2><button onclick="closeProductModal()" class="rounded-lg bg-rose-500 px-3 py-1 font-black">×</button></div>
     <input id="productId" type="hidden">
-    <div class="grid gap-3 md:grid-cols-2">
+    <div class="product-editor-fields grid gap-3 md:grid-cols-2">
       <input id="productName" class="field" placeholder="اسم المنتج">
-      <div class="md:col-span-2">
+      <div class="product-editor-images md:col-span-2">
         <input id="productImageFile" class="field" type="file" accept="image/jpeg, image/png, image/webp">
         <p class="mt-2 text-xs leading-relaxed text-amber-200/90" role="note">المقاس الموصى به لصورة المنتج: <strong dir="ltr">1000 × 800 px (5:4)</strong>. اجعل المنتج واضحاً في الوسط ويملأ معظم الصورة دون قصّه، وقلّل الفراغات حوله. يمكنك رفع صور بمقاسات أخرى أيضاً.</p>
         <input id="productImage" type="hidden">
@@ -346,7 +346,7 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
       <input id="productSizes" class="field" placeholder="المقاسات: S, M, L, XL">
       <input id="productVolumes" class="field md:col-span-2" placeholder="الأحجام: 250ml, 500ml ...">
     </div>
-    <div class="mt-4 flex gap-2"><button onclick="saveProduct()" class="rounded-xl bg-emerald-500 px-5 py-2 font-black">حفظ المنتج</button><button onclick="closeProductModal()" class="rounded-xl bg-slate-700 px-5 py-2">إلغاء</button></div>
+    <div class="product-editor-actions mt-4 flex gap-2"><button onclick="saveProduct()" class="rounded-xl bg-emerald-500 px-5 py-2 font-black">حفظ المنتج</button><button onclick="closeProductModal()" class="rounded-xl bg-slate-700 px-5 py-2">إلغاء</button></div>
   </div>
 </div>
 
