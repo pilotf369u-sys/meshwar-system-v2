@@ -112,17 +112,18 @@
   .vendor-sidebar-layout #vendorSmartProductSearch:placeholder-shown+#vendorSmartProductSearchHint{display:none}
   .vendor-sidebar-layout #vendorSmartProductSearch{padding:5px 8px;font-size:.75rem}
   .vendor-sidebar-layout .vendor-inventory-list .vendor-compact-table :is(th,td){text-align:center}
-  .vendor-sidebar-layout .vendor-inventory-list .vendor-compact-table th:first-child{width:30%;text-align:start}
+  .vendor-sidebar-layout .vendor-inventory-list .vendor-compact-table th.vendor-inventory-product{width:26%;text-align:start}
+  .vendor-sidebar-layout .vendor-inventory-list .vendor-compact-table th.vendor-inventory-sequence{width:4%}
   .vendor-sidebar-layout .vendor-inventory-list .vendor-compact-table th[data-mw-barcode-head]{width:15%}
   .vendor-sidebar-layout .vendor-inventory-list .vendor-compact-table th:nth-last-child(5){width:17%}
   .vendor-sidebar-layout .vendor-inventory-list .vendor-compact-table th:nth-last-child(4){width:8%}
   .vendor-sidebar-layout .vendor-inventory-list .vendor-compact-table th:nth-last-child(3){width:10%}
   .vendor-sidebar-layout .vendor-inventory-list .vendor-compact-table th:nth-last-child(2){width:8%}
   .vendor-sidebar-layout .vendor-inventory-list .vendor-compact-table th:last-child{width:12%}
-  .vendor-sidebar-layout #productsBody td:first-child>div{text-align:start;gap:7px}
-  .vendor-sidebar-layout #productsBody td:first-child img{width:32px;height:32px;flex:0 0 32px}
-  .vendor-sidebar-layout #productsBody td:first-child .vendor-text{font-size:.83rem;line-height:1.25;word-break:normal}
-  .vendor-sidebar-layout #productsBody td:first-child .vendor-text+div{font-size:.69rem!important;line-height:1.25!important;word-break:normal}
+  .vendor-sidebar-layout #productsBody td.vendor-inventory-product>div{text-align:start;gap:7px}
+  .vendor-sidebar-layout #productsBody td.vendor-inventory-product img{width:32px;height:32px;flex:0 0 32px}
+  .vendor-sidebar-layout #productsBody td.vendor-inventory-product .vendor-text{font-size:.83rem;line-height:1.25;word-break:normal}
+  .vendor-sidebar-layout #productsBody td.vendor-inventory-product .vendor-text+div{font-size:.69rem!important;line-height:1.25!important;word-break:normal}
   .vendor-sidebar-layout #productsBody td:last-child>div{flex-wrap:wrap;justify-content:center}
 }
 
@@ -215,11 +216,11 @@
   #vendorTab-products #productsBody td:nth-last-child(3)::before{content:"الخيارات"}
   #vendorTab-products #productsBody td:nth-last-child(2)::before{content:"الحالة"}
   #vendorTab-products #productsBody td:last-child:not([colspan])::before{content:"الإجراء"}
-  #vendorTab-products #productsBody td:is(:first-child,[colspan]){display:block}
-  #vendorTab-products #productsBody td:first-child>div{gap:6px}
-  #vendorTab-products #productsBody td:first-child img{width:34px;height:34px;flex:0 0 34px}
-  #vendorTab-products #productsBody td:first-child .vendor-text{font-size:.82rem;line-height:1.2}
-  #vendorTab-products #productsBody td:first-child .vendor-text+div{font-size:.69rem!important}
+  #vendorTab-products #productsBody td:is(.vendor-inventory-product,[colspan]){display:block}
+  #vendorTab-products #productsBody td.vendor-inventory-product>div{gap:6px}
+  #vendorTab-products #productsBody td.vendor-inventory-product img{width:34px;height:34px;flex:0 0 34px}
+  #vendorTab-products #productsBody td.vendor-inventory-product .vendor-text{font-size:.82rem;line-height:1.2}
+  #vendorTab-products #productsBody td.vendor-inventory-product .vendor-text+div{font-size:.69rem!important}
   #vendorTab-products #productsBody td[data-mw-barcode-cell]{direction:rtl;text-align:start}
 
   #productModal .product-editor-shell{max-height:calc(100dvh - 18px)!important}
@@ -237,3 +238,12 @@
 #vendorTab-products #vendorProductCameraBtn{padding:4px 8px;white-space:nowrap}
 #vendorTab-products #vendorSmartProductSearch{min-width:0}
 #vendorTab-products #vendorSmartProductSearchHint{grid-column:1/-1;margin:0}
+
+@media screen and (max-width:900px){
+  #vendorTab-products #productsBody tr{position:relative}
+  #vendorTab-products #productsBody td.vendor-inventory-sequence{
+    position:absolute;inset-block-start:4px;inset-inline-end:5px;width:auto;
+    display:block;font-size:.67rem;color:#d6c787;padding:2px 4px!important
+  }
+  #vendorTab-products #productsBody td.vendor-inventory-product{padding-inline-end:42px!important}
+}

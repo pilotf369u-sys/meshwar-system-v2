@@ -27,7 +27,7 @@
       const th=d.createElement('th');
       th.dataset.mwBarcodeHead='1';
       th.textContent='الباركود';
-      const first=headRow.children[0];
+      const first=headRow.querySelector('.vendor-inventory-product')||headRow.children[0];
       if(first)first.insertAdjacentElement('afterend',th);else headRow.appendChild(th);
     }
     d.querySelectorAll('#productsBody tr').forEach(row=>{
@@ -37,13 +37,13 @@
         td.dataset.mwBarcodeCell='1';
         td.className='text-center text-xs font-bold text-amber-200';
         td.setAttribute('dir','ltr');
-        const first=row.children[0];
+        const first=row.querySelector('.vendor-inventory-product')||row.children[0];
         if(first)first.insertAdjacentElement('afterend',td);else row.appendChild(td);
       }
     });
     d.querySelectorAll('#productsBody tr td[colspan]').forEach(td=>{
       const row=td.closest('tr');
-      if(row&&!row.querySelector('button[onclick*="editProduct("]'))td.colSpan=7;
+      if(row&&!row.querySelector('button[onclick*="editProduct("]'))td.colSpan=headRow?.cells.length||7;
     });
   }
 
