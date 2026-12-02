@@ -126,6 +126,11 @@
   .vendor-sidebar-layout #productsBody td:last-child>div{flex-wrap:wrap;justify-content:center}
 }
 
+#productModal #mwVariantStockEditor:not(:has([data-vs-group])),
+#productModal #mwVariantStockEditor:not(:has([data-vs-group])) + #mwMatrixStockEditor:not(:has(.mw-matrix-tree)){
+  display:none
+}
+
 @media screen and (min-width:901px){
   #productModal .product-editor-shell{
     width:min(100%,1080px);max-width:none;max-height:calc(100dvh - 24px);
@@ -139,7 +144,8 @@
   #productModal:has(.product-editor-fields:not(:has(#productBarcode))) #productName{grid-column:1/-1}
   #productModal .product-editor-images{grid-column:span 2;grid-row:span 2;min-width:0}
   #productModal .product-editor-fields > :is(#productDescription,#productDetailedDescription){grid-column:span 4}
-  #productModal #productDetailedDescription{min-height:55px;height:60px;resize:vertical}
+  #productModal #productDescription{height:32px;align-self:start}
+  #productModal #productDetailedDescription{min-height:104px;height:auto;resize:vertical}
   #productModal .field{min-width:0;padding:5px 8px;font-size:.78rem;line-height:1.3}
   #productModal .product-editor-images [role="note"]{margin-top:3px;font-size:.63rem;line-height:1.3}
   #productModal .product-editor-images div:has(>#productImagePreview){
