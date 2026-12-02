@@ -64,15 +64,15 @@
  async function open(){
   const shade=el('div',null,{className:'g16shade'}),panel=el('section',null,{className:'g16panel'});
   panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');
-  const header=el('h3','KINTO | تجهيز تعليمات التسديد');
+  const header=el('h3','KINTO | إرسال تعليمات الدفع');
   const note=el('p','معاينة مستقلة — لا تتغير حالة الطلب ولا تُنفّذ حوالة. المبلغ يُقرأ من بيانات الفاتورة المعتمدة على الخادم؛ الطلبات المختلطة أو غير المدعومة تُرفض تلقائياً.',{className:'g16note'});
   const close=el('button','إغلاق');close.type='button';close.onclick=()=>shade.remove();
   const status=el('p','جارٍ التحقق من وسيلة الدفع...', {className:'g16note'});
   const orderLabel=el('label','الطلب الموافق عليه');
   const orderSelect=el('select');orderSelect.setAttribute('aria-label','اختر الطلب');
-  const cardLabel=el('label','البطاقة المعتمدة');
-  const cardSelect=el('select');cardSelect.setAttribute('aria-label','اختر البطاقة');
-  const prepare=el('button','تجهيز التعليمات');prepare.disabled=true;
+  // Staff only uses the admin-approved card; never choose an account here.
+  const approvedCardId=()=>verifiedCards.length===1?verifiedCards[0].id:null;
+  const prepare=el('button','عرض رسالة الدفع');prepare.disabled=true;
   const copy=el('button','نسخ التعليمات');copy.disabled=true;
   const artwork=el('button','حفظ صورة البطاقة');artwork.disabled=true;
   const message=el('textarea');message.rows=10;message.readOnly=true;
@@ -95,7 +95,7 @@
    const heading=el('div',label,{className:'g16factlabel'});
    const value=el('div','—',{className:'g16factvalue'});
    const button=el('button','نسخ');button.type='button';button.disabled=true;
-   content.append(heading,value);row.append(content,button);facts.append(row);
+   content.append(heading,value);row.append(content);facts.append(row);
    fields[key]={row,value,button};
   }
   const security=el('div',null,{className:'g16security'});
@@ -111,8 +111,8 @@
   const send=el('button','إرسال تعليمات الدفع للعميل');send.type='button';send.disabled=true;
   const controls=el('div',null,{className:'g16controls'});
 
-  controls.append(prepare,copy,artwork,send);
-  panel.append(brand,header,note,close,orderLabel,orderSelect,cardLabel,cardSelect,
+  controls.append(prepare,send);
+  panel.append(brand,header,note,close,orderLabel,orderSelect,
    trust,bankCard,facts,security,channelLabel,channel,controls,message,status);shade.append(panel);document.body.append(shade);
   shade.addEventListener('click',e=>{if(e.target===shade)shade.remove()});
   let verifiedCards=[],last=null;
@@ -157,14 +157,12 @@
    const order=orders.find(x=>String(x.id)===orderSelect.value);
    const mode=order?modeFor(order.delivery_payment_type):'';
    const isCod=mode==='full_cod';
-   cardLabel.hidden=isCod;cardSelect.hidden=isCod;
-   prepare.disabled=!order||(!isCod&&!verifiedCards.length);
+   prepare.disabled=!order||(!isCod&&!approvedCardId());
    status.textContent=!order?'لا توجد طلبات موافق عليها في الصفحة الحالية.':isCod?
     'الدفع الكامل عند الباب — لا بطاقة مصرفية.':
-    verifiedCards.length?'البطاقات المتحقق منها جاهزة للمعاينة.':'لا توجد بطاقة معتمدة متاحة.';
+    approvedCardId()?'البطاقة المعتمدة جاهزة.':verifiedCards.length>1?'حدد بطاقة معتمدة واحدة في الأدمن أولاً.':'لا توجد بطاقة معتمدة متاحة.';
   }
   orderSelect.addEventListener('change',refresh);
-  cardSelect.addEventListener('change',clear);
   prepare.addEventListener('click',async()=>{
    clear();prepare.disabled=true;
    try{
@@ -175,7 +173,7 @@
     const mode=modeFor(order.delivery_payment_type);
     const result=await root.KintoG16EmployeeInstructionsReadV1.prepare({
      invoke:sb.functions.invoke.bind(sb.functions),employeeSessionToken:token,
-     orderId:String(order.id),mode,cardId:mode==='full_cod'?null:cardSelect.value
+     orderId:String(order.id),mode,cardId:mode==='full_cod'?null:approvedCardId()
     });
     last=result;message.value=result.message;populate(result);copy.disabled=false;send.disabled=false;
     artwork.disabled=mode==='full_cod';
@@ -183,7 +181,7 @@
    }catch(e){status.textContent='تعذر التجهيز: '+String(e.message||e)}
    finally{refreshButtons()}
   });
-  function refreshButtons(){prepare.disabled=!orders.length||(!verifiedCards.length&&modeFor(orders.find(x=>String(x.id)===orderSelect.value)?.delivery_payment_type)!=='full_cod')}
+  function refreshButtons(){prepare.disabled=!orders.length||(!approvedCardId()&&modeFor(orders.find(x=>String(x.id)===orderSelect.value)?.delivery_payment_type)!=='full_cod')}
   async function currentConfirmed(){
    if(!last)throw Error('NO_PREPARED_INSTRUCTIONS');
    const order=orders.find(x=>String(x.id)===orderSelect.value);
@@ -193,7 +191,7 @@
     invoke:sb.functions.invoke.bind(sb.functions),
     employeeSessionToken:employeeChatTokenV61(),orderId:String(order.id),
     mode:modeFor(order.delivery_payment_type),
-    cardId:last.mode==='full_cod'?null:cardSelect.value
+    cardId:last.mode==='full_cod'?null:approvedCardId()
    });
    const identity=x=>JSON.stringify({orderCode:x.orderCode,customerId:x.customerId,mode:x.mode,
     revision:x.invoice?.version,currency:x.currency,amount:x.amountMinor,
@@ -274,8 +272,6 @@
    const token=employeeChatTokenV61();
    verifiedCards=await root.KintoG16VerifiedManualCardsReadV1.list({
     invoke:sb.functions.invoke.bind(sb.functions),employeeSessionToken:token});
-   for(const card of verifiedCards){const opt=el('option',card.label+' — '+card.provider);
-    opt.value=card.id;cardSelect.append(opt)}
    refresh();
   }catch(e){status.textContent='قراءة البطاقات غير متاحة: '+String(e.message||e);
    refreshButtons()}
