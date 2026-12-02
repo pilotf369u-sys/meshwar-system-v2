@@ -229,3 +229,11 @@
   }
   html.light #productModal .product-editor-actions{background:#f8fafc}
 }
+
+#vendorTab-products .vendor-product-search-box{
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4px 7px
+}
+#vendorTab-products .vendor-product-search-box>div:first-child{display:none}
+#vendorTab-products #vendorProductCameraBtn{padding:4px 8px;white-space:nowrap}
+#vendorTab-products #vendorSmartProductSearch{min-width:0}
+#vendorTab-products #vendorSmartProductSearchHint{grid-column:1/-1;margin:0}
