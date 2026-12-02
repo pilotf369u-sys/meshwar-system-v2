@@ -69,7 +69,7 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
     @media(max-width:900px){.vendor-orders-table-wrap{max-height:none;overflow:visible}.vendor-orders-table-wrap .vendor-responsive-table thead{position:static}.light .vendor-responsive-table tr{background:#fff!important;border-color:#cbd5e1!important}.light .vendor-responsive-table td{border-color:#e2e8f0!important}.light .vendor-responsive-table td::before{color:#526176!important}}
   </style>
   <link rel="stylesheet" href="css/vendor-kinto-glass-v166.css?v=20260923-v166">
-  <link rel="stylesheet" href="css/vendor-desktop-sidebar.css?v=20261202-v2">
+  <link rel="stylesheet" href="css/vendor-desktop-sidebar.css?v=20261202-v3">
   <script defer src="js/vendor-desktop-sidebar.js?v=20261202-v1"></script>
 </head>
 <body class="min-h-screen text-slate-100 transition-colors duration-300">
@@ -212,7 +212,7 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
     </section>
     <section id="vendorTab-orders" class="vendor-tab-panel active">
       <div class="glass rounded-3xl p-4 md:p-5">
-        <div class="mb-3 flex flex-wrap items-center justify-between gap-2"><div><h2 class="vendor-text text-lg font-black">إدارة الطلبات</h2><p class="vendor-muted mt-1 text-xs text-slate-400">عرض كامل للطلبات مع فلاتر سريعة حسب الحالة، بدون تمرير أفقي.</p></div><button onclick="loadOrders()" class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-black">تحديث الطلبات</button></div>
+        <div class="vendor-orders-heading mb-3 flex flex-wrap items-center justify-between gap-2"><div><h2 class="vendor-text text-lg font-black">إدارة الطلبات</h2><p class="vendor-muted mt-1 text-xs text-slate-400">عرض كامل للطلبات مع فلاتر سريعة حسب الحالة، بدون تمرير أفقي.</p></div><button onclick="loadOrders()" class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-black">تحديث الطلبات</button></div>
         <div class="vendor-order-filters" aria-label="فلترة الطلبات">
           <button type="button" class="vendor-order-filter active" data-order-filter="all" onclick="setVendorOrderFilter('all')">الكل <span class="vendor-order-count" data-order-count="all">0</span></button>
           <button type="button" class="vendor-order-filter" data-order-filter="pending" onclick="setVendorOrderFilter('pending')">بانتظار الموافقة <span class="vendor-order-count" data-order-count="pending">0</span></button>
@@ -220,7 +220,7 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
           <button type="button" class="vendor-order-filter" data-order-filter="delivered" onclick="setVendorOrderFilter('delivered')">تم التسليم <span class="vendor-order-count" data-order-count="delivered">0</span></button>
           <button type="button" class="vendor-order-filter" data-order-filter="returns" onclick="setVendorOrderFilter('returns')">المرتجعات <span class="vendor-order-count" data-order-count="returns">0</span></button>
         </div>
-        <p class="vendor-muted mb-3 text-xs text-slate-400">تظهر هنا طلبات هذا المتجر فقط من دورة الطلبات الرئيسية، مع إخفاء هاتف العميل وعنوانه التفصيلي حفاظًا على الخصوصية.</p>
+        <p class="vendor-orders-scope-note vendor-muted mb-3 text-xs text-slate-400">تظهر هنا طلبات هذا المتجر فقط من دورة الطلبات الرئيسية، مع إخفاء هاتف العميل وعنوانه التفصيلي حفاظًا على الخصوصية.</p>
         <div class="vendor-table-wrap vendor-orders-table-wrap"><table class="vendor-responsive-table text-sm"><colgroup><col style="width:7%"><col style="width:12%"><col style="width:14%"><col style="width:6%"><col style="width:7%"><col style="width:11%"><col style="width:12%"><col style="width:12%"><col style="width:9%"><col style="width:10%"></colgroup><thead class="border-b border-white/10 text-slate-400"><tr><th>الصورة</th><th>رقم الطلب</th><th>المنتج</th><th>الكمية</th><th>عدد الطرود</th><th>المحافظة / المدينة</th><th>الشحن</th><th>الحالة</th><th>رابط المنتج</th><th>الإجراء</th></tr></thead><tbody id="ordersBody"></tbody></table></div>
       </div>
     </section>

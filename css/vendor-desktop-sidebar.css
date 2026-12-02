@@ -53,7 +53,30 @@
   .vendor-sidebar-layout .vendor-tab-panel :is(th,td){min-width:0!important;padding:5px 3px;white-space:normal!important;overflow-wrap:anywhere}
   .vendor-sidebar-layout .vendor-tab-panel td :is(button,a,select,input){max-width:100%;min-width:0!important;white-space:normal!important;overflow-wrap:anywhere}
   .vendor-sidebar-layout .vendor-tab-panel td :is(div,span){min-width:0!important;max-width:100%;white-space:normal!important;overflow-wrap:anywhere}
-  .vendor-sidebar-layout .vendor-orders-table-wrap{max-height:clamp(220px,calc(100dvh - 370px),620px)}
   .vendor-sidebar-layout .vendor-tab-panel td img{max-width:100%;object-fit:contain}
   .vendor-sidebar-layout .vendor-order-filters{flex-wrap:wrap!important;overflow:visible!important}
+  .vendor-sidebar-layout #vendorSummaryNoteV166{
+    position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap
+  }
+  .vendor-sidebar-layout #vendorSummaryRefreshV166{margin-inline-start:auto;padding:3px 8px;font-size:.67rem}
+  .vendor-sidebar-layout .vendor-orders-heading{margin-bottom:5px}
+  .vendor-sidebar-layout .vendor-orders-heading h2{font-size:.93rem}
+  .vendor-sidebar-layout .vendor-orders-heading button{padding:4px 8px;font-size:.68rem}
+  .vendor-sidebar-layout .vendor-orders-heading p,
+  .vendor-sidebar-layout .vendor-orders-scope-note{display:none}
+  .vendor-sidebar-layout #vendorOrderSmartSearchBox{
+    display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:5px 8px;
+    padding:5px 7px;margin-bottom:5px;border-radius:9px
+  }
+  .vendor-sidebar-layout #vendorOrderSmartSearchBox>div:first-child{margin:0}
+  .vendor-sidebar-layout #vendorOrderSmartSearchBox>div:first-child>div{display:none}
+  .vendor-sidebar-layout #vendorOrderCameraBtn{padding:4px 8px;white-space:nowrap}
+  .vendor-sidebar-layout #vendorOrderSmartSearch{min-width:0;padding:5px 8px;font-size:.75rem}
+  .vendor-sidebar-layout #vendorOrderSearchClear{width:26px!important;height:26px!important;font-size:15px!important}
+  .vendor-sidebar-layout #vendorOrderSmartSearchHint{grid-column:1/-1;margin:0}
+  .vendor-sidebar-layout #vendorOrderSmartSearchBox:has(input:placeholder-shown) #vendorOrderSmartSearchHint{display:none}
+  .vendor-sidebar-layout #vendorTab-orders .vendor-order-filters{gap:5px;margin:5px 0 7px}
+  .vendor-sidebar-layout #vendorTab-orders .vendor-order-filter{padding:3px 8px;font-size:.69rem}
+  .vendor-sidebar-layout #vendorTab-orders .vendor-order-count{min-width:18px;height:18px;font-size:.62rem}
+  .vendor-sidebar-layout .vendor-orders-table-wrap{max-height:clamp(220px,calc(100dvh - 270px),680px)}
 }
