@@ -4,14 +4,15 @@ const SB='https://hsmmbloouskqdnptiiad.supabase.co',KEY='sb_publishable_6_IDhNRd
 const params=new URLSearchParams(location.search),storeId=String(params.get('storeId')||'').trim();
 if(!storeId)return;
 const css=document.createElement('style');css.textContent=`
-#kintoFeaturedStrip{display:none;margin:12px 0 16px;padding:12px 13px;border:1px solid rgba(229,185,63,.3);border-radius:17px;background:linear-gradient(135deg,rgba(255,255,255,.075),rgba(255,255,255,.025));}
+#kintoFeaturedStrip{display:none;margin:10px 0 15px;padding:10px 11px;border:1.5px solid rgba(229,185,63,.68);border-radius:16px;background:linear-gradient(145deg,rgba(13,65,49,.96),rgba(6,42,32,.96));box-shadow:0 0 0 1px rgba(229,185,63,.12),inset 0 1px 0 rgba(255,232,157,.12);}
 #kintoFeaturedStrip[data-ready="1"]{display:block}
-#kintoFeaturedStrip .kfs-head{display:flex;align-items:center;gap:7px;margin:0 0 10px;color:#ffe08a;font-size:14px;font-weight:900}
-#kintoFeaturedStrip .kfs-row{display:flex;gap:12px;overflow-x:auto;padding:2px 1px 7px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
-#kintoFeaturedStrip .kfs-item{flex:0 0 112px;width:112px;height:112px;padding:5px;border:1px solid rgba(229,185,63,.24);border-radius:14px;background:#fff;cursor:pointer;overflow:hidden}
+#kintoFeaturedStrip .kfs-head{display:flex;align-items:center;gap:7px;margin:0 0 8px;color:#ffe08a;font-size:13px;font-weight:900}
+#kintoFeaturedStrip .kfs-row{display:flex;gap:9px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:thin;scrollbar-color:rgba(229,185,63,.75) rgba(255,255,255,.08);-webkit-overflow-scrolling:touch}
+#kintoFeaturedStrip .kfs-item{flex:0 0 88px;width:88px;height:88px;padding:4px;border:1.5px solid rgba(229,185,63,.58);border-radius:12px;background:#fff;box-shadow:0 2px 7px rgba(0,0,0,.18);cursor:pointer;overflow:hidden;transition:transform .16s ease,border-color .16s ease}
+#kintoFeaturedStrip .kfs-item:active{transform:scale(.97);border-color:#ffe08a}
 #kintoFeaturedStrip .kfs-item img{display:block;width:100%;height:100%;object-fit:contain}
 #kintoFeaturedStrip .kfs-item:focus-visible{outline:3px solid #ffe08a;outline-offset:2px}
-@media(min-width:768px){#kintoFeaturedStrip .kfs-item{flex-basis:124px;width:124px;height:124px}}
+@media(min-width:768px){#kintoFeaturedStrip .kfs-item{flex-basis:98px;width:98px;height:98px}}
 `;document.head.append(css);
 let strip,loaded=false;
 function mount(){const grid=document.getElementById('localStoreProductsGrid');if(!grid)return false;
