@@ -36,6 +36,16 @@
   }
   .vendor-sidebar-layout>section[aria-label="ملخص المتجر المتراكم"] article{min-width:0;padding:7px!important}
   .vendor-sidebar-layout>section[aria-label="ملخص المتجر المتراكم"] article .text-lg{font-size:.93rem;margin-top:3px;overflow-wrap:anywhere}
+  .vendor-sidebar-layout>section[aria-label="ملخص المتجر المتراكم"] .mw-kpi-icon-card{
+    min-height:0!important;padding:5px 7px!important
+  }
+  .vendor-sidebar-layout>section[aria-label="ملخص المتجر المتراكم"] .mw-kpi-icon-badge{
+    top:5px;inset-inline-start:6px;width:19px;height:19px;border-radius:5px;font-size:10px
+  }
+  .vendor-sidebar-layout>section[aria-label="ملخص المتجر المتراكم"] .mw-kpi-icon-card>.vendor-muted{
+    padding-inline-start:23px!important;min-height:19px;line-height:1.2
+  }
+  .vendor-sidebar-layout>section[aria-label="ملخص المتجر المتراكم"] .mw-kpi-icon-card .text-lg{line-height:1.2;margin-top:2px}
   .vendor-sidebar-layout>.vendor-tab-panel>.glass{min-width:0;padding:10px!important}
   .vendor-sidebar-layout .vendor-tab-panel .vendor-table-wrap,
   .vendor-sidebar-layout .vendor-tab-panel :is([class~="overflow-x-auto"],[class~="overflow-auto"]):has(table){max-width:100%;min-width:0;overflow-x:visible}
