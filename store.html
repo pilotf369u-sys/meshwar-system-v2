@@ -50,7 +50,7 @@
           <span><strong>KINTO</strong><small>SHOP • SHIP • ENJOY</small></span>
         </a>
         <nav class="store-primary-nav" aria-label="التنقل الرئيسي">
-          <a class="store-header-btn store-back" href="index.html"><span aria-hidden="true">⌂</span><span>الرئيسية</span></a>
+          <a class="store-header-btn store-back" href="local-stores.html" aria-label="الرجوع إلى الصفحة السابقة"><span aria-hidden="true">↶</span><span>رجوع</span></a>
         </nav>
         <nav class="store-header-actions" aria-label="أدوات العميل">
           <a class="store-header-btn store-shop-now" href="index.html?openOrder=1"><span aria-hidden="true">🛒</span><span>تسوق الآن</span></a>
@@ -261,6 +261,10 @@ schedule();
 </style>
 <script defer src="js/kinto-floating-support-v1.js?v=20261030-v4-whatsapp-icon"></script>
 <script defer src="js/kinto-featured-products-strip-v1.js?v=carousel-20261202-r2"></script>
+
+<script id="kintoStoreBackSequenceV1">
+(()=>{'use strict';const link=document.querySelector('#kintoStoreHeader .store-back');if(!link)return;link.addEventListener('click',event=>{let previous='';try{previous=document.referrer?new URL(document.referrer):null}catch{};if(previous&&previous.origin===location.origin&&previous.href!==location.href&&history.length>1){event.preventDefault();history.back()}})})();
+</script>
 </body>
 </html>
 
