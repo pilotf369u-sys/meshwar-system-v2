@@ -66,7 +66,7 @@ async function performSegmentOrdersLoad(){
   }catch(e){
     if(/(?:ORDER|VENDOR|STORE)_SESSION_(?:REQUIRED|INVALID|EXPIRED)/.test(String(e?.message||''))){clearSession();runtime.requireSecureLogin?.('انتهت جلسة المتجر الآمنة. سجّل الدخول مجدداً لتحديث الطلبات.');return}
     console.error('Vendor V95 segment load error',e);
-    try{const fallback=await fetchLegacy(storeId);if(fallback.some(o=>o._v95Source==='legacy-global')){runtime.showNotice('تعذر تحميل شرائح الطلبات الآمنة: '+String(e?.message||'خطأ غير معروف')+'. لم تُعرض بيانات العميل أو أدوات الحالة حفاظاً على الخصوصية.',true);return}runtime.setOrders(fallback);renderOrders();runtime.renderFinance();runtime.renderStats()}catch(fallbackError){runtime.showNotice('تعذر تحميل طلبات المتجر: '+(fallbackError.message||fallbackError),true)}
+    runtime.showNotice('تعذّر تحديث طلبات المتجر. اضغط «تحديث الطلبات» للمحاولة مرة أخرى.',true);
   }
 }
 
