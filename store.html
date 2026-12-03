@@ -69,7 +69,7 @@
       <div class="store-hero-identity">
         <img id="localStoreLogo" class="store-hero-logo" alt="شعار المتجر" hidden>
         <div class="store-hero-copy"><h1 id="localStoreProductsTitle" class="store-title">جاري فتح المتجر...</h1>
-        <p id="localStoreProductsMeta" class="store-meta">يتم التحقق من معرف المتجر وتحميل بياناته مباشرة.</p><div id="kintoStoreCampaignPromo" hidden></div></div>
+        <p id="localStoreProductsMeta" class="store-meta">يتم التحقق من معرف المتجر وتحميل بياناته مباشرة.</p><button type="button" id="kintoStoreShareButton" class="kinto-share-trigger kinto-store-page-share" aria-label="مشاركة المتجر" title="مشاركة المتجر"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i><span>مشاركة المتجر</span></button><div id="kintoStoreCampaignPromo" hidden></div></div>
       </div>
     </section>
 
@@ -265,6 +265,8 @@ schedule();
 <script id="kintoStoreBackSequenceV1">
 (()=>{'use strict';const link=document.querySelector('#kintoStoreHeader .store-back');if(!link)return;link.addEventListener('click',event=>{let previous='';try{previous=document.referrer?new URL(document.referrer):null}catch{};if(previous&&previous.origin===location.origin&&previous.href!==location.href&&history.length>1){event.preventDefault();history.back()}})})();
 </script>
+
+<script src="js/kinto-share-actions-v1.js?v=20261203-v1" defer></script>
 </body>
 </html>
 
