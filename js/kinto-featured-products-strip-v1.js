@@ -4,35 +4,30 @@ const SB='https://hsmmbloouskqdnptiiad.supabase.co',KEY='sb_publishable_6_IDhNRd
 const params=new URLSearchParams(location.search),storeId=String(params.get('storeId')||'').trim();
 if(!storeId)return;
 const css=document.createElement('style');css.textContent=`
-#kintoFeaturedStrip{display:none;margin:10px 0 15px;padding:0;background:transparent;border:0;box-shadow:none}
+#kintoFeaturedStrip{display:none;margin:12px 0 16px;padding:0;background:transparent;border:0;box-shadow:none;isolation:isolate}
 #kintoFeaturedStrip[data-ready="1"]{display:block}
-#kintoFeaturedStrip .kfs-head{display:flex;align-items:center;gap:6px;margin:0 0 7px;padding:0 3px;color:#ffe08a;font-size:13px;font-weight:900}
-#kintoFeaturedStrip .kfs-frame{display:flex;align-items:center;gap:6px;width:100%;padding:7px;border:1.5px solid rgba(229,185,63,.72);border-radius:13px;background:linear-gradient(145deg,rgba(13,65,49,.8),rgba(6,42,32,.8));box-shadow:0 0 0 1px rgba(229,185,63,.10)}
-#kintoFeaturedStrip .kfs-row{display:flex;flex:1;min-width:0;gap:8px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:none;padding:1px 1px 3px;-webkit-overflow-scrolling:touch;overscroll-behavior-inline:contain;touch-action:pan-x}
+#kintoFeaturedStrip .kfs-head{display:flex;align-items:center;gap:7px;margin:0 0 8px;padding:0 3px;color:#f5d985;font-size:13px;font-weight:800;letter-spacing:.15px}
+#kintoFeaturedStrip .kfs-frame{position:relative;display:block;width:100%;padding:9px 10px;border:1px solid rgba(220,183,91,.48);border-radius:16px;background:linear-gradient(115deg,rgba(255,255,255,.045),rgba(255,255,255,.012) 42%,rgba(220,183,91,.035)),rgba(5,39,30,.32);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 8px 22px rgba(0,0,0,.10);overflow:hidden}
+#kintoFeaturedStrip .kfs-row{display:flex;width:100%;min-width:0;gap:9px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;scroll-snap-type:none;padding:2px 1px 4px;-webkit-overflow-scrolling:touch;overscroll-behavior-inline:contain;touch-action:pan-x;scroll-behavior:auto}
 #kintoFeaturedStrip .kfs-row::-webkit-scrollbar{display:none}
-#kintoFeaturedStrip .kfs-item{flex:0 0 78px;width:78px;height:78px;padding:3px;border:1.5px solid rgba(229,185,63,.68);border-radius:10px;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.16);cursor:pointer;overflow:hidden;scroll-snap-align:start;transition:transform .15s ease,border-color .15s ease}
+#kintoFeaturedStrip .kfs-item{flex:0 0 78px;width:78px;height:78px;padding:3px;border:1px solid rgba(218,190,126,.55);border-radius:12px;background:linear-gradient(145deg,#fff,#f7f5ef);box-shadow:0 3px 12px rgba(0,0,0,.16),inset 0 1px 0 rgba(255,255,255,.9);cursor:pointer;overflow:hidden;scroll-snap-align:start;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+#kintoFeaturedStrip .kfs-item:hover{transform:translateY(-2px);border-color:rgba(245,217,133,.95);box-shadow:0 7px 16px rgba(0,0,0,.2)}
 #kintoFeaturedStrip .kfs-item:active{transform:scale(.97);border-color:#ffe08a}
 #kintoFeaturedStrip .kfs-item img{display:block;width:100%;height:100%;object-fit:contain}
-#kintoFeaturedStrip .kfs-arrow{flex:0 0 27px;width:27px;height:32px;padding:0;border:1px solid rgba(229,185,63,.55);border-radius:8px;background:#123d31;color:#ffe08a;font-size:19px;font-weight:900;line-height:1;cursor:pointer}
-#kintoFeaturedStrip .kfs-arrow:disabled{opacity:.28;cursor:default}
-#kintoFeaturedStrip .kfs-arrow:focus-visible,#kintoFeaturedStrip .kfs-item:focus-visible{outline:2px solid #ffe08a;outline-offset:2px}
+#kintoFeaturedStrip .kfs-item:focus-visible{outline:2px solid #ffe08a;outline-offset:3px}
 @media(min-width:768px){#kintoFeaturedStrip .kfs-item{flex-basis:84px;width:84px;height:84px}#kintoFeaturedStrip .kfs-frame{padding:8px 10px;gap:9px}}
 `;document.head.append(css);
 let strip=null,activeGrid=null,loadedGrid=null,loadToken=0,rowEl=null,autoFrame=0,lastFrame=0,resumeTimer=0,autoPaused=false,loopWidth=0,rtl=true;
 const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches||false;
 function buildStrip(grid){
  strip=document.createElement('section');strip.id='kintoFeaturedStrip';strip.setAttribute('aria-label','منتجات مختارة من المتجر');
- strip.innerHTML='<h2 class="kfs-head">✨ مختارات المتجر</h2><div class="kfs-frame"><button class="kfs-arrow kfs-prev" type="button" aria-label="المنتجات السابقة">‹</button><div class="kfs-row" role="list"></div><button class="kfs-arrow kfs-next" type="button" aria-label="المنتجات التالية">›</button></div>';
+ strip.innerHTML='<h2 class="kfs-head">✨ مختارات المتجر</h2><div class="kfs-frame"><div class="kfs-row" role="list"></div></div>';
  grid.parentNode.insertBefore(strip,grid);
  rowEl=strip.querySelector('.kfs-row');rtl=getComputedStyle(rowEl).direction==='rtl';
- const row=rowEl,prev=strip.querySelector('.kfs-prev'),next=strip.querySelector('.kfs-next');
+ const row=rowEl;
  const pauseAuto=()=>{autoPaused=true;lastFrame=0;if(resumeTimer)clearTimeout(resumeTimer)};
- const resumeAuto=()=>{if(resumeTimer)clearTimeout(resumeTimer);resumeTimer=setTimeout(()=>{autoPaused=false;lastFrame=0},1800)};
- const step=()=>Math.max(160,row.clientWidth*.72);
- prev.addEventListener('click',()=>row.scrollBy({left:-step(),behavior:'smooth'}));
- next.addEventListener('click',()=>row.scrollBy({left:step(),behavior:'smooth'}));
- const update=()=>{const max=row.scrollWidth-row.clientWidth;prev.disabled=max<=2||Math.abs(row.scrollLeft)>=max-2;next.disabled=max<=2||Math.abs(row.scrollLeft)<=2};
- row.addEventListener('scroll',update,{passive:true});window.addEventListener('resize',update);strip._kfsUpdate=update;
+ const resumeAuto=()=>{if(resumeTimer)clearTimeout(resumeTimer);resumeTimer=setTimeout(()=>{autoPaused=false;lastFrame=0},900)};
+ strip._kfsUpdate=()=>{};
  // Do not pause merely because the pointer rests over the carousel; pause only during direct interaction.
  strip.addEventListener('keydown',pauseAuto);strip.addEventListener('keyup',resumeAuto);
  strip.addEventListener('pointerdown',pauseAuto,{passive:true});strip.addEventListener('touchstart',pauseAuto,{passive:true});
@@ -49,11 +44,11 @@ function openProduct(id){const card=[...document.querySelectorAll('.local-v3-car
  if(card&&window.KintoProductModalV145?.open){window.KintoProductModalV145.open(card);return}
  const u=new URL(location.href);u.searchParams.set('productId',id);location.href=u.href}
 function startAuto(){
- if(reducedMotion||autoFrame)return;
+ if(autoFrame)return;
  const tick=now=>{
   if(!strip?.isConnected||!rowEl?.isConnected){cancelAnimationFrame(autoFrame);autoFrame=0;return}
   if(!autoPaused&&!document.hidden&&rowEl.scrollWidth>rowEl.clientWidth+2&&loopWidth>0){
-   if(lastFrame){const dt=Math.min(40,now-lastFrame),delta=22*dt/1000;rowEl.scrollLeft+=rtl?-delta:delta;
+   if(lastFrame){const dt=Math.min(40,now-lastFrame),delta=(reducedMotion?12:20)*dt/1000;rowEl.scrollBy({left:rtl?-delta:delta,top:0,behavior:"instant"});
     if(rtl&&rowEl.scrollLeft<=-loopWidth+1)rowEl.scrollLeft=0;
     else if(!rtl&&rowEl.scrollLeft>=loopWidth-1)rowEl.scrollLeft=0;
    }
@@ -79,7 +74,7 @@ async function load(){
   // The previous order left loopWidth at zero, so autoplay never entered its movement branch.
   strip.dataset.ready='1';
   loopWidth=0;
-  if(valid.length>1&&!reducedMotion){
+  if(valid.length>1){
    const originals=Array.from(row.children);const gap=parseFloat(getComputedStyle(row).columnGap)||8;
    loopWidth=originals.reduce((sum,item)=>sum+item.getBoundingClientRect().width,0)+gap*(originals.length-1);
    originals.forEach(item=>{const clone=item.cloneNode(true);clone.setAttribute('aria-hidden','true');clone.tabIndex=-1;clone.querySelectorAll('img').forEach(img=>img.alt='');clone.addEventListener('click',()=>openProduct(item.dataset.productId));row.append(clone)});
