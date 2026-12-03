@@ -32,7 +32,7 @@ test('employee panel only sends the approved customer instruction and never upda
  assert.match(js,/p_file_url:fileUrl/);
  assert.match(js,/uploadEmployeeChatAttachment\(file\)/);
  assert.match(js,/root[.]location[.]assign\(url\)/);
- assert.match(js,/paymentConfirmed:false/);
+ assert.match(js,/تأكيد التسديد يبقى يدوياً/);
  assert.doesNotMatch(js,/mark_as_paid|stock_deduct|saveOrderRow/);
  assert.match(js,/requiresEmployeeSend|KintoG16EmployeeInstructionsReadV1/);
 });
