@@ -10,7 +10,7 @@ public class MainActivity extends Activity {
   root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
   status=new TextView(this);status.setText("KINTO Preview — الموقع حي؛ الطلب العالمي التجريبي محلي فقط");status.setTextColor(Color.WHITE);status.setTextSize(12);status.setPadding(12,8,12,6);
   ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient(){@Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest r){return bundledReview(r.getUrl());}});
-  web=new WebView(this);root.addView(web,new LinearLayout.LayoutParams(-1,0,1));surface=new FrameLayout(this);surface.addView(root);setContentView(surface);
+  web=new WebView(this);web.addJavascriptInterface(new KintoShareBridge(),"KintoNativeShare");root.addView(web,new LinearLayout.LayoutParams(-1,0,1));surface=new FrameLayout(this);surface.addView(root);setContentView(surface);
   WebSettings s=web.getSettings();s.setUserAgentString(s.getUserAgentString()+" KINTOHybrid/0.10");s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportMultipleWindows(true);s.setJavaScriptCanOpenWindowsAutomatically(true);s.setMediaPlaybackRequiresUserGesture(true);
   CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
   web.setWebViewClient(new WebViewClient(){
@@ -49,7 +49,7 @@ if(getIntent().getBooleanExtra("webviewCompatFixture",false)&&r.getUrl().toStrin
   @Override public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> c,FileChooserParams params){if(upload!=null)upload.onReceiveValue(null);upload=c;try{startActivityForResult(params.createIntent(),FILE);return true;}catch(Exception e){upload=null;return false;}}
   @Override public boolean onCreateWindow(WebView source,boolean dialog,boolean gesture,Message msg){
    if(!(accountUrl(source.getUrl())||popupViews.contains(source))||popupViews.size()>=3)return false;
-   WebView child=new WebView(MainActivity.this);WebSettings s=child.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setUseWideViewPort(true);s.setLoadWithOverviewMode(false);s.setSupportMultipleWindows(true);s.setJavaScriptCanOpenWindowsAutomatically(true);s.setMediaPlaybackRequiresUserGesture(true);CookieManager.getInstance().setAcceptThirdPartyCookies(child,false);
+   WebView child=new WebView(MainActivity.this);child.addJavascriptInterface(new KintoShareBridge(),"KintoNativeShare");WebSettings s=child.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setUseWideViewPort(true);s.setLoadWithOverviewMode(false);s.setSupportMultipleWindows(true);s.setJavaScriptCanOpenWindowsAutomatically(true);s.setMediaPlaybackRequiresUserGesture(true);CookieManager.getInstance().setAcceptThirdPartyCookies(child,false);
    LinearLayout panel=new LinearLayout(MainActivity.this);panel.setOrientation(1);panel.setBackgroundColor(Color.WHITE);panel.setOnApplyWindowInsetsListener((view,insets)->{view.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});LinearLayout tools=new LinearLayout(MainActivity.this);panel.addView(tools);
    TextView origin=new TextView(MainActivity.this);origin.setText("KINTO — معاينة مستند");origin.setTextColor(Color.rgb(6,59,50));tools.addView(origin,new LinearLayout.LayoutParams(0,-2,1));Button close=new Button(MainActivity.this);close.setText("إغلاق");close.setOnClickListener(x->closePopup(child));tools.addView(close);Button print=new Button(MainActivity.this);print.setText("طباعة / PDF");print.setOnClickListener(x->printView(child));tools.addView(print);panel.addView(child,new LinearLayout.LayoutParams(-1,0,1));popupViews.add(child);popupPanels.add(panel);surface.addView(panel,new FrameLayout.LayoutParams(-1,-1));panel.requestApplyInsets();
    child.setWebViewClient(new WebViewClient(){
@@ -119,4 +119,20 @@ if(getIntent().getBooleanExtra("webviewCompatFixture",false)&&r.getUrl().toStrin
  @Override protected void onSaveInstanceState(Bundle b){b.putBoolean("expectedFixture",expectedFixture);web.saveState(b);super.onSaveInstanceState(b);}
  @Override public void onBackPressed(){if(fullVideo!=null){hideVideo();return;}if(!popupViews.isEmpty()){WebView v=popupViews.get(popupViews.size()-1);if(v.canGoBack())v.goBack();else closePopup(v);return;}if(web.canGoBack())web.goBack();else super.onBackPressed();}
  @Override protected void onDestroy(){if(upload!=null)upload.onReceiveValue(null);super.onDestroy();}
+
+ private final class KintoShareBridge {
+  @JavascriptInterface public void share(String title,String url){
+   runOnUiThread(()->{
+    try{
+     Uri target=Uri.parse(url==null?"":url);
+     if(!accountUrl(target.toString())){status.setText("رابط المشاركة غير مسموح");return;}
+     Intent send=new Intent(Intent.ACTION_SEND);
+     send.setType("text/plain");
+     send.putExtra(Intent.EXTRA_SUBJECT,title==null?"KINTO":title);
+     send.putExtra(Intent.EXTRA_TEXT,(title==null?"شاهد هذا على KINTO 💚":title+" — KINTO 💚")+"\n"+target);
+     startActivity(Intent.createChooser(send,"مشاركة عبر"));
+    }catch(Exception e){status.setText("تعذر فتح قائمة المشاركة");}
+   });
+  }
+ }
 }
