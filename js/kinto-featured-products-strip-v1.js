@@ -52,7 +52,7 @@ function startAuto(){
  if(reducedMotion||autoFrame)return;
  const tick=now=>{
   if(!strip?.isConnected||!rowEl?.isConnected){cancelAnimationFrame(autoFrame);autoFrame=0;return}
-  if(!autoPaused&&!document.hidden&&loopWidth>rowEl.clientWidth+2){
+  if(!autoPaused&&!document.hidden&&rowEl.scrollWidth>rowEl.clientWidth+2&&loopWidth>0){
    if(lastFrame){const dt=Math.min(40,now-lastFrame),delta=22*dt/1000;rowEl.scrollLeft+=rtl?-delta:delta;
     if(rtl&&rowEl.scrollLeft<=-loopWidth+1)rowEl.scrollLeft=0;
     else if(!rtl&&rowEl.scrollLeft>=loopWidth-1)rowEl.scrollLeft=0;
