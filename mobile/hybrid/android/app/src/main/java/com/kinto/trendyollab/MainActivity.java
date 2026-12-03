@@ -12,7 +12,7 @@ public class MainActivity extends Activity {
   root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
   status=new TextView(this);status.setText("KINTO Preview — الموقع حي؛ الطلب العالمي التجريبي محلي فقط");status.setTextColor(Color.WHITE);status.setTextSize(12);status.setPadding(12,8,12,6);
   ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient(){@Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest r){return bundledReview(r.getUrl());}});
-  web=new WebView(this);root.addView(web,new LinearLayout.LayoutParams(-1,0,1));surface=new FrameLayout(this);surface.addView(root);setContentView(surface);
+  web=new WebView(this);web.addJavascriptInterface(new KintoShareBridge(),"KintoNativeShare");root.addView(web,new LinearLayout.LayoutParams(-1,0,1));surface=new FrameLayout(this);surface.addView(root);setContentView(surface);
   playUpdates=new KintoPlayUpdates(this);
   if(Build.VERSION.SDK_INT>=31)getSplashScreen().setOnExitAnimationListener(view->{view.remove();if(launch!=null)launch.start();});
   if(state==null)launch=new LaunchOverlay(surface,()->{launchNavigationFailed=false;web.reload();});
@@ -129,4 +129,21 @@ if(testExtra("webviewCompatFixture")&&r.getUrl().toString().equals("https://shop
  @Override public void onBackPressed(){if(fullVideo!=null){hideVideo();return;}if(!popupViews.isEmpty()){WebView v=popupViews.get(popupViews.size()-1);if(v.canGoBack())v.goBack();else closePopup(v);return;}if(web.canGoBack())web.goBack();else super.onBackPressed();}
  @Override protected void onResume(){super.onResume();if(playUpdates!=null)playUpdates.onResume();}
  @Override protected void onDestroy(){if(playUpdates!=null)playUpdates.onDestroy();if(launch!=null)launch.dispose();if(upload!=null)upload.onReceiveValue(null);super.onDestroy();}
+ private final class KintoShareBridge {
+  @JavascriptInterface public void share(String title,String url){
+   runOnUiThread(()->{
+    try{
+     Uri target=Uri.parse(url==null?"":url);
+     if(!accountUrl(target.toString())){status.setText("رابط المشاركة غير مسموح");return;}
+     String safeTitle=(title==null||title.trim().isEmpty())?"KINTO":title.trim();
+     Intent send=new Intent(Intent.ACTION_SEND);
+     send.setType("text/plain");
+     send.putExtra(Intent.EXTRA_SUBJECT,safeTitle);
+     send.putExtra(Intent.EXTRA_TEXT,safeTitle+" — KINTO 💚\n"+target.toString());
+     startActivity(Intent.createChooser(send,"مشاركة عبر"));
+    }catch(Exception e){status.setText("تعذر فتح قائمة المشاركة");}
+   });
+  }
+ }
+
 }
