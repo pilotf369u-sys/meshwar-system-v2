@@ -17,7 +17,9 @@ test.beforeAll(async()=>{
    res.writeHead(200,{'content-type':'text/html; charset=utf-8'});
    res.end(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"></head><body>
 <script>
-let cloudOrders=[{id:'${ORDER}',order_code:'KN-000160',status:'تمت الموافقة - بانتظار الدفع',delivery_payment_type:'paid_prepaid',_customer_phone:'9647700000000'}];
+let cloudOrders=[{id:'${ORDER}',order_code:'KN-000160',status:'تمت الموافقة - بانتظار الدفع',delivery_payment_type:'paid_prepaid',_customer_phone:'9647700000000',customer_id:'customer-fixture'}];
+let currentChatCustomerId='';
+async function uploadEmployeeChatAttachment(file){window.__g16Test.uploaded={name:file.name,type:file.type,customer:currentChatCustomerId};return 'https://chat.example.test/card.webp'}
 window.__g16Test={changed:false,invocations:[],chat:[]};
 function employeeChatTokenV61(){return 'x'.repeat(40)}
 async function ensureEmployeeSupabase(){return {functions:{invoke:async(name,request)=>{
@@ -44,6 +46,7 @@ async function ensureEmployeeSupabase(){return {functions:{invoke:async(name,req
  return {error:{message:'UNKNOWN_ENDPOINT'},data:null}
 }},rpc:async(name,params)=>{window.__g16Test.chat.push({name,params});return {data:{id:'msg-demo'},error:null}}}}
 }
+<table><tbody><tr><td></td><td></td><td></td><td></td><td></td><td><select id="status-${ORDER}"><option>تمت الموافقة - بانتظار الدفع</option></select></td><td><a>واتساب</a><button>دردشة</button></td></tr></tbody></table>
 </script><script src="/js/kinto-g16-employee-panel-v1.js"></script></body></html>`);
    return;
   }
@@ -53,19 +56,21 @@ async function ensureEmployeeSupabase(){return {functions:{invoke:async(name,req
 });
 test.afterAll(async()=>{if(server)await new Promise(r=>server.close(r))});
 async function openPanel(page){
+ await page.route('https://example.com/card.webp',route=>route.fulfill({status:200,contentType:'image/webp',body:Buffer.from('test-image')}));
  await page.goto(`http://127.0.0.1:${port}/employee-dashboard.html?kintoG16Preview=1`);
- await page.getByRole('button',{name:'تعليمات الدفع — اختبار'}).click();
+ await page.getByRole('button',{name:'تعليمات التحويل'}).click();
  await expect(page.getByRole('dialog')).toBeVisible();
 }
 test('off by default: no employee control and no Supabase calls',async({page})=>{
  await page.goto(`http://127.0.0.1:${port}/employee-dashboard.html`);
- await expect(page.getByText('تعليمات الدفع — اختبار')).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'تعليمات التحويل'})).toHaveCount(0);
  expect(await page.evaluate(()=>window.__g16Test.invocations)).toEqual([]);
 });
 test('employee sees one approved card and only message preview plus channel choice',async({page})=>{
  await openPanel(page);
  await expect(page.getByRole('button',{name:'عرض رسالة الدفع'})).toBeEnabled();
- await expect(page.getByRole('combobox',{name:'اختر البطاقة'})).toHaveCount(0);
+ await expect(page.getByRole('combobox',{name:'سياق الطلب الحالي'})).toHaveCount(0);
+ await expect(page.getByRole('combobox',{name:'قناة إرسال تعليمات الدفع'})).toBeVisible();
  await expect(page.locator('.g16controls button')).toHaveCount(2);
  await page.getByRole('button',{name:'عرض رسالة الدفع'}).click();
  await expect(page.locator('textarea')).toHaveValue(/233000 IQD/);
@@ -91,11 +96,12 @@ test('internal chat sends approved text only and never confirms payment',async({
  await page.getByRole('combobox',{name:'قناة إرسال تعليمات الدفع'}).selectOption('internal_chat');
  page.on('dialog',dialog=>dialog.accept());
  await page.getByRole('button',{name:'إرسال تعليمات الدفع للعميل'}).click();
- await expect(page.getByText(/تم إرسال نص التعليمات إلى الدردشة الداخلية فقط/)).toBeVisible();
+ await expect(page.getByText(/تم إرسال التعليمات وصورة البطاقة المعتمدة في الدردشة الداخلية/)).toBeVisible();
  const sent=await page.evaluate(()=>window.__g16Test.chat);
  expect(sent).toHaveLength(1);
  expect(sent[0].name).toBe('employee_chat_send_v61');
  expect(sent[0].params.p_customer_id).toBe('customer-fixture');
  expect(sent[0].params.p_message).toMatch(/KN-000160/);
- expect(sent[0].params.p_file_url).toBeNull();
+ expect(sent[0].params.p_file_url).toBe('https://chat.example.test/card.webp');
+ expect(await page.evaluate(()=>window.__g16Test.uploaded)).toEqual({name:'KINTO-bank-card.webp',type:'image/webp',customer:'customer-fixture'});
 });
