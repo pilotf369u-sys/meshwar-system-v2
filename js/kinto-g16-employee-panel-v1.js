@@ -76,7 +76,7 @@
   const approvedCardId=()=>verifiedCards.length===1?verifiedCards[0].id:null;
   const prepare=el('button','عرض رسالة الدفع');prepare.disabled=true;
   const copy=el('button','نسخ التعليمات');copy.disabled=true;
-  const artwork=el('button','حفظ صورة البطاقة');artwork.disabled=true;
+  const artwork=el('button','حفظ صورة البطاقة المعتمدة');artwork.disabled=true;
   const message=el('textarea');message.rows=10;message.readOnly=true;
 
   // The approved KINTO green/gold layout: one card and three contextual copy
@@ -113,7 +113,7 @@
   const send=el('button','إرسال تعليمات الدفع للعميل');send.type='button';send.disabled=true;
   const controls=el('div',null,{className:'g16controls'});
 
-  controls.append(prepare,send);
+  controls.append(prepare,send,artwork);
   panel.append(brand,header,note,close,orderLabel,orderSelect,
    trust,bankCard,facts,security,channelLabel,channel,controls,message,status);shade.append(panel);document.body.append(shade);
   shade.addEventListener('click',e=>{if(e.target===shade)shade.remove()});
@@ -292,13 +292,13 @@
    if(!last?.card)return;
    try{
     const fresh=await currentConfirmed();
-    const info=await root.KintoG16DestinationCardArtworkV1.create(fresh.card,{document});
-    const local=URL.createObjectURL(info.blob);
-    try{const a=el('a');a.download=info.filename;a.href=local;
+    const file=await approvedCardImageFile(fresh);
+    const local=URL.createObjectURL(file);
+    try{const a=el('a');a.download=file.name;a.href=local;
      document.body.append(a);a.click();a.remove();
     }finally{URL.revokeObjectURL(local)}
-    status.textContent='تم حفظ صورة محلية للبطاقة، لم تُرسل للعميل.';
-   }catch(e){status.textContent='تعذر حفظ الصورة: '+String(e.message||e)}
+    status.textContent='تم حفظ صورة البطاقة الأصلية المعتمدة من الأدمن. أرفقها يدوياً في واتساب إذا لم يدعم جهازك مشاركة الملفات.';
+   }catch(e){status.textContent='تعذر حفظ صورة البطاقة: '+String(e.message||e)}
   });
   try{
    const sb=await ensureEmployeeSupabase();
