@@ -18,20 +18,20 @@ const css=document.createElement('style');css.textContent=`
 #kintoFeaturedStrip .kfs-arrow:focus-visible,#kintoFeaturedStrip .kfs-item:focus-visible{outline:2px solid #ffe08a;outline-offset:2px}
 @media(min-width:768px){#kintoFeaturedStrip .kfs-item{flex-basis:84px;width:84px;height:84px}#kintoFeaturedStrip .kfs-frame{padding:8px 10px;gap:9px}}
 `;document.head.append(css);
-let strip,loaded=false;
+let strip,loaded=false,rowEl=null,autoFrame=0,lastFrame=0,resumeTimer=0,autoPaused=false,loopWidth=0;
+const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches||false;
 function mount(){const grid=document.getElementById('localStoreProductsGrid');if(!grid)return false;
 strip=document.getElementById('kintoFeaturedStrip');
 if(!strip){strip=document.createElement('section');strip.id='kintoFeaturedStrip';strip.setAttribute('aria-label','منتجات مختارة من المتجر');strip.innerHTML='<h2 class="kfs-head">✨ مختارات المتجر</h2><div class="kfs-frame"><button class="kfs-arrow kfs-prev" type="button" aria-label="المنتجات السابقة">‹</button><div class="kfs-row" role="list"></div><button class="kfs-arrow kfs-next" type="button" aria-label="المنتجات التالية">›</button></div>';grid.parentNode.insertBefore(strip,grid);
 const row=strip.querySelector('.kfs-row'),prev=strip.querySelector('.kfs-prev'),next=strip.querySelector('.kfs-next');
-let autoFrame=0,lastFrame=0,resumeTimer=0,autoPaused=false,loopWidth=0;
-const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+rowEl=row;
 const pauseAuto=()=>{autoPaused=true;lastFrame=0;if(resumeTimer)clearTimeout(resumeTimer)};
 const resumeAuto=()=>{if(resumeTimer)clearTimeout(resumeTimer);resumeTimer=setTimeout(()=>{autoPaused=false;lastFrame=0},2600)};
 const tick=now=>{
- if(!strip?.isConnected||!row.isConnected){cancelAnimationFrame(autoFrame);return}
- if(!autoPaused&&!document.hidden&&!reducedMotion&&loopWidth>row.clientWidth){
-  if(lastFrame){const dt=Math.min(40,now-lastFrame);row.scrollLeft-=22*dt/1000;
-   if(Math.abs(row.scrollLeft)>=loopWidth-1)row.scrollLeft=0;
+ if(!strip?.isConnected||!rowEl?.isConnected){cancelAnimationFrame(autoFrame);return}
+ if(!autoPaused&&!document.hidden&&!reducedMotion&&loopWidth>rowEl.clientWidth){
+  if(lastFrame){const dt=Math.min(40,now-lastFrame);rowEl.scrollLeft-=22*dt/1000;
+   if(Math.abs(rowEl.scrollLeft)>=loopWidth-1)rowEl.scrollLeft=0;
   }
   lastFrame=now;
  }else lastFrame=0;
