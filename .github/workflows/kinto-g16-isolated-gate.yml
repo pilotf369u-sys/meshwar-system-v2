@@ -1,0 +1,77 @@
+name: KINTO G16 isolated bank instructions safety
+on:
+  pull_request:
+    paths:
+      - 'employee-dashboard.html'
+      - 'admin-dashboard.html'
+      - 'js/admin-payment-methods-g16.js'
+      - 'js/kinto-card-image-prepare-v1.js'
+      - 'js/kinto-g16-admin-card-image-panel-v1.js'
+      - 'js/kinto-g16-card-api-v1.js'
+      - 'sql/kinto-g16-card-assets-isolated-v2.additive.review.sql'
+      - 'supabase/functions/kinto-card-images-v1/index.ts'
+      - 'js/kinto-g16-*.js'
+      - 'js/kinto-manual-*.js'
+      - 'js/kinto-invoice-readonly-v1.js'
+      - 'previews/kinto-*.html'
+      - 'supabase/functions/kinto-g16-*/**'
+      - 'supabase/functions/_shared/kinto-g16-invoice-quote-v1.mjs'
+      - 'supabase/functions/_shared/kinto-g16-emergency-stop-v1.ts'
+      - 'tests/kinto-*.test.cjs'
+      - 'tests/e2e/kinto-g16-isolated-ui.spec.cjs'
+      - 'scripts/kinto-g16-card-safety-gate-v1.cjs'
+      - 'scripts/kinto-g16-live-disabled-probe-v1.cjs'
+      - 'scripts/kinto-g16-only-edge-rollback.sh'
+      - '.github/workflows/kinto-g16-isolated-gate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gated-no-write-tests:
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.55.0-noble
+    steps:
+      - name: Checkout exact proposed branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check rollback script syntax and guarded dry run
+        run: |
+          bash -n scripts/kinto-g16-only-edge-rollback.sh
+          bash scripts/kinto-g16-only-edge-rollback.sh
+      - name: Verify protected files differ only by one opt-in loader
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git fetch origin main
+          node scripts/kinto-g16-card-safety-gate-v1.cjs origin/main
+      - name: Test isolated G16 functions, image export and employee UI
+        run: |
+          node --test \
+            tests/kinto-g16-admin-card-integration-v1.test.cjs \
+            tests/kinto-g16-card-api-v1.test.cjs \
+            tests/kinto-g16-emergency-stop-v1.test.cjs \
+            tests/kinto-g16-destination-card-artwork-v1.test.cjs \
+            tests/kinto-g16-invoice-quote-v1.test.cjs \
+            tests/kinto-g16-employee-instructions-read-runtime-v1.test.cjs \
+            tests/kinto-g16-employee-instructions-read-v1.test.cjs \
+            tests/kinto-g16-employee-panel-opt-in-v1.test.cjs \
+            tests/kinto-g16-verified-manual-cards-read-v1.test.cjs \
+            tests/kinto-g16-employee-manual-cards-edge-runtime-v1.test.cjs \
+            tests/kinto-g16-employee-order-context-runtime-v1.test.cjs \
+            tests/kinto-g16-instruction-freshness-v1.test.cjs \
+            tests/kinto-manual-instruction-assembly-v1.test.cjs \
+            tests/kinto-manual-payment-preview-scope-v1.test.cjs
+      - name: Verify existing admin payment mode tests remain intact
+        run: node --test tests/admin-payment-mode-save.test.mjs
+      - name: Install isolated Playwright runner (Chromium is preinstalled in image)
+        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - name: Run opt-in employee panel Chromium interaction tests
+        run: npx playwright test tests/e2e/kinto-g16-isolated-ui.spec.cjs --project=chromium
+      - name: Probe deployed G16 is actually disabled (3 unauthenticated GETs only)
+        run: node scripts/kinto-g16-live-disabled-probe-v1.cjs
