@@ -302,11 +302,11 @@
    refreshButtons()}
  }
  function attachRowButtons(){
-  if(!Array.isArray(root.cloudOrders))return;
+  if(typeof cloudOrders==='undefined'||!Array.isArray(cloudOrders))return;
   for(const row of document.querySelectorAll('tr')){
    const status=row.querySelector('[id^="status-"]');if(!status)continue;
    const encoded=status.id.slice(7);let orderId='';try{orderId=decodeURIComponent(encoded)}catch{continue}
-   const order=root.cloudOrders.find(o=>String(o.id)===orderId);if(!order||!currentOrders().some(o=>String(o.id)===orderId))continue;
+   const order=cloudOrders.find(o=>String(o.id)===orderId);if(!order||!currentOrders().some(o=>String(o.id)===orderId))continue;
    const actions=row.cells?.[6];if(!actions||actions.querySelector('[data-g16-order-id]'))continue;
    const button=el('button','تعليمات التحويل',{className:'btn btn-dark'});
    button.type='button';button.dataset.g16OrderId=orderId;
