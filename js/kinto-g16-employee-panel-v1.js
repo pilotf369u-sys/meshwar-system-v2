@@ -128,8 +128,16 @@
     maximumFractionDigits:currency==='USD'?2:0}).format(currency==='USD'?value/100:value)+' '+currency;
   }
   async function approvedCardImageFile(result){
-   const card=verifiedCards.find(c=>c.id===result.card?.id);
-   if(!card?.image_available||typeof card.image_url!=='string'||!card.image_url.startsWith('https://'))throw Error('APPROVED_CARD_IMAGE_UNAVAILABLE');
+   // Refresh the admin-approved card catalogue immediately before image fetch;
+   // signed image URLs are short-lived and must never be reused from an old preview.
+   const sb=await ensureEmployeeSupabase();
+   const latest=await root.KintoG16VerifiedManualCardsReadV1.list({
+    invoke:sb.functions.invoke.bind(sb.functions),employeeSessionToken:employeeChatTokenV61()});
+   const card=latest.find(c=>c.id===result.card?.id);
+   if(!card||card.account_reference!==result.card?.account_reference||
+    card.recipient_name!==result.card?.recipient_name||!card.image_available||
+    typeof card.image_url!=='string'||!card.image_url.startsWith('https://'))throw Error('APPROVED_CARD_IMAGE_UNAVAILABLE');
+   verifiedCards=latest;
    const response=await fetch(card.image_url,{credentials:'omit',cache:'no-store'});
    if(!response.ok)throw Error('CARD_IMAGE_FETCH_FAILED');
    const blob=await response.blob();
