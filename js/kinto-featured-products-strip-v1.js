@@ -8,7 +8,7 @@ const css=document.createElement('style');css.textContent=`
 #kintoFeaturedStrip[data-ready="1"]{display:block}
 #kintoFeaturedStrip .kfs-head{display:flex;align-items:center;gap:6px;margin:0 0 7px;padding:0 3px;color:#ffe08a;font-size:13px;font-weight:900}
 #kintoFeaturedStrip .kfs-frame{display:flex;align-items:center;gap:6px;width:100%;padding:7px;border:1.5px solid rgba(229,185,63,.72);border-radius:13px;background:linear-gradient(145deg,rgba(13,65,49,.8),rgba(6,42,32,.8));box-shadow:0 0 0 1px rgba(229,185,63,.10)}
-#kintoFeaturedStrip .kfs-row{display:flex;flex:1;min-width:0;gap:8px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x mandatory;padding:1px 1px 3px;-webkit-overflow-scrolling:touch;overscroll-behavior-inline:contain;touch-action:pan-x}
+#kintoFeaturedStrip .kfs-row{display:flex;flex:1;min-width:0;gap:8px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:none;padding:1px 1px 3px;-webkit-overflow-scrolling:touch;overscroll-behavior-inline:contain;touch-action:pan-x}
 #kintoFeaturedStrip .kfs-row::-webkit-scrollbar{display:none}
 #kintoFeaturedStrip .kfs-item{flex:0 0 78px;width:78px;height:78px;padding:3px;border:1.5px solid rgba(229,185,63,.68);border-radius:10px;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.16);cursor:pointer;overflow:hidden;scroll-snap-align:start;transition:transform .15s ease,border-color .15s ease}
 #kintoFeaturedStrip .kfs-item:active{transform:scale(.97);border-color:#ffe08a}
@@ -65,7 +65,7 @@ if(!res.ok)throw Error('featured fetch '+res.status);const rows=await res.json()
 const valid=(Array.isArray(rows)?rows:[]).filter(p=>p.id&&p.image_url);if(!valid.length)return;
 const row=strip.querySelector('.kfs-row');
 valid.forEach(p=>{const b=document.createElement('button');b.type='button';b.className='kfs-item';b.setAttribute('role','listitem');b.dataset.productId=String(p.id);b.title=String(p.product_name||'عرض المنتج');b.setAttribute('aria-label','فتح '+b.title);const img=document.createElement('img');img.src=String(p.image_url);img.alt=String(p.product_name||'منتج مميز');img.loading='lazy';img.decoding='async';b.append(img);b.addEventListener('click',()=>openProduct(p.id));row.append(b)});
-if(valid.length>1){
+if(valid.length>1&&!reducedMotion){
  const originals=Array.from(row.children);
  originals.forEach(item=>{const clone=item.cloneNode(true);clone.setAttribute('aria-hidden','true');clone.tabIndex=-1;clone.querySelectorAll('img').forEach(img=>img.alt='');clone.addEventListener('click',()=>openProduct(item.dataset.productId));row.append(clone)});
  loopWidth=Array.from(row.children).slice(0,valid.length).reduce((sum,item)=>sum+item.getBoundingClientRect().width,0)+8*(valid.length-1);
