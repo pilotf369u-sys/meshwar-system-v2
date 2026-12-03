@@ -75,13 +75,16 @@ async function load(){
   const valid=(Array.isArray(rows)?rows:[]).filter(p=>p.id&&p.image_url);if(!valid.length){loadedGrid=grid;return}
   const row=strip.querySelector('.kfs-row');row.replaceChildren();
   valid.forEach(p=>{const b=document.createElement('button');b.type='button';b.className='kfs-item';b.setAttribute('role','listitem');b.dataset.productId=String(p.id);b.title=String(p.product_name||'عرض المنتج');b.setAttribute('aria-label','فتح '+b.title);const img=document.createElement('img');img.src=String(p.image_url);img.alt=String(p.product_name||'منتج مميز');img.loading='lazy';img.decoding='async';b.append(img);b.addEventListener('click',()=>openProduct(p.id));row.append(b)});
+  // Reveal before measuring: while display:none, getBoundingClientRect() returns zero.
+  // The previous order left loopWidth at zero, so autoplay never entered its movement branch.
+  strip.dataset.ready='1';
   loopWidth=0;
   if(valid.length>1&&!reducedMotion){
    const originals=Array.from(row.children);const gap=parseFloat(getComputedStyle(row).columnGap)||8;
    loopWidth=originals.reduce((sum,item)=>sum+item.getBoundingClientRect().width,0)+gap*(originals.length-1);
    originals.forEach(item=>{const clone=item.cloneNode(true);clone.setAttribute('aria-hidden','true');clone.tabIndex=-1;clone.querySelectorAll('img').forEach(img=>img.alt='');clone.addEventListener('click',()=>openProduct(item.dataset.productId));row.append(clone)});
   }
-  strip.dataset.ready='1';strip._kfsUpdate?.();startAuto();
+  strip._kfsUpdate?.();startAuto();
  }catch(err){console.warn('KINTO featured carousel:',err);if(token===loadToken){loadedGrid=grid}}
 }
 const observer=new MutationObserver(()=>{const grid=document.getElementById('localStoreProductsGrid');if(!grid)return;if(grid!==activeGrid||!strip?.isConnected){if(!mount())return;load()}});
