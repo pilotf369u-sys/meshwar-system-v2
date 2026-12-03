@@ -61,7 +61,7 @@
  function modeFor(paymentType){
   return ({paid_prepaid:'card_full',product_paid_delivery_cod:'goods_now_shipping_cod',cod_full:'full_cod'})[paymentType]||'';
  }
- async function open(){
+ async function open(selectedOrderId){
   const shade=el('div',null,{className:'g16shade'}),panel=el('section',null,{className:'g16panel'});
   panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');
   const header=el('h3','KINTO | إرسال تعليمات الدفع');
@@ -69,7 +69,9 @@
   const close=el('button','إغلاق');close.type='button';close.onclick=()=>shade.remove();
   const status=el('p','جارٍ التحقق من وسيلة الدفع...', {className:'g16note'});
   const orderLabel=el('label','الطلب الموافق عليه');
-  const orderSelect=el('select');orderSelect.setAttribute('aria-label','اختر الطلب');
+  const orderSelect=el('select');orderSelect.setAttribute('aria-label','سياق الطلب الحالي');
+  // The order is supplied by the button on its own employee order row.
+  orderLabel.hidden=true;orderSelect.hidden=true;
   // Staff only uses the admin-approved card; never choose an account here.
   const approvedCardId=()=>verifiedCards.length===1?verifiedCards[0].id:null;
   const prepare=el('button','عرض رسالة الدفع');prepare.disabled=true;
@@ -125,6 +127,15 @@
    return new Intl.NumberFormat('en-US',{minimumFractionDigits:currency==='USD'?2:0,
     maximumFractionDigits:currency==='USD'?2:0}).format(currency==='USD'?value/100:value)+' '+currency;
   }
+  async function approvedCardImageFile(result){
+   const card=verifiedCards.find(c=>c.id===result.card?.id);
+   if(!card?.image_available||typeof card.image_url!=='string'||!card.image_url.startsWith('https://'))throw Error('APPROVED_CARD_IMAGE_UNAVAILABLE');
+   const response=await fetch(card.image_url,{credentials:'omit',cache:'no-store'});
+   if(!response.ok)throw Error('CARD_IMAGE_FETCH_FAILED');
+   const blob=await response.blob();
+   if(!blob.type.startsWith('image/'))throw Error('CARD_IMAGE_INVALID');
+   return new File([blob],'KINTO-bank-card.webp',{type:blob.type});
+  }
   function populate(result){
    trust.textContent='تمت الموافقة على طلبك '+result.orderCode+' — تعليمات التسديد المعتمدة';
    const isCod=result.mode==='full_cod';
@@ -152,6 +163,7 @@
    const opt=el('option',String(o.order_code||o.id)+' — '+String(o.status));
    opt.value=String(o.id);orderSelect.append(opt);
   }
+  orderSelect.value=String(selectedOrderId||'');
   function refresh(){
    clear();
    const order=orders.find(x=>String(x.id)===orderSelect.value);
@@ -181,7 +193,7 @@
    }catch(e){status.textContent='تعذر التجهيز: '+String(e.message||e)}
    finally{refreshButtons()}
   });
-  function refreshButtons(){prepare.disabled=!orders.length||(!approvedCardId()&&modeFor(orders.find(x=>String(x.id)===orderSelect.value)?.delivery_payment_type)!=='full_cod')}
+  function refreshButtons(){prepare.disabled=!orders.some(x=>String(x.id)===orderSelect.value)||(!approvedCardId()&&modeFor(orders.find(x=>String(x.id)===orderSelect.value)?.delivery_payment_type)!=='full_cod')}
   async function currentConfirmed(){
    if(!last)throw Error('NO_PREPARED_INSTRUCTIONS');
    const order=orders.find(x=>String(x.id)===orderSelect.value);
@@ -216,18 +228,31 @@
     if(channel.value==='whatsapp'){
      const phone=String(order._customer_phone||order.customer_phone||'').replace(/[^0-9]/g,'');
      if(phone.length<10||phone.length>15)throw Error('CUSTOMER_PHONE_UNAVAILABLE');
-     const url='https://wa.me/'+phone+'?text='+encodeURIComponent(fresh.message);
-     // A WhatsApp draft only: the employee confirms sending in WhatsApp.
-     root.location.assign(url);
-     status.textContent='تم فتح مسودة واتساب؛ لم نؤكد تسديد الطلب.';
+     const file=fresh.mode==='full_cod'?null:await approvedCardImageFile(fresh);
+     if(file&&typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[file]})){
+      await navigator.share({title:'تعليمات الدفع من KINTO',text:fresh.message,files:[file]});
+      status.textContent='تم فتح مشاركة واتساب/النظام مع صورة البطاقة والنص؛ الموظف يؤكد الإرسال بنفسه. لم نؤكد التسديد.';
+     }else{
+      const url='https://wa.me/'+phone+'?text='+encodeURIComponent(fresh.message);
+      root.location.assign(url);
+      status.textContent=file?'جهازك لا يدعم مشاركة الصورة مباشرة؛ فُتحت مسودة النص فقط ولم تُرفق الصورة.':'تم فتح مسودة واتساب؛ لم نؤكد تسديد الطلب.';
+     }
     }else if(channel.value==='internal_chat'){
      const sb=await ensureEmployeeSupabase();
+     let fileUrl=null;
+     if(fresh.mode!=='full_cod'){
+      const file=await approvedCardImageFile(fresh);
+      const previousCustomer=typeof currentChatCustomerId==='string'?currentChatCustomerId:'';
+      try{currentChatCustomerId=String(fresh.customerId);fileUrl=await uploadEmployeeChatAttachment(file)}
+      finally{currentChatCustomerId=previousCustomer}
+      if(!fileUrl)throw Error('CARD_IMAGE_UPLOAD_FAILED');
+     }
      const {data,error}=await sb.rpc('employee_chat_send_v61',{
       p_session_token:employeeChatTokenV61(),
-      p_customer_id:fresh.customerId,p_message:fresh.message,p_file_url:null
+      p_customer_id:fresh.customerId,p_message:fresh.message,p_file_url:fileUrl
      });
      if(error||!data)throw Error('CHAT_SEND_FAILED');
-     status.textContent='تم إرسال نص التعليمات إلى الدردشة الداخلية فقط؛ تأكيد التسديد يبقى يدوياً.';
+     status.textContent='تم إرسال التعليمات وصورة البطاقة المعتمدة في الدردشة الداخلية؛ تأكيد التسديد يبقى يدوياً.';
     }else throw Error('CHANNEL_INVALID');
    }catch(e){status.textContent='تعذر إرسال التعليمات: '+String(e.message||e)}
    finally{send.disabled=!last}
@@ -276,11 +301,24 @@
   }catch(e){status.textContent='قراءة البطاقات غير متاحة: '+String(e.message||e);
    refreshButtons()}
  }
+ function attachRowButtons(){
+  if(!Array.isArray(root.cloudOrders))return;
+  for(const row of document.querySelectorAll('tr')){
+   const status=row.querySelector('[id^="status-"]');if(!status)continue;
+   const encoded=status.id.slice(7);let orderId='';try{orderId=decodeURIComponent(encoded)}catch{continue}
+   const order=root.cloudOrders.find(o=>String(o.id)===orderId);if(!order||!currentOrders().some(o=>String(o.id)===orderId))continue;
+   const actions=row.cells?.[6];if(!actions||actions.querySelector('[data-g16-order-id]'))continue;
+   const button=el('button','تعليمات التحويل',{className:'btn btn-dark'});
+   button.type='button';button.dataset.g16OrderId=orderId;
+   button.style.cssText='margin:5px 2px;background:#0a2f23;color:#f4d684;border:1px solid #c9aa55';
+   button.addEventListener('click',()=>open(orderId));actions.append(' ',button);
+  }
+ }
  function init(){
-  addCss();
-  const button=el('button','تعليمات الدفع — اختبار',{className:'g16float'});
-  button.type='button';button.addEventListener('click',()=>open());
-  document.body.append(button);
+  addCss();attachRowButtons();
+  const observer=new MutationObserver(()=>attachRowButtons());
+  observer.observe(document.body,{childList:true,subtree:true});
+  root.addEventListener('focus',attachRowButtons);
  }
  const begin=()=>scripts().then(init).catch(()=>{});
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',begin,{once:true});
