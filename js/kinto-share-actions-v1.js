@@ -10,13 +10,17 @@
     .kinto-store-card-share{position:absolute;z-index:5;top:10px;left:10px;min-height:34px;padding:6px 10px;background:rgba(3,43,37,.94);backdrop-filter:blur(8px)}
     .local-public-card{position:relative}
     .kinto-store-page-share{margin-top:12px;min-height:40px;padding:9px 15px}
-    .kinto-product-share{position:absolute;z-index:6;top:10px;left:10px;min-height:36px;padding:7px 10px;background:rgba(3,43,37,.94);backdrop-filter:blur(8px)}
+    .kinto-product-share{position:absolute;z-index:6;top:10px;left:10px;width:36px;height:36px;min-width:36px;min-height:36px;padding:0;border-radius:50%;gap:0;background:rgba(3,43,37,.96);backdrop-filter:blur(8px)}
+    .kinto-product-share span{display:none!important}
+    .kinto-product-share i{font-size:16px}
+    .kinto-product-share:hover{transform:scale(1.06)}
     .kinto-share-toast{position:fixed;z-index:2147483647;left:50%;bottom:24px;transform:translateX(-50%);padding:10px 15px;border:1px solid rgba(229,185,63,.55);border-radius:12px;background:#063b32;color:#fff0b5;font:800 13px Arial,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.28)}
     @media(max-width:640px){.kinto-share-trigger{font-size:11px}.kinto-product-share{top:8px;left:8px}}
   `;
   if(!document.getElementById(style.id))document.head.appendChild(style);
   function toast(message){let node=document.querySelector('.kinto-share-toast');if(!node){node=document.createElement('div');node.className='kinto-share-toast';node.setAttribute('role','status');node.setAttribute('aria-live','polite');document.body.appendChild(node)}node.textContent=message;clearTimeout(node._hideTimer);node._hideTimer=setTimeout(()=>node.remove(),2200)}
   async function share(title,url){
+    try{if(window.KintoNativeShare&&typeof window.KintoNativeShare.share==='function'){window.KintoNativeShare.share(String(title||'KINTO'),String(url));return}}catch(error){console.warn('KINTO native share unavailable',error)}
     const payload={title:String(title||'KINTO'),text:'شاهد هذا على KINTO 💚',url};
     try{if(typeof navigator.share==='function'){await navigator.share(payload);return}}
     catch(error){if(error?.name==='AbortError')return}
@@ -27,7 +31,7 @@
   function productShareButton(card){
     if(!card||card.querySelector(':scope > .kinto-product-share'))return;
     const order=card.querySelector('.local-v3-order[data-pid]');const pid=String(card.dataset.productCard||order?.dataset.pid||'').trim();if(!pid)return;
-    const button=document.createElement('button');button.type='button';button.className='kinto-share-trigger kinto-product-share';button.dataset.shareProductId=pid;button.setAttribute('aria-label','مشاركة المنتج');button.title='مشاركة المنتج';button.innerHTML=icon+'<span>مشاركة</span>';card.appendChild(button);
+    const button=document.createElement('button');button.type='button';button.className='kinto-share-trigger kinto-product-share';button.dataset.shareProductId=pid;button.setAttribute('aria-label','مشاركة المنتج');button.title='مشاركة المنتج';button.innerHTML=icon;card.appendChild(button);
   }
   function scanProducts(root=document){if(root.matches?.('.local-v3-card'))productShareButton(root);root.querySelectorAll?.('.local-v3-card').forEach(productShareButton)}
   function decorateProducts(){const grid=document.getElementById('localStoreProductsGrid');if(!grid)return;scanProducts(grid);new MutationObserver(()=>scanProducts(grid)).observe(grid,{childList:true,subtree:true})}
