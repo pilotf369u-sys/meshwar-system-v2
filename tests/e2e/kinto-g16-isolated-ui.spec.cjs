@@ -81,13 +81,14 @@ test('employee sees one approved card and only message preview plus channel choi
  await expect(page.getByRole('button',{name:'عرض رسالة الدفع'})).toBeEnabled();
  await expect(page.getByRole('combobox',{name:'سياق الطلب الحالي'})).toHaveCount(0);
  await expect(page.getByRole('combobox',{name:'قناة إرسال تعليمات الدفع'})).toBeVisible();
- await expect(page.locator('.g16controls button')).toHaveCount(2);
+ await expect(page.locator('.g16controls button')).toHaveCount(3);
  await page.getByRole('button',{name:'عرض رسالة الدفع'}).click();
  await expect(page.locator('textarea')).toHaveValue(/233000 IQD/);
  await expect(page.locator('.g16bankcard')).toBeVisible();
  await expect(page.locator('.g16banknumber')).toHaveText('TEST-12345');
  await expect(page.locator('.g16bankcard img')).toHaveAttribute('src','https://example.com/card.webp');
  await expect(page.getByRole('button',{name:'إرسال تعليمات الدفع للعميل'})).toBeEnabled();
+ await expect(page.getByRole('button',{name:'حفظ صورة البطاقة المعتمدة'})).toBeEnabled();
 });
 test('freshness gate blocks sending if approved amount/account changes',async({page})=>{
  await openPanel(page);
