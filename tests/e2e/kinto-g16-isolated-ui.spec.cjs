@@ -22,29 +22,39 @@ let currentChatCustomerId='';
 async function uploadEmployeeChatAttachment(file){window.__g16Test.uploaded={name:file.name,type:file.type,customer:currentChatCustomerId};return 'https://chat.example.test/card.webp'}
 window.__g16Test={changed:false,invocations:[],chat:[]};
 function employeeChatTokenV61(){return 'x'.repeat(40)}
-async function ensureEmployeeSupabase(){return {functions:{invoke:async(name,request)=>{
- const b=request.body;window.__g16Test.invocations.push({name,action:b.action});
- if(name==='kinto-g16-employee-manual-cards-read-v1')return {data:{ok:true,cards:[{
-  id:'${CARD}',label:'بطاقة معتمدة للتجربة',provider:'مصرف تجريبي',recipient_name:'مستفيد تجريبي',
-  account_reference:'TEST-12345',method_type:'manual',is_enabled:true,
-  destination_verified_at:'2026-11-27T10:00:00Z',image_available:true,image_url:'https://example.com/card.webp'
- }]},error:null};
- if(name==='kinto-g16-employee-instructions-read-v1'){
-  const amount=window.__g16Test.changed?240000:233000;
-  const account=window.__g16Test.changed?'ALTERED-ACCOUNT':'TEST-12345';
-  return {data:{ok:true,orderCode:'KN-000160',customerId:'customer-fixture',mode:b.mode,
-   message:'KINTO | تسديد الطلب KN-000160\\nالمبلغ المعتمد '+amount+' IQD\\nالحساب '+account,
-   card:{id:'${CARD}',method_type:'manual',is_enabled:true,provider:'مصرف تجريبي',
-    label:'بطاقة معتمدة للتجربة',recipient_name:'مستفيد تجريبي',account_reference:account,
-    destination_verified_at:'2026-11-27T10:00:00Z'},
-   invoice:{orderCode:'KN-000160',version:'2026-11-27T10:00:00Z',currency:'IQD',
-    amountMinor:amount,prepaidMinor:amount,goodsMinor:218000,deliveryDueMinor:15000,
-    source:'server_readonly_v94_parity',serverVerified:true,orderEligible:true,mode:b.mode},
-   amountMinor:amount,currency:'IQD',amountIncluded:true,requiresEmployeeSend:true,
-   paymentConfirmed:false,changesOrder:false},error:null}
- }
- return {error:{message:'UNKNOWN_ENDPOINT'},data:null}
-}},rpc:async(name,params)=>{window.__g16Test.chat.push({name,params});return {data:{id:'msg-demo'},error:null}}}}
+async function ensureEmployeeSupabase(){
+ return {
+  functions:{
+   invoke:async(name,request)=>{
+    const b=request.body;
+    window.__g16Test.invocations.push({name,action:b.action});
+    if(name==='kinto-g16-employee-manual-cards-read-v1')return {data:{ok:true,cards:[{
+     id:'${CARD}',label:'بطاقة معتمدة للتجربة',provider:'مصرف تجريبي',recipient_name:'مستفيد تجريبي',
+     account_reference:'TEST-12345',method_type:'manual',is_enabled:true,
+     destination_verified_at:'2026-11-27T10:00:00Z',image_available:true,image_url:'https://example.com/card.webp'
+    }]},error:null};
+    if(name==='kinto-g16-employee-instructions-read-v1'){
+     const amount=window.__g16Test.changed?240000:233000;
+     const account=window.__g16Test.changed?'ALTERED-ACCOUNT':'TEST-12345';
+     return {data:{ok:true,orderCode:'KN-000160',customerId:'customer-fixture',mode:b.mode,
+      message:'KINTO | تسديد الطلب KN-000160\\nالمبلغ المعتمد '+amount+' IQD\\nالحساب '+account,
+      card:{id:'${CARD}',method_type:'manual',is_enabled:true,provider:'مصرف تجريبي',
+       label:'بطاقة معتمدة للتجربة',recipient_name:'مستفيد تجريبي',account_reference:account,
+       destination_verified_at:'2026-11-27T10:00:00Z'},
+      invoice:{orderCode:'KN-000160',version:'2026-11-27T10:00:00Z',currency:'IQD',
+       amountMinor:amount,prepaidMinor:amount,goodsMinor:218000,deliveryDueMinor:15000,
+       source:'server_readonly_v94_parity',serverVerified:true,orderEligible:true,mode:b.mode},
+      amountMinor:amount,currency:'IQD',amountIncluded:true,requiresEmployeeSend:true,
+      paymentConfirmed:false,changesOrder:false},error:null};
+    }
+    return {error:{message:'UNKNOWN_ENDPOINT'},data:null};
+   }
+  },
+  rpc:async(name,params)=>{
+   window.__g16Test.chat.push({name,params});
+   return {data:{id:'msg-demo'},error:null};
+  }
+ };
 }
 </script><table><tbody><tr><td></td><td></td><td></td><td></td><td></td><td><select id="status-${ORDER}"><option>تمت الموافقة - بانتظار الدفع</option></select></td><td><a>واتساب</a><button>دردشة</button></td></tr></tbody></table>
 <script src="/js/kinto-g16-employee-panel-v1.js"></script></body></html>`);
