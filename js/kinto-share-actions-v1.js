@@ -10,12 +10,12 @@
     .kinto-store-card-share{position:absolute;z-index:5;top:10px;left:10px;min-height:34px;padding:6px 10px;background:rgba(3,43,37,.94);backdrop-filter:blur(8px)}
     .local-public-card{position:relative}
     .kinto-store-page-share{margin-top:12px;min-height:40px;padding:9px 15px}
-    .kinto-product-share{position:absolute;z-index:6;top:10px;left:10px;width:24px;height:24px;min-width:24px;min-height:24px;padding:0;border:0!important;border-radius:0!important;gap:0;background:transparent!important;color:inherit;box-shadow:none!important;backdrop-filter:none}
+    .kinto-product-share{position:absolute;z-index:6;top:10px;right:10px;left:auto;width:24px;height:24px;min-width:24px;min-height:24px;padding:0;border:0!important;border-radius:0!important;gap:0;background:transparent!important;color:inherit;box-shadow:none!important;backdrop-filter:none}
     .kinto-product-share span{display:none!important}
     .kinto-product-share i{font-size:16px;line-height:1}
     .kinto-product-share:hover{transform:none;background:transparent!important;border:0!important;box-shadow:none!important}
     .kinto-share-toast{position:fixed;z-index:2147483647;left:50%;bottom:24px;transform:translateX(-50%);padding:10px 15px;border:1px solid rgba(229,185,63,.55);border-radius:12px;background:#063b32;color:#fff0b5;font:800 13px Arial,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.28)}
-    @media(max-width:640px){.kinto-share-trigger{font-size:11px}.kinto-product-share{top:8px;left:8px}}
+    @media(max-width:640px){.kinto-share-trigger{font-size:11px}.kinto-product-share{top:8px;right:8px;left:auto}}
   `;
   if(!document.getElementById(style.id))document.head.appendChild(style);
   function toast(message){let node=document.querySelector('.kinto-share-toast');if(!node){node=document.createElement('div');node.className='kinto-share-toast';node.setAttribute('role','status');node.setAttribute('aria-live','polite');document.body.appendChild(node)}node.textContent=message;clearTimeout(node._hideTimer);node._hideTimer=setTimeout(()=>node.remove(),2200)}
