@@ -56,7 +56,7 @@ async function ensureEmployeeSupabase(){return {functions:{invoke:async(name,req
 });
 test.afterAll(async()=>{if(server)await new Promise(r=>server.close(r))});
 async function openPanel(page){
- await page.route('https://example.com/card.webp',route=>route.fulfill({status:200,contentType:'image/webp',body:Buffer.from('test-image')}));
+ await page.route('https://example.com/card.webp',route=>route.fulfill({status:200,contentType:'image/webp',headers:{'access-control-allow-origin':'*'},body:Buffer.from('test-image')}));
  await page.goto(`http://127.0.0.1:${port}/employee-dashboard.html?kintoG16Preview=1`);
  await page.getByRole('button',{name:'تعليمات التحويل'}).click();
  await expect(page.getByRole('dialog')).toBeVisible();
