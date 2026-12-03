@@ -46,8 +46,8 @@ async function ensureEmployeeSupabase(){return {functions:{invoke:async(name,req
  return {error:{message:'UNKNOWN_ENDPOINT'},data:null}
 }},rpc:async(name,params)=>{window.__g16Test.chat.push({name,params});return {data:{id:'msg-demo'},error:null}}}}
 }
-<table><tbody><tr><td></td><td></td><td></td><td></td><td></td><td><select id="status-${ORDER}"><option>تمت الموافقة - بانتظار الدفع</option></select></td><td><a>واتساب</a><button>دردشة</button></td></tr></tbody></table>
-</script><script src="/js/kinto-g16-employee-panel-v1.js"></script></body></html>`);
+</script><table><tbody><tr><td></td><td></td><td></td><td></td><td></td><td><select id="status-${ORDER}"><option>تمت الموافقة - بانتظار الدفع</option></select></td><td><a>واتساب</a><button>دردشة</button></td></tr></tbody></table>
+<script src="/js/kinto-g16-employee-panel-v1.js"></script></body></html>`);
    return;
   }
   res.writeHead(404);res.end();
@@ -90,7 +90,7 @@ test('freshness gate blocks sending if approved amount/account changes',async({p
  await expect(page.getByRole('button',{name:'إرسال تعليمات الدفع للعميل'})).toBeDisabled();
  expect(await page.evaluate(()=>window.__g16Test.chat)).toEqual([]);
 });
-test('internal chat sends approved text only and never confirms payment',async({page})=>{
+test('internal chat sends approved instructions with the admin card image and never confirms payment',async({page})=>{
  await openPanel(page);
  await page.getByRole('button',{name:'عرض رسالة الدفع'}).click();
  await page.getByRole('combobox',{name:'قناة إرسال تعليمات الدفع'}).selectOption('internal_chat');
