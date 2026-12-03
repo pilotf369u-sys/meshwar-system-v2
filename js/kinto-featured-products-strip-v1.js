@@ -33,7 +33,7 @@ function buildStrip(grid){
  next.addEventListener('click',()=>row.scrollBy({left:step(),behavior:'smooth'}));
  const update=()=>{const max=row.scrollWidth-row.clientWidth;prev.disabled=max<=2||Math.abs(row.scrollLeft)>=max-2;next.disabled=max<=2||Math.abs(row.scrollLeft)<=2};
  row.addEventListener('scroll',update,{passive:true});window.addEventListener('resize',update);strip._kfsUpdate=update;
- strip.addEventListener('mouseenter',pauseAuto);strip.addEventListener('mouseleave',resumeAuto);
+ // Do not pause merely because the pointer rests over the carousel; pause only during direct interaction.
  strip.addEventListener('focusin',pauseAuto);strip.addEventListener('focusout',resumeAuto);
  strip.addEventListener('pointerdown',pauseAuto,{passive:true});strip.addEventListener('touchstart',pauseAuto,{passive:true});
  strip.addEventListener('pointerup',resumeAuto,{passive:true});strip.addEventListener('touchend',resumeAuto,{passive:true});
