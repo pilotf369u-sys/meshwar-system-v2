@@ -89,6 +89,10 @@ test('employee sees one approved card and only message preview plus channel choi
  await expect(page.locator('.g16bankcard img')).toHaveAttribute('src','https://example.com/card.webp');
  await expect(page.getByRole('button',{name:'إرسال تعليمات الدفع للعميل'})).toBeEnabled();
  await expect(page.getByRole('button',{name:'حفظ صورة البطاقة المعتمدة'})).toBeEnabled();
+ const downloadPromise=page.waitForEvent('download');
+ await page.getByRole('button',{name:'حفظ صورة البطاقة المعتمدة'}).click();
+ const download=await downloadPromise;
+ expect(download.suggestedFilename()).toBe('KINTO-bank-card.webp');
 });
 test('freshness gate blocks sending if approved amount/account changes',async({page})=>{
  await openPanel(page);
