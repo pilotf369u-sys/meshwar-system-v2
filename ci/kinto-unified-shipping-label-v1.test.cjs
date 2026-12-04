@@ -44,6 +44,7 @@ const sample=api.buildOrderLabel({order_code:'KN-000101',details:{customer:{name
 assert.match(api.render(sample),/CUS-2675/);
 assert.match(api.render(sample),/كيجوران/);
 assert.match(vendorHtml,/label\.buildOrderLabel\(o,/);
+assert.match(vendorHtml,/kinto-unified-shipping-label-v1\.js\?v=20261204-thermal-dimensions-v2/, 'vendor must load the fixed renderer without stale cache');
 assert.match(fs.readFileSync('js/vendor-v94-multistore-orders.js','utf8'),/KintoVendorLabelCustomer=labelCustomerSnapshot/);
 assert.match(api.render(base),/kintoSetSize/);
 assert.match(api.render(base),/\"100mm 100mm\":\[\"100mm\",\"100mm\"\]/, '10x10 cm must set both label dimensions');
