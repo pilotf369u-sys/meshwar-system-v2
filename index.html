@@ -186,14 +186,12 @@
     </style>
     <link rel="stylesheet" href="css/kinto-payment-p5.css?v=20261020-store-accordion-v1">
 
-<style id="kinto-app-download-v1">
-#kintoAppDownload{box-sizing:border-box;width:min(1180px,calc(100% - 32px));margin:18px auto 22px;padding:18px 20px;border:1px solid rgba(225,186,91,.42);border-radius:20px;background:linear-gradient(120deg,rgba(10,58,43,.97),rgba(7,43,35,.96));box-shadow:0 12px 30px rgba(0,0,0,.16),inset 0 1px rgba(255,230,160,.08);color:#fff;display:flex;align-items:center;justify-content:space-between;gap:18px}
-#kintoAppDownload .kinto-app-copy{min-width:0}#kintoAppDownload h2{margin:0 0 5px;color:#f4d58b;font-size:clamp(17px,2.2vw,22px);font-weight:900}#kintoAppDownload p{margin:0;color:#d4e4dc;font-size:13px;line-height:1.7}
-#kintoAppDownload .kinto-app-badges{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}
-#kintoAppDownload .kinto-app-badge{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:7px 13px;border-radius:11px;border:1px solid rgba(255,255,255,.2);background:#050505;color:#fff;text-decoration:none;box-sizing:border-box;transition:transform .18s,border-color .18s;gap:9px;white-space:nowrap}
-#kintoAppDownload .kinto-app-badge:hover{transform:translateY(-2px);border-color:#e8c66e}#kintoAppDownload .kinto-app-badge svg{width:25px;height:25px;flex:0 0 auto}#kintoAppDownload .kinto-app-badge span{display:flex;flex-direction:column;align-items:flex-start;line-height:1.2}#kintoAppDownload .kinto-app-badge small{font-size:9px;color:#ddd;font-weight:500}#kintoAppDownload .kinto-app-badge strong{font-size:14px;font-weight:800}
-#kintoAppDownload .kinto-app-badge-soon{opacity:.78;cursor:default;background:rgba(0,0,0,.45)}#kintoAppDownload .kinto-app-badge-soon:hover{transform:none;border-color:rgba(255,255,255,.2)}#kintoAppDownload .kinto-app-badge-soon em{font-style:normal;font-size:10px;color:#f4d58b;font-weight:800}
-@media(max-width:640px){#kintoAppDownload{width:calc(100% - 20px);margin:13px auto 17px;padding:15px 13px;display:block;text-align:center;border-radius:16px}#kintoAppDownload .kinto-app-badges{justify-content:center;margin-top:13px;gap:8px}#kintoAppDownload .kinto-app-badge{min-height:46px;padding:6px 10px}#kintoAppDownload .kinto-app-badge strong{font-size:12px}}
+<style id="kinto-app-download-v2">
+/* Compact, frameless app icons alongside the existing social contact links. */
+#kintoShoppingContacts .kinto-app-icon{display:inline-flex!important;align-items:center!important;justify-content:center!important;width:28px!important;height:28px!important;min-width:28px!important;padding:0!important;margin-inline-start:3px!important;border:0!important;border-radius:0!important;background:transparent!important;color:#e5c36a!important;text-decoration:none!important;font-size:19px!important;line-height:1!important;box-shadow:none!important;transition:transform .18s,color .18s!important}
+#kintoShoppingContacts .kinto-app-icon:hover{transform:translateY(-2px);color:#fff!important;background:transparent!important}
+#kintoShoppingContacts .kinto-app-icon svg{display:block;width:19px;height:19px}
+#kintoShoppingContacts .kinto-app-icon-soon{opacity:.72;cursor:default}
 </style>
 
 </head>
@@ -240,19 +238,7 @@
   </div>
 
 
-  <section id="kintoAppDownload" aria-label="تحميل تطبيق KINTO">
-    <div class="kinto-app-copy"><h2>تسوّق أسهل مع تطبيق KINTO 💚</h2><p>حمّل التطبيق لتكون متاجر KINTO وطلباتك أقرب إليك أينما كنت.</p></div>
-    <div class="kinto-app-badges">
-      <a class="kinto-app-badge" href="https://play.google.com/store/apps/details?id=com.kinto.app" target="_blank" rel="noopener noreferrer" aria-label="تحميل تطبيق KINTO من Google Play">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#34A853" d="M3.2 2.7c-.3.4-.5.9-.5 1.6v15.4c0 .7.2 1.2.5 1.6L12 12 3.2 2.7z"/><path fill="#4285F4" d="m14.7 14.8-3.1-2.8-8.4 9.3c.5.6 1.3.7 2.1.2l9.4-6.7z"/><path fill="#FBBC04" d="m21 10.4-3.8-2.2-3.4 3.8 3.4 3.1 3.8-2.2c1.2-.7 1.2-1.8 0-2.5z"/><path fill="#EA4335" d="M3.2 2.7 11.6 12l3.4-3.8-9.7-5.5c-.8-.5-1.6-.4-2.1 0z"/></svg>
-        <span><small>احصل عليه من</small><strong>Google Play</strong></span>
-      </a>
-      <div class="kinto-app-badge kinto-app-badge-soon" aria-label="تطبيق KINTO على App Store قريباً">
-        <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M16.7 12.8c0-2 1.6-3 1.7-3.1-.9-1.3-2.3-1.5-2.8-1.5-1.2-.1-2.3.7-2.9.7-.6 0-1.5-.7-2.5-.7-1.3 0-2.5.8-3.2 2-1.4 2.4-.4 6 1 8 .7 1 1.5 2.1 2.5 2.1 1 0 1.4-.7 2.7-.7 1.2 0 1.6.7 2.7.7 1.1 0 1.8-1 2.4-2 .8-1.1 1.1-2.2 1.1-2.3-.1 0-2.7-1-2.7-3.2zM14.8 6.9c.5-.6.9-1.5.8-2.4-.8 0-1.8.5-2.4 1.1-.5.6-1 1.5-.8 2.3.9.1 1.8-.4 2.4-1z"/></svg>
-        <span><small>قريباً على</small><strong>App Store</strong></span><em>قريباً</em>
-      </div>
-    </div>
-  </section>
+
 
   <section id="kintoFeaturedStoreSlot" class="header-container kinto-featured-store kinto-featured-store-v19 kinto-featured-store-v20 kinto-featured-store-v21" aria-hidden="true"><div class="kinto-featured-logo-wrap"></div><div class="kinto-featured-copy"></div></section>
 
@@ -420,6 +406,18 @@
     if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
       const a=document.createElement('a');a.href='mailto:'+email;a.className='inline-flex items-center gap-2 rounded-lg px-2 py-1 text-amber-200 transition hover:bg-white/10';const i=document.createElement('i');i.className='fa-solid fa-envelope';i.setAttribute('aria-hidden','true');a.appendChild(i);const span=document.createElement('span');span.textContent='بريد دعم التسوق';a.appendChild(span);target.appendChild(a);
     }
+    // App download shortcuts live beside the social links; App Store remains a non-clickable placeholder.
+    const play=document.createElement('a');
+    play.href='https://play.google.com/store/apps/details?id=com.kinto.app';
+    play.target='_blank';play.rel='noopener noreferrer';
+    play.className='kinto-app-icon';play.setAttribute('aria-label','تحميل تطبيق KINTO من Google Play');play.title='Google Play';
+    play.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#34A853" d="M3.2 2.7c-.3.4-.5.9-.5 1.6v15.4c0 .7.2 1.2.5 1.6L12 12 3.2 2.7z"/><path fill="#4285F4" d="m14.7 14.8-3.1-2.8-8.4 9.3c.5.6 1.3.7 2.1.2l9.4-6.7z"/><path fill="#FBBC04" d="m21 10.4-3.8-2.2-3.4 3.8 3.4 3.1 3.8-2.2c1.2-.7 1.2-1.8 0-2.5z"/><path fill="#EA4335" d="M3.2 2.7 11.6 12l3.4-3.8-9.7-5.5c-.8-.5-1.6-.4-2.1 0z"/></svg>';
+    target.appendChild(play);
+    const appStore=document.createElement('span');
+    appStore.className='kinto-app-icon kinto-app-icon-soon';
+    appStore.setAttribute('aria-label','تطبيق KINTO على App Store قريباً');appStore.title='App Store — قريباً';
+    appStore.innerHTML='<i class="fa-brands fa-apple" aria-hidden="true"></i>';
+    target.appendChild(appStore);
   }catch(e){console.warn('KINTO shopping contact settings unavailable',e)}
 })();
 </script>
