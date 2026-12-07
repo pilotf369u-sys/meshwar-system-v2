@@ -76,7 +76,7 @@ jobs:
             mobile/ios/Sources/KintoPreview.swift \
             -o "$OUT/KintoPreview"
           xcrun lipo "$OUT/KintoPreview" -verify_arch arm64
-          if /usr/bin/strings "$OUT/KintoPreview" | grep -E -- '--isolation-test|--invoice-test|--reader-test|KINTO SYNTHETIC INVOICE|__invoice_fixture|invoice-result.txt'; then
+          if /usr/bin/strings "$OUT/KintoPreview" | grep -E -- '--isolation-test|--invoice-test|--reader-test|--native-handoff-test|__native_handoff_fixture|native-handoff-result.txt|KINTO SYNTHETIC INVOICE|__invoice_fixture|invoice-result.txt'; then
             echo "Preview launch mode found in candidate" >&2
             exit 1
           fi
@@ -93,7 +93,7 @@ jobs:
           test -f "$APP/Assets.car"
           /usr/libexec/PlistBuddy -c "Print :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName" "$APP/Info.plist" | grep -Fx AppIcon
           xcrun lipo "$APP/KintoPreview" -verify_arch arm64
-          if /usr/bin/strings "$APP/KintoPreview" | grep -E -- '--isolation-test|--invoice-test|--reader-test|KINTO SYNTHETIC INVOICE'; then exit 1; fi
+          if /usr/bin/strings "$APP/KintoPreview" | grep -E -- '--isolation-test|--invoice-test|--reader-test|--native-handoff-test|__native_handoff_fixture|native-handoff-result.txt|KINTO SYNTHETIC INVOICE'; then exit 1; fi
           test ! -e "$APP/pricing-fixture.json"
           if compgen -G "$APP/fixture-*.html" > /dev/null; then exit 1; fi
       - name: Archive iOS project without signing for internal verification
@@ -152,6 +152,20 @@ jobs:
           done
           cat "$CONTAINER/Documents/reader-result.txt"
           test "$(cat "$CONTAINER/Documents/reader-result.txt")" = PASS
+
+      - name: Test native product handoff with blocked pending draft
+        run: |
+          DEVICE="$(xcrun simctl list devices booted -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for items in d["devices"].values() for x in items))')"
+          CONTAINER="$(xcrun simctl get_app_container "$DEVICE" com.kinto.ios.simulator.preview data)"
+          rm -f "$CONTAINER/Documents/native-handoff-result.txt"
+          xcrun simctl terminate "$DEVICE" com.kinto.ios.simulator.preview || true
+          xcrun simctl launch "$DEVICE" com.kinto.ios.simulator.preview --native-handoff-test
+          for i in {1..90}; do
+            [ -f "$CONTAINER/Documents/native-handoff-result.txt" ] && break
+            sleep 1
+          done
+          cat "$CONTAINER/Documents/native-handoff-result.txt"
+          test "$(cat "$CONTAINER/Documents/native-handoff-result.txt")" = PASS
 
       - name: Test trusted invoice popup on simulator
         run: |

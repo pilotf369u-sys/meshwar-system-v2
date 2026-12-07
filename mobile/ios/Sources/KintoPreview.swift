@@ -119,6 +119,11 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private var store: WKWebsiteDataStore?
 #if !KINTO_DISTRIBUTION_CANDIDATE
     private var invoiceTestState = "initial"
+    private var nativeHandoffFixtureStarted = false
+    private var nativeHandoffFixturePassedPendingCheck = false
+    private var nativeHandoffFixture: Bool {
+        ProcessInfo.processInfo.arguments.contains("--native-handoff-test")
+    }
 #endif
     private var productReview: ProductReviewService?
     private var preparedDraft: WorldOrderHandoff.Draft?
@@ -137,6 +142,9 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         switch mode {
         case .account, .invoiceFixture:
             config.websiteDataStore = .default()
+#if !KINTO_DISTRIBUTION_CANDIDATE
+            if nativeHandoffFixture { config.websiteDataStore = .nonPersistent() }
+#endif
             config.preferences.javaScriptCanOpenWindowsAutomatically = true
             if case .account = mode {
                 let script = """
@@ -170,8 +178,17 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         ])
         switch mode {
         case .account:
+#if !KINTO_DISTRIBUTION_CANDIDATE
+            if nativeHandoffFixture {
+                browser.loadHTMLString("<html><body>synthetic account</body></html>", baseURL: URL(string: "https://shopkinto.com/__native_handoff_fixture"))
+            } else {
+                guard let home = URL(string: "https://shopkinto.com/") else { return }
+                browser.load(URLRequest(url: home))
+            }
+#else
             guard let home = URL(string: "https://shopkinto.com/") else { return }
             browser.load(URLRequest(url: home))
+#endif
         case .invoiceFixture:
 #if !KINTO_DISTRIBUTION_CANDIDATE
             let html = "<html><body>INVOICE FIXTURE</body></html>"
@@ -185,7 +202,13 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 UIBarButtonItem(title: "السابق", style: .plain, target: self, action: #selector(goBackInRetailer))
             ]
             navigationItem.rightBarButtonItem = UIBarButtonItem(title: "مراجعة المنتج", style: .plain, target: self, action: #selector(reviewProduct))
+#if !KINTO_DISTRIBUTION_CANDIDATE
+            if nativeHandoffFixture {
+                browser.loadHTMLString("<html><body>synthetic retailer</body></html>", baseURL: url)
+            } else { browser.load(URLRequest(url: url)) }
+#else
             browser.load(URLRequest(url: url))
+#endif
             installRetailerSupportButton()
         }
     }
@@ -421,6 +444,20 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url ?? (action.targetFrame == nil ? URL(string: "about:blank") : nil) else { decisionHandler(.cancel); return }
+#if !KINTO_DISTRIBUTION_CANDIDATE
+        if nativeHandoffFixture && url.path == "/dashboard.html" {
+            let fragment = URLComponents(url: url, resolvingAgainstBaseURL: false)?.fragment ?? ""
+            let raw = fragment.hasPrefix("draft=") ? String(fragment.dropFirst(6)) : ""
+            let obj = (try? JSONSerialization.jsonObject(with: Data(raw.utf8))) as? [String: Any]
+            let items = obj?["items"] as? [[String: Any]]
+            let ok = nativeHandoffFixturePassedPendingCheck &&
+                obj?["requestKey"] as? String == "12345678-1234-4234-8234-123456789abc" &&
+                items?.count == 1 && items?.first?["title"] as? String == "Synthetic Product"
+            decisionHandler(.cancel)
+            recordNativeHandoffFixture(ok ? "PASS" : "FAIL: native handoff payload")
+            return
+        }
+#endif
         // Child frames follow WebKit origin rules; no native script handler is installed.
         if let frame = action.targetFrame, !frame.isMainFrame { decisionHandler(.allow); return }
         let destination = KintoURLPolicy.classify(url.absoluteString)
@@ -571,11 +608,58 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
 #if !KINTO_DISTRIBUTION_CANDIDATE
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if nativeHandoffFixture, case .account = mode, !nativeHandoffFixtureStarted {
+            nativeHandoffFixtureStarted = true
+            runNativeHandoffFixture()
+        }
         if case .invoiceFixture = mode {
             invoiceTestState = "fixture loaded"
             DispatchQueue.main.asyncAfter(deadline: .now() + 15) { self.recordInvoiceTimeout() }
             webView.evaluateJavaScript("const p=window.open('', '_blank'); if(p){p.document.open();p.document.write('<html><head></head><body><div class=invoice><div class=invoice-head>KINTO SYNTHETIC INVOICE</div></div></body></html>');p.document.close();}")
         }
+    }
+
+    private func runNativeHandoffFixture() {
+        let sampleURL = URL(string: "https://www.trendyol.com/fixture-p-123456")!
+        let draft = WorldOrderHandoff.Draft(url: sampleURL.absoluteString, title: "Synthetic Product",
+            image: "", price: "1000", size: "L", color: "Black",
+            requestKey: "12345678-1234-4234-8234-123456789abc", quantity: 1,
+            optionsConfirmed: true, fixture: false)
+        // Never contact a real server. WKWebView uses synthetic HTML and a nonpersistent store.
+        browser.evaluateJavaScript("sessionStorage.setItem('kinto_world_review_draft_v1','existing'); true") { _, error in
+            guard error == nil else { self.recordNativeHandoffFixture("FAIL: seed pending"); return }
+            self.openRetailer(sampleURL)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                guard let nav = self.presentedViewController as? UINavigationController,
+                      let retailer = nav.viewControllers.first as? BrowserController,
+                      let handoff = retailer.onDraftReady else {
+                    self.recordNativeHandoffFixture("FAIL: retailer not presented"); return
+                }
+                handoff(draft)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                    guard let alert = retailer.presentedViewController as? UIAlertController else {
+                        self.recordNativeHandoffFixture("FAIL: pending was not blocked"); return
+                    }
+                    self.nativeHandoffFixturePassedPendingCheck = true
+                    alert.dismiss(animated: false) {
+                        self.browser.evaluateJavaScript("sessionStorage.removeItem('kinto_world_review_draft_v1'); true") { _, error in
+                            guard error == nil else { self.recordNativeHandoffFixture("FAIL: pending cleanup"); return }
+                            handoff(draft)
+                        }
+                    }
+                }
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) {
+            let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("native-handoff-result.txt")
+            if !FileManager.default.fileExists(atPath: file.path) { self.recordNativeHandoffFixture("FAIL: timeout") }
+        }
+    }
+
+    private func recordNativeHandoffFixture(_ result: String) {
+        let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try? result.write(to: directory.appendingPathComponent("native-handoff-result.txt"), atomically: true, encoding: .utf8)
     }
 
     private func recordInvoiceTimeout() {
