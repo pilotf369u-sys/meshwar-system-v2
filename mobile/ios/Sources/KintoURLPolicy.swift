@@ -12,6 +12,20 @@ enum KintoURLPolicy {
         return false
     }
 
+    // A store may open a product in a new tab. Keep an explicitly tapped
+    // same-store HTTPS link in the existing isolated retailer view.
+    static func canOpenRetailerPopup(scheme: String, host: String, port: Int,
+                                     mainFrame: Bool, activated: Bool, method: String,
+                                     currentPage: String, destination: String) -> Bool {
+        guard mainFrame, activated, method.uppercased() == "GET",
+              scheme.lowercased() == "https", port == 0 || port == 443,
+              let origin = URLComponents(string: currentPage),
+              origin.host?.lowercased() == host.lowercased(),
+              case .retailer(let source) = classify(currentPage),
+              case .retailer(let target) = classify(destination), source == target else { return false }
+        return true
+    }
+
     static func canOpenExternal(scheme: String, host: String, port: Int,
                                 mainFrame: Bool, activated: Bool, destination: String) -> Bool {
         guard mainFrame, activated, scheme.lowercased() == "https",
