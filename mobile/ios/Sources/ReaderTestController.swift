@@ -46,6 +46,7 @@ final class ReaderTestController: UIViewController, WKNavigationDelegate {
     private var pricingPhase = false
     private var browser: WKWebView!
     private var pricingWeb: WKWebView!
+    private var orderWeb: WKWebView!
     private var reviewService: ProductReviewService?
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -64,6 +65,7 @@ final class ReaderTestController: UIViewController, WKNavigationDelegate {
         browser.loadHTMLString(csp + html, baseURL: URL(string: sample.page))
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if webView === orderWeb { testWebsiteOrder(webView); return }
         if pricingPhase && webView === pricingWeb { testPricing(webView); return }
         let sample = samples[index]
         guard let path = Bundle.main.path(forResource: sample.reader, ofType: "js"),
@@ -172,9 +174,88 @@ final class ReaderTestController: UIViewController, WKNavigationDelegate {
         })()
         """
         webView.evaluateJavaScript(script) { result, error in
-            self.finish(error == nil && (result as? Bool) == true ? "PASS" : "FAIL: synthetic pricing calculation")
+            guard error == nil && (result as? Bool) == true else { self.finish("FAIL: synthetic pricing calculation"); return }
+            self.startWebsiteOrderTest()
         }
     }
+    // The real KINTO website scripts execute with fake session and fake RPCs.
+    // CSP and a non-routable origin prevent all production requests.
+    private func startWebsiteOrderTest() {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        orderWeb = WKWebView(frame: .zero, configuration: config)
+        orderWeb.navigationDelegate = self
+        let html = """
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'unsafe-inline'">
+        <body><div id="policy"></div><button id="refresh"></button><div id="orders"></div>
+        <div id="notice"></div><section id="draft" hidden><div id="draftSummary"></div>
+        <input id="recipient"><input id="phone"><input id="address"><input id="accept" type="checkbox"><button id="submit"></button></section></body>
+        """
+        orderWeb.loadHTMLString(html, baseURL: URL(string: "https://kinto-order-test.invalid/dashboard.html"))
+    }
+
+    private func testWebsiteOrder(_ webView: WKWebView) {
+        guard let corePath = Bundle.main.path(forResource: "kinto-world-core-v1", ofType: "js"),
+              let core = try? String(contentsOfFile: corePath, encoding: .utf8),
+              let workspacePath = Bundle.main.path(forResource: "kinto-world-workspace-v1", ofType: "js"),
+              let workspace = try? String(contentsOfFile: workspacePath, encoding: .utf8) else {
+            finish("FAIL: website order fixture missing"); return
+        }
+        let key = "12345678-1234-4234-8234-123456789abc"
+        let draft = WorldOrderHandoff.Draft(url: "https://www.trendyol.com/fixture-p-123456",
+            title: "Synthetic Product", image: "", price: "1000", size: "L", color: "Black",
+            requestKey: key, quantity: 1, optionsConfirmed: true, fixture: false)
+        guard let url = try? WorldOrderHandoff.reviewURL(draft),
+              let fragment = URLComponents(url: url, resolvingAgainstBaseURL: false)?.fragment,
+              fragment.hasPrefix("draft=") else { finish("FAIL: native draft URL"); return }
+        let payload = String(fragment.dropFirst(6))
+        guard let encoded = payload.data(using: .utf8)?.base64EncodedString() else {
+            finish("FAIL: fixture encoding"); return
+        }
+        let setup = """
+        window.KintoCustomerSessionV150={read:()=>({token:'synthetic-only'})};
+        window.__requests=[]; window.__testResult='pending';
+        window.fetch=async (url, options)=> {
+          if(String(url).endsWith('/kinto_world_list_v1')) return {ok:true,json:async()=>[]};
+          if(String(url).endsWith('/kinto_world_submit_v1')) {
+            window.__requests.push(JSON.parse(options.body));
+            if(window.__requests.length===1) return {ok:false,json:async()=>({message:'SIMULATED_OFFLINE'})};
+            return {ok:true,json:async()=>({id:'synthetic-receipt',reference:'TEST-1'})};
+          }
+          throw Error('BLOCKED_NETWORK');
+        };
+        sessionStorage.setItem('kinto_world_pending_handoff_v1',atob('\(encoded)'));
+        """
+        webView.evaluateJavaScript(core + "\n" + setup + "\n" + workspace) { _, error in
+            guard error == nil else { self.finish("FAIL: website scripts"); return }
+            let exercise = """
+            (() => {
+              document.getElementById('recipient').value='Test User';
+              document.getElementById('phone').value='123456789';
+              document.getElementById('address').value='Synthetic address 123';
+              document.getElementById('accept').checked=true;
+              setTimeout(()=>document.getElementById('submit').click(),300);
+              setTimeout(()=>document.getElementById('submit').click(),900);
+              setTimeout(()=>{
+                const a=window.__requests;
+                window.__testResult = a.length===2 && a[0].p_request_key==='\(key)' &&
+                  JSON.stringify(a[0])===JSON.stringify(a[1]) &&
+                  sessionStorage.getItem('kinto_world_review_draft_v1')===null &&
+                  document.getElementById('notice').textContent.includes('TEST-1') ? 'PASS' : 'FAIL';
+              },1700);
+            })()
+            """
+            webView.evaluateJavaScript(exercise) { _, error in
+                guard error == nil else { self.finish("FAIL: exercise setup"); return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                    webView.evaluateJavaScript("window.__testResult") { value, error in
+                        self.finish(error == nil && (value as? String) == "PASS" ? "PASS" : "FAIL: website order retry")
+                    }
+                }
+            }
+        }
+    }
+
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { finish("FAIL: navigation") }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { finish("FAIL: provisional navigation") }
     private func finish(_ result: String) {
