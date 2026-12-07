@@ -89,3 +89,23 @@ precondition(!support("https", "shopkinto.com", 443, true, true, "https://wa.me/
 precondition(!support("https", "shopkinto.com", 443, true, true, "https://wa.me/9647701234567", "https://shopkinto.com/a", "https://shopkinto.com/a", 1.5))
 precondition(!support("https", "shopkinto.com", 443, true, true, "https://wa.me/9647701234567", "https://shopkinto.com/a", "https://shopkinto.com/a", -1))
 print("Support popup policy checks passed")
+
+func productPopup(_ scheme: String = "https", _ host: String = "www.trendyol.com", _ port: Int = 443,
+                  _ main: Bool = true, _ tap: Bool = true, _ method: String = "GET",
+                  _ current: String = "https://www.trendyol.com/search",
+                  _ dest: String = "https://www.trendyol.com/test-p-123456") -> Bool {
+    KintoURLPolicy.canOpenRetailerPopup(scheme: scheme, host: host, port: port, mainFrame: main,
+        activated: tap, method: method, currentPage: current, destination: dest)
+}
+precondition(productPopup())
+precondition(productPopup("https", "www.trendyol.com", 0))
+precondition(!productPopup("http"))
+precondition(!productPopup("https", "evil.example"))
+precondition(!productPopup("https", "www.trendyol.com", 444))
+precondition(!productPopup("https", "www.trendyol.com", 443, false))
+precondition(!productPopup("https", "www.trendyol.com", 443, true, false))
+precondition(!productPopup("https", "www.trendyol.com", 443, true, true, "POST"))
+precondition(!productPopup("https", "www.trendyol.com", 443, true, true, "GET", "https://www.trendyol.com/search", "https://shopkinto.com/dashboard.html"))
+precondition(!productPopup("https", "www.trendyol.com", 443, true, true, "GET", "https://www.trendyol.com/search", "https://trendyol.com.evil.test/"))
+precondition(!productPopup("https", "www.trendyol.com", 443, true, true, "GET", "https://www.trendyol.com/search", "https://www.hepsiburada.com/"))
+print("Isolated retailer popup checks passed")
