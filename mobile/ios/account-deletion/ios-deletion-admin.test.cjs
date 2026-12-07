@@ -21,3 +21,27 @@ test('invalid response or connection failures are not an empty queue', async () 
     assert.equal(r.state, 'failed');
   }
 });
+
+test('admin interface renders the customer identity as text', async () => {
+  class Element {
+    constructor() { this.children = []; this.attrs = {}; this.textContent = ''; this.disabled = false; }
+    setAttribute(k, v) { this.attrs[k] = v; }
+    append(...nodes) { this.children.push(...nodes); }
+    replaceChildren(...nodes) { this.children = nodes; }
+    addEventListener(_, fn) { this.click = fn; }
+    querySelector() { return null; }
+  }
+  const document = { createElement: () => new Element() }, container = new Element();
+  globalThis.KintoDeletionAdminCandidate.mount({
+    document, container, readAdminSession: () => ({ token: 'admin-test' }),
+    getClient: async () => ({ rpc: async () => ({ data: { ok: true, items: [{
+      request_id: 1, customer_name: '<img src=x onerror=alert(1)>',
+      customer_phone: '1001', customer_code: 'C1', customer_id: 'test', requested_at: '2026-01-01'
+    }] } }) })
+  });
+  const [, refresh, status, list] = container.children[0].children;
+  await refresh.click();
+  assert.match(status.textContent, /بحاجة إلى مراجعة/);
+  assert.match(list.children[0].textContent, /<img src=x onerror=alert\(1\)>/);
+  assert.equal(list.children[0].children.length, 0);
+});
