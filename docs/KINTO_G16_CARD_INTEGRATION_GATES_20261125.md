@@ -203,3 +203,63 @@ The rollback has no external imports and returns HTTP 503 `FEATURE_DISABLED` for
 - Current allowed pilot outcome is a **prepared message for full COD at door only**, no bank details; a separate approved bank-transfer order is required to test transfer messages.
 - Rollback: original `const deployLocked=true;` build or `supabase/functions/_shared/kinto-g16-emergency-stop-v1.ts` redeployed to ONLY the three new G16 employee functions. Never touch legacy `kinto-payment-security-g16` or `kinto-payment-p5`.
 - No SQL writes, status changes, gateway toggles, sends, new sessions, payment confirmation, Hostinger updates, or main merges in this readiness check.
+
+## 2026-12-07 — Image upload, isolated release and practical preview
+
+This section supersedes the earlier hard-lock and preview-query instructions. The
+feature remains stopped unless the server-only `KINTO_G16_EMERGENCY_STOP` is
+explicitly `false` and the relevant existing `*_APPROVED` switch is `true`.
+The standalone emergency response is still available.
+
+Read-only project metadata confirmed both card-image tables have RLS with no
+anon/authenticated table reads, the three image RPCs have matching parameters and
+service-role-only execution, and the private bucket limits uploads to WebP and
+204800 bytes. No migration or SQL rollback is needed for this Edge release.
+Supabase's current rollback checkpoint is version **1** of each of the three
+employee functions. The admin card-image function was absent at that checkpoint.
+The saved main, Hostinger and feature rollback refs listed above remain unchanged.
+
+### Practical preview
+
+From the PR checkout with Playwright and Chromium installed, run:
+
+```sh
+G16_MANUAL_PREVIEW=1 npx playwright test tests/e2e/kinto-g16-isolated-ui.spec.cjs --project=chromium --headed --grep 'practical preview'
+```
+
+The test pauses on the interactive fixture. Add a sample PNG or JPEG using
+«إضافة / تغيير صورة البطاقة», request the test OTP, and verify with `123456`.
+Save another image to exercise replacement. Open «عرض فاتورة الاختبار» and
+compare «الإجمالي» with the message under «تعليمات التحويل». Select internal
+chat and confirm the send to inspect the message and image in the mock chat.
+Use sample images only. The fixture intercepts Supabase traffic, uses an in-memory
+image and chat, and blocks external navigation. Closing the preview discards the
+test state.
+
+### Approved Edge deployment
+
+Keep the emergency stop enabled while deploying. After explicit approval, deploy
+only these functions from the reviewed commit, using the checked-in
+`supabase/config.toml` and the intended project reference:
+
+```sh
+supabase functions deploy kinto-card-images-v1 --project-ref "$PROJECT_REF"
+supabase functions deploy kinto-g16-employee-manual-cards-read-v1 --project-ref "$PROJECT_REF"
+supabase functions deploy kinto-g16-employee-instructions-read-v1 --project-ref "$PROJECT_REF"
+supabase functions deploy kinto-g16-employee-order-context-read-v1 --project-ref "$PROJECT_REF"
+```
+
+The admin function uses the existing security email settings and
+`PAYMENT_SECURITY_ALLOWED_ORIGINS`. Supply the dashboard origins via each
+employee function's existing allowlist. Enable only the intended individual
+approval settings and explicitly set `KINTO_G16_EMERGENCY_STOP=false` when
+activation is approved. The current panel does not call the order-context
+endpoint, so its approval switch can stay disabled. OTP delivery and the
+authenticated upload/send flow have only been exercised with local fixtures.
+
+For immediate shutdown set `KINTO_G16_EMERGENCY_STOP=true`. If necessary,
+redeploy `supabase/functions/_shared/kinto-g16-emergency-stop-v1.ts` as each
+affected function's entrypoint. Restore the three previous version-1 sources
+for rollback, and remove the new admin endpoint only if it was introduced by
+this release. Keep the existing rollback branches and SQL files intact. No
+rollback step needs to delete an image, change a table, or publish Hostinger.

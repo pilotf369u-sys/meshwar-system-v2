@@ -35,3 +35,35 @@ test('image migration is private, additive and never touches operational order t
  assert.doesNotMatch(sql,/\b(?:update|delete|truncate|drop)\s+(?:public[.]orders|public[.]kinto_payment_methods_g16|public[.]invoices)/i);
  assert.doesNotMatch(sql,/public\s*,\s*true|\bpublic\s*=\s*true/i);
 });
+
+test('server validates the opaque WebP container and bounds',()=>{
+ const {stripTypeScriptTypes}=require('node:module');
+ const source=stripTypeScriptTypes(image.replace(/^import .*;\n/m,''));
+ const decode=new Function('Deno',source+'\nreturn decodeBase64;')({env:{get(){}},serve(){}});
+ const encoded='UklGRkgAAABXRUJQVlA4IDwAAAAwAwCdASoUAAoAPm0skUWkIqGYBABABsSgC7LoB+AACEUAAP7wm0P/kFywuuRr/8gP+QH/ID/+PguzAAA=';
+ assert.equal(decode(encoded).length,80);
+ const wrongChunk=Buffer.from(encoded,'base64');wrongChunk.writeUInt32LE(10,16);
+ assert.throws(()=>decode(wrongChunk.toString('base64')),/INVALID_WEBP_LENGTH/);
+ const oversized=Buffer.from(encoded,'base64');oversized.writeUInt16LE(1201,26);
+ assert.throws(()=>decode(oversized.toString('base64')),/IMAGE_DIMENSIONS_INVALID/);
+});
+
+test('image endpoint is stopped by default and bounds requests before any backend call',async()=>{
+ const {stripTypeScriptTypes}=require('node:module');
+ const source=stripTypeScriptTypes(image.replace(/^import .*;\n/m,''));
+ let handle,stop,clients=0;
+ const env={PAYMENT_SECURITY_ALLOWED_ORIGINS:'https://example.invalid',KINTO_G16_CARD_IMAGES_APPROVED:'true',
+  SUPABASE_URL:'https://unused.invalid',SUPABASE_SERVICE_ROLE_KEY:'mock'};
+ const runtime={env:{get:key=>key==='KINTO_G16_EMERGENCY_STOP'?stop:env[key]},serve:fn=>{handle=fn}};
+ new Function('Deno','createClient',source)(runtime,()=>{clients++;return{}});
+ const request=body=>new Request('https://example.invalid',{method:'POST',body,headers:{Origin:'https://example.invalid'}});
+ for(const value of [undefined,'true']){
+  stop=value;
+  assert.equal((await handle(request('{}'))).status,503);
+ }
+ assert.equal(clients,0);
+ stop='false';
+ const response=await handle(request('x'.repeat(280001)));
+ assert.equal(response.status,413);
+ assert.equal((await response.json()).error,'REQUEST_TOO_LARGE');
+});

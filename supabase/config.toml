@@ -24,3 +24,6 @@ verify_jwt = false
 
 [functions.kinto-g16-employee-instructions-read-v1]
 verify_jwt = false
+
+[functions.kinto-card-images-v1]
+verify_jwt = false

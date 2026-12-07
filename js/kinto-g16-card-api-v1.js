@@ -1,4 +1,4 @@
-/* KINTO G16 card image API adapter — standalone, NOT wired into existing UI.
+/* KINTO G16 card image API adapter for the admin image panel.
  * The caller must use the existing Supabase client and verified session token.
  * Image reads are short-lived. No payment/order state mutation.
  */
@@ -14,7 +14,11 @@ function api(invoke){
  if(typeof invoke!=='function')throw Error('API_INVOKER_REQUIRED');
  async function call(action,session,extra={}){
   const {data,error}=await invoke(endpoint,{body:{action,session_token:token(session),...extra}});
-  if(error)throw Error('CARD_IMAGE_API_UNAVAILABLE');
+  if(error){
+   let code='';
+   try{code=(await error.context?.json()).error}catch{}
+   throw Error(typeof code==='string'&&/^[A-Z_]{1,60}$/.test(code)?code:'CARD_IMAGE_API_UNAVAILABLE');
+  }
   if(!data||data.ok!==true)throw Error(String(data?.error||'CARD_IMAGE_REQUEST_DENIED'));
   return data;
  }

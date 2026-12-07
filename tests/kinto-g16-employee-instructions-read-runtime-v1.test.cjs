@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const root=path.join(__dirname,'..');
 const source=fs.readFileSync(path.join(root,'supabase/functions/kinto-g16-employee-instructions-read-v1/index.ts'),'utf8');
 function harness(){
- const js=source.replace('const deployLocked=true;','const deployLocked=false;').replace(/^import .*;\s*/gm,'')
+ const js=source.replace(/^import .*;\s*/gm,'')
  .replace('const modeTypes:Record<string,string>','const modeTypes')
  .replace('function reply(status:number,payload:unknown,origin:string)','function reply(status,payload,origin)')
  .replace('const headers:Record<string,string>','const headers')
@@ -18,13 +18,14 @@ function harness(){
  paymentType='paid_prepaid',cardEnabled=true,queries=[],
  permissions=undefined,authFailure=false,orderReadFailure=false,cardReadFailure=false,
  customerId='99999999-2222-3333-4444-555555555555';
+ let emergencyStop='false';
  let pilotEmployee='',pilotOrder='';
  const origin='https://shopkinto.com',id='11111111-2222-3333-4444-555555555555';
  class MockResponse{constructor(body,init){this.body=body;this.status=init.status}}
  const deno={env:{get(name){return({
   KINTO_G16_INSTRUCTIONS_APPROVED:enabled?'true':'false',
   KINTO_G16_INSTRUCTIONS_ALLOWED_ORIGINS:origin,
-  KINTO_G16_PILOT_EMPLOYEE_ID:pilotEmployee,
+  KINTO_G16_EMERGENCY_STOP:emergencyStop,KINTO_G16_PILOT_EMPLOYEE_ID:pilotEmployee,
   KINTO_G16_PILOT_ORDER_ID:pilotOrder,
   SUPABASE_URL:'https://example.invalid',SUPABASE_SERVICE_ROLE_KEY:'mock'
  })[name]}},serve(fn){handler=fn}};
@@ -49,7 +50,7 @@ function harness(){
   paymentType:x=>{paymentType=x},cardEnabled:x=>{cardEnabled=x},
   customerId:x=>{customerId=x},queries:()=>queries,
   failAuth:()=>{authFailure=true},failOrderRead:()=>{orderReadFailure=true},
-  failCardRead:()=>{cardReadFailure=true},permissions:x=>{permissions=x},setPilotEmployee:x=>{pilotEmployee=x},setPilotOrder:x=>{pilotOrder=x}};
+  failCardRead:()=>{cardReadFailure=true},permissions:x=>{permissions=x},setEmergencyStop:value=>{emergencyStop=value},setPilotEmployee:x=>{pilotEmployee=x},setPilotOrder:x=>{pilotOrder=x}};
 }
 test('disabled by default with no database reads',async()=>{
  const h=harness();assert.equal((await h.call()).status,503);assert.equal(h.queries().length,0);
@@ -148,9 +149,13 @@ test('instructions CORS OPTIONS 204 has no body (Deno Response contract)',()=>{
  assert.equal(new Response(null,{status:204}).status,204);
 });
 
-test('production G16 initial deployment is hard-locked regardless of server secrets',()=>{
- assert.match(source,/const deployLocked=true;/);
- assert.match(source,/if\(deployLocked \|\| Deno\.env\.get\('/);
+test('emergency stop blocks approved service before data access',async()=>{
+ const h=harness();h.enable();
+ for(const value of [undefined,'true']){
+  h.setEmergencyStop(value);
+  assert.equal((await h.call()).status,503);
+ }
+
 });
 
 test('G16 pilot rejects unapproved employee account before sensitive reads',async()=>{

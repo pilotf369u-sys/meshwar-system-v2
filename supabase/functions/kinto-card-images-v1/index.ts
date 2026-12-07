@@ -4,6 +4,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 const bucket = 'kinto-g16-card-images-v1';
 const maxBytes = 204800;
+const maxRequestBytes = 280000;
 const text = new TextEncoder();
 const allowedOrigins = (Deno.env.get('PAYMENT_SECURITY_ALLOWED_ORIGINS') || 'https://pilotf369u-sys.github.io')
   .split(',').map(v => v.trim()).filter(Boolean);
@@ -19,14 +20,15 @@ function webpDimensions(data:Uint8Array){
  // The RIFF container size must equal its actual total length.
  const size=new DataView(data.buffer,data.byteOffset,data.byteLength).getUint32(4,true);
  if(size+8!==data.length)throw Error('INVALID_WEBP_LENGTH');
+ // The browser uploads an opaque canvas export: exactly one still-image chunk.
+ const chunkSize=new DataView(data.buffer,data.byteOffset,data.byteLength).getUint32(16,true);
+ if(20+chunkSize+(chunkSize%2)!==data.length||(chunkSize%2&&data[data.length-1]!==0))
+  throw Error('INVALID_WEBP_LENGTH');
  const type=byteString(data,12,4);let width=0,height=0;
- if(type==='VP8X'&&data.length>=30){
-  width=1+data[24]+(data[25]<<8)+(data[26]<<16);
-  height=1+data[27]+(data[28]<<8)+(data[29]<<16);
- }else if(type==='VP8L'&&data.length>=25&&data[20]===0x2f){
+ if(type==='VP8L'&&chunkSize>5&&data[20]===0x2f&&(data[24]&0xe0)===0){
   width=1+data[21]+((data[22]&0x3f)<<8);
   height=1+(data[22]>>6)+(data[23]<<2)+((data[24]&0x0f)<<10);
- }else if(type==='VP8 '&&data.length>=30&&data[23]===0x9d&&data[24]===0x01&&data[25]===0x2a){
+ }else if(type==='VP8 '&&chunkSize>10&&(data[20]&1)===0&&data[23]===0x9d&&data[24]===0x01&&data[25]===0x2a){
   width=(data[26]+(data[27]<<8))&0x3fff;
   height=(data[28]+(data[29]<<8))&0x3fff;
  }else throw Error('UNSUPPORTED_WEBP_CONTAINER');
@@ -41,12 +43,29 @@ function decodeBase64(value:unknown){
  const bytes=Uint8Array.from(decoded,c=>c.charCodeAt(0));
  webpDimensions(bytes);return bytes;
 }
+async function readBody(request:Request){
+ if(!request.body)throw Error('INVALID_REQUEST');
+ if(Number(request.headers.get('content-length'))>maxRequestBytes)throw Error('REQUEST_TOO_LARGE');
+ const reader=request.body.getReader(),decoder=new TextDecoder();
+ let size=0,json='';
+ try{
+  while(true){
+   const {done,value}=await reader.read();
+   if(done)break;
+   size+=value.length;
+   if(size>maxRequestBytes){
+    await reader.cancel();
+    throw Error('REQUEST_TOO_LARGE');
+   }
+   json+=decoder.decode(value,{stream:true});
+  }
+ }finally{reader.releaseLock()}
+ return JSON.parse(json+decoder.decode());
+}
 Deno.serve(async request=>{
- // Deliberate safety lock: endpoint is not audited or deployed. Even an accidental
- // publication cannot access card images without an explicit server-only setting.
- // Do not enable until a separately validated SQL migration and security review.
- if(Deno.env.get('KINTO_G16_CARD_IMAGES_APPROVED')!=='true')return new Response(
-  JSON.stringify({ok:false,error:'FEATURE_NOT_APPROVED'}),{
+ if(Deno.env.get('KINTO_G16_EMERGENCY_STOP')!=='false'||
+    Deno.env.get('KINTO_G16_CARD_IMAGES_APPROVED')!=='true')return new Response(
+  JSON.stringify({ok:false,error:'FEATURE_DISABLED'}),{
    status:503,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
 
  const origin=request.headers.get('origin')||'';
@@ -63,7 +82,7 @@ Deno.serve(async request=>{
  if(!url||!key)return reply(503,{ok:false,error:'UNCONFIGURED'});
  const sb=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
  try{
-  const body=await request.json();
+  const body=await readBody(request);
   const action=String(body?.action||'');
   const session=String(body?.session_token||'');
   if(session.length<20||session.length>512)return reply(401,{ok:false,error:'SESSION_INVALID'});
@@ -98,7 +117,7 @@ Deno.serve(async request=>{
   if(action==='admin_image'){
    const {data:asset,error:re}=await sb.from('kinto_g16_card_assets_v1')
      .select('image_object_key').eq('method_id',methodId).maybeSingle();
-   if(re||!asset?.image_object_key)return reply(404,{ok:false,error:'IMAGE_NOT_AVAILABLE'});
+   if(re||!asset?.image_object_key?.startsWith('g16-cards/'+methodId+'/'))return reply(404,{ok:false,error:'IMAGE_NOT_AVAILABLE'});
    const {data:signed,error:se}=await sb.storage.from(bucket)
      .createSignedUrl(asset.image_object_key,120);
    if(se||!signed?.signedUrl)return reply(503,{ok:false,error:'IMAGE_LINK_FAILED'});
@@ -133,9 +152,10 @@ Deno.serve(async request=>{
   const challengeId=String(body.challenge_id||''),otp=String(body.code||'');
   if(!uuid.test(challengeId)||!/^[0-9]{6}$/.test(otp))return reply(400,{ok:false,error:'INVALID_CHALLENGE_INPUT'});
   // Reject a wrong/expired OTP BEFORE writing any storage object.
+  const otpHash=await digest(otp+key);
   const {data:pre,error:preError}=await sb.rpc('kinto_g16_card_image_code_valid_v1',{
    p_admin_session_token:session,p_challenge_id:challengeId,
-   p_otp_hash:await digest(otp+key),p_method_id:methodId});
+   p_otp_hash:otpHash,p_method_id:methodId});
   if(preError||pre?.ok!==true)return reply(403,{ok:false,error:pre?.error||'OTP_PREFLIGHT_DENIED'});
   const bytes=decodeBase64(body.webp_base64);
   const objectName=hex(crypto.getRandomValues(new Uint8Array(16)))+'.webp';
@@ -147,17 +167,20 @@ Deno.serve(async request=>{
   if(ue)return reply(500,{ok:false,error:'PRIVATE_IMAGE_UPLOAD_FAILED'});
   const {data:committed,error:de}=await sb.rpc('kinto_g16_card_asset_commit_v1',{
    p_admin_session_token:session,p_challenge_id:challengeId,
-   p_otp_hash:await digest(otp+key),p_method_id:methodId,p_image_object_key:objectPath});
-  if(de||committed?.ok!==true){
+   p_otp_hash:otpHash,p_method_id:methodId,p_image_object_key:objectPath});
+  // A transport failure can occur after commit. Keep the object when the outcome is unknown.
+  if(de||!committed)return reply(503,{ok:false,error:'CARD_IMAGE_COMMIT_UNCONFIRMED'});
+  if(committed.ok!==true){
    await sb.storage.from(bucket).remove([objectPath]);
-   return reply(400,{ok:false,error:committed?.error||'CARD_IMAGE_COMMIT_DENIED'});
+   return reply(400,{ok:false,error:committed.error||'CARD_IMAGE_COMMIT_DENIED'});
   }
   // Clean up the previous object only after the new reference is committed.
-  if(previous?.image_object_key&&previous.image_object_key!==objectPath)
+  if(previous?.image_object_key?.startsWith('g16-cards/'+methodId+'/')&&previous.image_object_key!==objectPath)
    await sb.storage.from(bucket).remove([previous.image_object_key]);
   return reply(200,{ok:true,method_id:methodId});
  }catch(e){
   const message=String(e instanceof Error?e.message:'REQUEST_INVALID');
+  if(message==='REQUEST_TOO_LARGE')return reply(413,{ok:false,error:message});
   const safe=new Set(['INVALID_IMAGE_DATA','IMAGE_SIZE_INVALID','INVALID_WEBP',
    'INVALID_WEBP_LENGTH','UNSUPPORTED_WEBP_CONTAINER','IMAGE_DIMENSIONS_INVALID']);
   return reply(400,{ok:false,error:safe.has(message)?message:'INVALID_REQUEST'});

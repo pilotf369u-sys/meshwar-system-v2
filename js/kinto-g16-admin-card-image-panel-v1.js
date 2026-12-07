@@ -37,7 +37,8 @@
   }catch{container?.querySelector('#g16ImageCurrent')?.replaceChildren(el('small','لا توجد صورة محفوظة لهذه البطاقة حتى الآن.'))}
  }
  async function open(card){
-  if(!card||!id.test(String(card.id))||card.method_type!=='manual')return;
+  if(!card||!id.test(String(card.id))||card.method_type!=='manual'||
+   card.is_enabled!==true||!card.destination_verified_at)return;
   if(busy)return;
   resetPreview();method=card;
   if(container)container.remove();
@@ -55,13 +56,16 @@
   const state=el('p');state.id='g16ImageNotice';state.setAttribute('role','status');
   for(const b of [request,confirm,cancel])b.style.cssText='margin:6px;padding:9px 13px;border:0;border-radius:9px;background:#edd07d;color:#183b2c;cursor:pointer';
   input.style.cssText='display:block;margin:12px 0';
-  otp.style.cssText='display:block;max-width:230px;padding:8px;margin:8px 0';
+  otp.style.cssText='max-width:230px;padding:8px;margin:8px 0';
   container.append(title,help,current,input,preview,request,otp,confirm,cancel,state);
   const list=document.getElementById('g16List');list?.parentNode?.insertBefore(container,list);
-  await storedImage();
+  function setBusy(value){
+   busy=value;input.disabled=value;cancel.disabled=value;
+  }
   input.addEventListener('change',async()=>{
    resetPreview();request.disabled=true;otp.hidden=true;confirm.hidden=true;
    if(!input.files?.[0])return;
+   setBusy(true);
    try{
     report('جارٍ ضغط الصورة داخل المتصفح...');
     photo=await root.KintoCardImagePrepareV1.prepare(input.files[0],root);
@@ -72,30 +76,33 @@
     request.disabled=false;
     report('جاهزة: '+Math.ceil(photo.size/1024)+' KB — لم تُرفع بعد.');
    }catch(e){report('تعذر تجهيز الصورة: '+String(e.message||e),true)}
+   finally{setBusy(false)}
   });
   request.onclick=async()=>{
-   if(busy||!photo)return;busy=true;request.disabled=true;
+   if(busy||!photo)return;setBusy(true);request.disabled=true;
    try{
     const result=await(await api()).adminRequestOtp(active(),method.id,false);
     challengeId=String(result.challenge_id||'');
     otp.hidden=false;confirm.hidden=false;
     report('تم طلب رمز البريد الأمني. أدخله ثم اضغط تأكيد وحفظ.');
-   }catch(e){report('تعذر طلب الرمز: '+String(e.message||e),true);request.disabled=false}
-   finally{busy=false}
+   }catch(e){report('تعذر طلب الرمز: '+String(e.message||e),true)}
+   finally{setBusy(false);request.disabled=false}
   };
   confirm.onclick=async()=>{
    if(busy||!photo||!challengeId||!/^[0-9]{6}$/.test(otp.value.trim())){
     report('أدخل رمز الحماية الصحيح من 6 أرقام.',true);return;
    }
-   busy=true;confirm.disabled=true;
+   setBusy(true);confirm.disabled=true;request.disabled=true;
    try{
     await(await api()).adminCommitImage(active(),method.id,challengeId,otp.value.trim(),photo);
     report('تم حفظ صورة البطاقة في التخزين الخاص بنجاح.');
     resetPreview();request.disabled=true;input.value='';otp.hidden=true;confirm.hidden=true;
     await storedImage();
    }catch(e){report('تعذر حفظ الصورة: '+String(e.message||e),true)}
-   finally{busy=false;confirm.disabled=false}
+   finally{setBusy(false);confirm.disabled=false;request.disabled=!photo}
   };
+  setBusy(true);
+  try{await storedImage()}finally{setBusy(false)}
  }
  root.KintoG16AdminCardImagePanelV1=Object.freeze({open});
 })(typeof window!=='undefined'?window:null);

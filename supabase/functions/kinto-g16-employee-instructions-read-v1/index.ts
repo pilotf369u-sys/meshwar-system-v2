@@ -1,8 +1,6 @@
 // KINTO G16 employee bank instructions — usable read-only service / REVIEW ONLY.
 // Verifies the order and admin-approved destination for messages only.
 import {createClient} from 'npm:@supabase/supabase-js@2';
-// Intentionally hard-locked for initial production deployment; cannot be enabled by secrets.
-const deployLocked=true;
 const origins=(Deno.env.get('KINTO_G16_INSTRUCTIONS_ALLOWED_ORIGINS')||'')
  .split(',').map(x=>x.trim()).filter(Boolean);
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -44,8 +42,7 @@ function clean(v:unknown,max:number){
 }
 Deno.serve(async req=>{
  const origin=req.headers.get('origin')||'';
- // HARD DEPLOY LOCK: explicit production-safe disabled build, independent of all env secrets.
- if(deployLocked || Deno.env.get('KINTO_G16_INSTRUCTIONS_APPROVED')!=='true')
+ if(Deno.env.get('KINTO_G16_EMERGENCY_STOP')!=='false' || Deno.env.get('KINTO_G16_INSTRUCTIONS_APPROVED')!=='true')
   return reply(503,{ok:false,error:'FEATURE_DISABLED'},origin);
  if(!origins.length||!origins.includes(origin))
   return reply(403,{ok:false,error:'ORIGIN_DENIED'},origin);

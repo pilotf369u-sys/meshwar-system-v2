@@ -90,7 +90,7 @@ function run(){
   const original=cp.execFileSync('git',['show',ref+':supabase/config.toml'],{
    cwd:root,encoding:'utf8',stdio:['ignore','pipe','pipe']});
   const current=fs.readFileSync(path.join(root,'supabase/config.toml'),'utf8');
-  const suffix="\n# Isolated G16 employee functions authenticate KINTO's verified V143 session\n# internally. Each is additionally disabled without a server-only release flag\n# and explicit Origin allowlist. These settings do NOT deploy or enable them.\n[functions.kinto-g16-employee-manual-cards-read-v1]\nverify_jwt = false\n\n[functions.kinto-g16-employee-order-context-read-v1]\nverify_jwt = false\n\n[functions.kinto-g16-employee-instructions-read-v1]\nverify_jwt = false\n";
+  const suffix="\n# Isolated G16 employee functions authenticate KINTO's verified V143 session\n# internally. Each is additionally disabled without a server-only release flag\n# and explicit Origin allowlist. These settings do NOT deploy or enable them.\n[functions.kinto-g16-employee-manual-cards-read-v1]\nverify_jwt = false\n\n[functions.kinto-g16-employee-order-context-read-v1]\nverify_jwt = false\n\n[functions.kinto-g16-employee-instructions-read-v1]\nverify_jwt = false\n\n[functions.kinto-card-images-v1]\nverify_jwt = false\n";
   if(current!==original+suffix)throw Error('Existing Supabase function settings must remain byte-for-byte unchanged');
  }
 
