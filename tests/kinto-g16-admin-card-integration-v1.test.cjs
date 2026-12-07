@@ -38,7 +38,7 @@ test('image migration is private, additive and never touches operational order t
 
 test('server validates the opaque WebP container and bounds',()=>{
  const {stripTypeScriptTypes}=require('node:module');
- const source=stripTypeScriptTypes(image.replace(/^import .*;\n/m,''));
+ const source=stripTypeScriptTypes(image.replace(/^import .*;\n/gm,''));
  const decode=new Function('Deno',source+'\nreturn decodeBase64;')({env:{get(){}},serve(){}});
  const encoded='UklGRkgAAABXRUJQVlA4IDwAAAAwAwCdASoUAAoAPm0skUWkIqGYBABABsSgC7LoB+AACEUAAP7wm0P/kFywuuRr/8gP+QH/ID/+PguzAAA=';
  assert.equal(decode(encoded).length,80);
@@ -50,7 +50,7 @@ test('server validates the opaque WebP container and bounds',()=>{
 
 test('image endpoint is stopped by default and bounds requests before any backend call',async()=>{
  const {stripTypeScriptTypes}=require('node:module');
- const source=stripTypeScriptTypes(image.replace(/^import .*;\n/m,''));
+ const source=stripTypeScriptTypes(image.replace(/^import .*;\n/gm,''));
  let handle,stop,clients=0;
  const env={PAYMENT_SECURITY_ALLOWED_ORIGINS:'https://example.invalid',KINTO_G16_CARD_IMAGES_APPROVED:'true',
   SUPABASE_URL:'https://unused.invalid',SUPABASE_SERVICE_ROLE_KEY:'mock'};
@@ -66,4 +66,38 @@ test('image endpoint is stopped by default and bounds requests before any backen
  const response=await handle(request('x'.repeat(280001)));
  assert.equal(response.status,413);
  assert.equal((await response.json()).error,'REQUEST_TOO_LARGE');
+});
+
+test('image Edge rejects global and verified-actor limits before protected operations',async()=>{
+ const guards=require('../supabase/functions/_shared/kinto-g16-request-guards-v1.mjs');
+ const {stripTypeScriptTypes}=require('node:module');
+ const source=stripTypeScriptTypes(image.replace(/^import .*;\n/gm,''));
+ let handle,deny,role='employee',permissions;
+ const calls=[];
+ const env={PAYMENT_SECURITY_ALLOWED_ORIGINS:'https://example.invalid',KINTO_G16_EMERGENCY_STOP:'false',
+  KINTO_G16_CARD_IMAGES_APPROVED:'true',SUPABASE_URL:'https://unused.invalid',SUPABASE_SERVICE_ROLE_KEY:'mock'};
+ const runtime={env:{get:key=>env[key]},serve:fn=>{handle=fn}};
+ const client={async rpc(name,args){
+  calls.push({name,args});
+  if(name==='kinto_g16_take_edge_budget_v1')return {data:args.p_actor!==deny};
+  if(name==='admin_session_identity_v147')return {data:{ok:true,admin:{id:'admin-id'}}};
+  if(name==='employee_session_identity_v143')return {data:{ok:true,employee:{id:'employee-id',role,permissions}}};
+  throw Error('unexpected protected operation');
+ }};
+ new Function('Deno','createClient',...Object.keys(guards),source)(runtime,()=>client,...Object.values(guards));
+ const request=action=>new Request('https://example.invalid',{method:'POST',headers:{Origin:'https://example.invalid'},
+  body:JSON.stringify({action,session_token:'x'.repeat(40)})});
+ deny=null;
+ assert.equal((await handle(request('admin_image'))).status,429);
+ assert.deepEqual(calls.map(c=>c.name),['kinto_g16_take_edge_budget_v1']);
+ calls.length=0;deny='admin-id';
+ assert.equal((await handle(request('admin_image'))).status,429);
+ assert.deepEqual(calls.map(c=>c.name),['kinto_g16_take_edge_budget_v1','admin_session_identity_v147','kinto_g16_take_edge_budget_v1']);
+ calls.length=0;deny='employee-id';permissions={manage_orders:'true'};
+ assert.equal((await handle(request('employee_image'))).status,403);
+ assert.deepEqual(calls.map(c=>c.name),['kinto_g16_take_edge_budget_v1','employee_session_identity_v143']);
+ permissions={manage_orders:true};
+ assert.equal((await handle(request('employee_image'))).status,429);
+ role='viewer';
+ assert.equal((await handle(request('employee_image'))).status,403);
 });

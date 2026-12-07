@@ -2,6 +2,7 @@
 // Read-only employee catalogue and private image URL; admin changes require a
 // one-use OTP stored separately. No order, payment-status, stock or invoice writes.
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import {budgetError,canReadOrders,edgeBudgetStatus} from '../_shared/kinto-g16-request-guards-v1.mjs';
 const bucket = 'kinto-g16-card-images-v1';
 const maxBytes = 204800;
 const maxRequestBytes = 280000;
@@ -84,9 +85,18 @@ Deno.serve(async request=>{
  try{
   const body=await readBody(request);
   const action=String(body?.action||'');
-  const session=String(body?.session_token||'');
-  if(session.length<20||session.length>512)return reply(401,{ok:false,error:'SESSION_INVALID'});
+  const session=body?.session_token;
+  if(typeof session!=='string'||session.length<20||session.length>512)return reply(401,{ok:false,error:'SESSION_INVALID'});
+  const globalBudget=await edgeBudgetStatus(sb,'images');
+  if(globalBudget)return reply(globalBudget,budgetError(globalBudget));
   if(action==='employee_cards'||action==='employee_image'){
+   const {data:identity,error:identityError}=await sb.rpc('employee_session_identity_v143',{p_session_token:session});
+   if(identityError||identity?.ok!==true||!['employee','موظف'].includes(String(identity.employee?.role||'').trim().toLowerCase()))
+    return reply(403,{ok:false,error:'EMPLOYEE_DENIED'});
+   if(!canReadOrders(identity.employee?.permissions))
+    return reply(403,{ok:false,error:'ORDER_PERMISSION_DENIED'});
+   const actorBudget=await edgeBudgetStatus(sb,'images',String(identity.employee?.id??''));
+   if(actorBudget)return reply(actorBudget,budgetError(actorBudget));
    const {data,error}=await sb.rpc('kinto_g16_employee_card_catalogue_v1',{p_employee_session_token:session});
    if(error||data?.ok!==true)return reply(403,{ok:false,error:'EMPLOYEE_DENIED'});
    const cards=Array.isArray(data.cards)?data.cards:[];
@@ -107,7 +117,8 @@ Deno.serve(async request=>{
   if(!['admin_request_image_otp','admin_commit_image','admin_image'].includes(action))return reply(400,{ok:false,error:'INVALID_ACTION'});
   const {data:admin,error:ae}=await sb.rpc('admin_session_identity_v147',{p_session_token:session});
   if(ae||admin?.ok!==true)return reply(403,{ok:false,error:'ADMIN_DENIED'});
-  const adminId=String(admin?.admin?.id||'');
+  const actorBudget=await edgeBudgetStatus(sb,'images',String(admin?.admin?.id??''));
+  if(actorBudget)return reply(actorBudget,budgetError(actorBudget));
   const methodId=String(body?.method_id||'');
   if(!uuid.test(methodId))return reply(400,{ok:false,error:'INVALID_METHOD'});
   const {data:method,error:me}=await sb.from('kinto_payment_methods_g16')
@@ -126,17 +137,18 @@ Deno.serve(async request=>{
   if(action==='admin_request_image_otp'){
    const resend=Deno.env.get('RESEND_API_KEY'),email=Deno.env.get('KINTO_SECURITY_EMAIL');
    if(!resend||!email)return reply(503,{ok:false,error:'SECURITY_MAIL_UNCONFIGURED'});
-   const since=new Date(Date.now()-15*60*1000).toISOString();
-   const {count,error:ce}=await sb.from('kinto_g16_card_image_challenges_v1')
-     .select('id',{count:'exact',head:true}).eq('admin_id',adminId).gte('created_at',since);
-   if(ce)return reply(503,{ok:false,error:'CHALLENGE_BACKEND_UNAVAILABLE'});
-   if((count||0)>=3)return reply(429,{ok:false,error:'OTP_RATE_LIMIT'});
-   const code=newCode(),codeHash=await digest(code+key);
-   const {data:challenge,error:ie}=await sb.from('kinto_g16_card_image_challenges_v1')
-     .insert({admin_id:adminId,method_id:methodId,make_default:body.make_default===true,
-       code_hash:codeHash,expires_at:new Date(Date.now()+10*60*1000).toISOString()})
-     .select('id').single();
-   if(ie||!challenge)return reply(500,{ok:false,error:'CHALLENGE_CREATE_FAILED'});
+   const code=newCode();
+   const {data:challenge,error:reservationError}=await sb.rpc('kinto_g16_reserve_image_otp_v1',{
+    p_admin_session_token:session,p_method_id:methodId,p_code_hash:await digest(code+key)
+   });
+   if(reservationError||!challenge)return reply(503,{ok:false,error:'CHALLENGE_BACKEND_UNAVAILABLE'});
+   if(challenge.ok!==true){
+    if(challenge.error==='OTP_RATE_LIMIT')return reply(429,{ok:false,error:'OTP_RATE_LIMIT'});
+    return reply(403,{ok:false,error:'CHALLENGE_CREATE_DENIED'});
+   }
+   const challengeId=challenge.challenge_id;
+   if(typeof challengeId!=='string'||!uuid.test(challengeId))
+    return reply(503,{ok:false,error:'CHALLENGE_BACKEND_UNAVAILABLE'});
    const mail=await fetch('https://api.resend.com/emails',{method:'POST',
     headers:{Authorization:'Bearer '+resend,'Content-Type':'application/json'},
     body:JSON.stringify({from:'KINTO Security <onboarding@resend.dev>',to:[email],
@@ -144,10 +156,10 @@ Deno.serve(async request=>{
       html:'<div dir="rtl" style="font-family:Arial"><h2>KINTO</h2><p>رمز تغيير صورة بطاقة التحويل/اختيار البطاقة الافتراضية:</p><h1>'+code+'</h1><p>صالح لمدة 10 دقائق ولمرة واحدة.</p></div>'})});
    if(!mail.ok){
     await sb.from('kinto_g16_card_image_challenges_v1')
-     .update({consumed_at:new Date().toISOString()}).eq('id',challenge.id);
+     .update({consumed_at:new Date().toISOString()}).eq('id',challengeId);
     return reply(502,{ok:false,error:'SECURITY_EMAIL_FAILED'});
    }
-   return reply(200,{ok:true,challenge_id:challenge.id,expires_in_seconds:600});
+   return reply(200,{ok:true,challenge_id:challengeId,expires_in_seconds:600});
   }
   const challengeId=String(body.challenge_id||''),otp=String(body.code||'');
   if(!uuid.test(challengeId)||!/^[0-9]{6}$/.test(otp))return reply(400,{ok:false,error:'INVALID_CHALLENGE_INPUT'});

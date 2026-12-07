@@ -1,21 +1,15 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
+const guards=require('../supabase/functions/_shared/kinto-g16-request-guards-v1.mjs');
+const {stripTypeScriptTypes}=require('node:module');
 const source=fs.readFileSync(path.join(__dirname,'../supabase/functions/kinto-g16-employee-order-context-read-v1/index.ts'),'utf8');
 function boot(){
- const js=source.replace(/^import .*;\s*/m,'')
-  .replace('function output(status:number,data:unknown,origin:string)','function output(status,data,origin)')
-  .replace('function validCustomerId(v:unknown)','function validCustomerId(v)')
- .replace('function canReadOrders(raw:unknown)','function canReadOrders(raw)')
- .replace('let value:unknown=raw;','let value=raw;')
- .replace('const p=value as Record<string,unknown>;','const p=value;')
-  .replace('const headers:Record<string,string>','const headers')
-  .replace('let body:Record<string,unknown>;','let body;')
-  .replace('const value:unknown','const value')
-  .replace('body=value as Record<string,unknown>;','body=value;');
+ const js=stripTypeScriptTypes(source.replace(/^import .*;\n/gm,''));
  let handler,enabled=false,role='employee',orderStatus='تمت الموافقة - بانتظار الدفع',reads=0,
  permissions=undefined,
  customerId='99999999-2222-3333-4444-555555555555';
- let emergencyStop='false';
+ let emergencyStop='false',denyBudget=undefined,rateError=false;
+ const budgets=[];
  let pilotEmployee='',pilotOrder='';
  const origin='https://shopkinto.com',id='11111111-2222-3333-4444-555555555555';
  class ResponseMock{constructor(body,opts){this.body=body;this.status=opts.status}}
@@ -31,12 +25,18 @@ function boot(){
     customer_id:customerId,status:orderStatus,currency:'IQD',
     delivery_payment_type:'cod_full'},error:null}}};
  }};
- new Function('Deno','createClient','Response',js)(deno,()=>sb,ResponseMock);
+ const verifyIdentity=sb.rpc;
+ sb.rpc=async(name,args)=>{
+  if(name!=='kinto_g16_take_edge_budget_v1')return verifyIdentity(name,args);
+  budgets.push(args);
+  return {data:args.p_actor!==denyBudget,error:rateError?{}:null};
+ };
+ new Function('Deno','createClient','Response',...Object.keys(guards),js)(deno,()=>sb,ResponseMock,...Object.values(guards));
  const request=(at=origin)=>({method:'POST',headers:{get(k){return k==='origin'?at:null}},
   text:async()=>JSON.stringify({action:'read_approved_order_context',
    session_token:'x'.repeat(40),order_id:id})});
  return {call:at=>handler(request(at)),enable(){enabled=true},setRole:v=>{role=v},
-  setStatus:v=>{orderStatus=v},setCustomerId:v=>{customerId=v},setPermissions:v=>{permissions=v},setEmergencyStop:value=>{emergencyStop=value},setPilotEmployee:v=>{pilotEmployee=v},setPilotOrder:v=>{pilotOrder=v},reads:()=>reads};
+  setStatus:v=>{orderStatus=v},setCustomerId:v=>{customerId=v},setPermissions:v=>{permissions=v},setEmergencyStop:value=>{emergencyStop=value},setBudgetDeny:value=>{denyBudget=value},setBudgetError:()=>{rateError=true},budgets:()=>budgets,setPilotEmployee:v=>{pilotEmployee=v},setPilotOrder:v=>{pilotOrder=v},reads:()=>reads};
 }
 test('disabled by default; no DB read',async()=>{
  const r=boot();assert.equal((await r.call()).status,503);assert.equal(r.reads(),0);
@@ -115,4 +115,14 @@ test('G16 pilot rejects unapproved order before checking session or reading rows
  assert.equal(result.status,403);
  assert.equal(JSON.parse(result.body).error,'PILOT_SCOPE_DENIED');
  assert.equal(h.reads(),0);
+});
+
+test('global and verified-actor budgets reject overlimit and fail closed',async()=>{
+ for(const actor of [null,'employee-fixture']){
+  const env=boot();env.enable();env.setBudgetDeny(actor);
+  assert.equal((await env.call()).status,429);
+  assert.deepEqual(env.budgets().map(entry=>entry.p_actor),actor===null?[null]:[null,actor]);
+ }
+ const env=boot();env.enable();env.setBudgetError();
+ assert.equal((await env.call()).status,503);
 });

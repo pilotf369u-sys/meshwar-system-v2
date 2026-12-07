@@ -1,6 +1,7 @@
 // KINTO G16 employee bank instructions — usable read-only service / REVIEW ONLY.
 // Verifies the order and admin-approved destination for messages only.
 import {createClient} from 'npm:@supabase/supabase-js@2';
+import {budgetError,canReadOrders,edgeBudgetStatus} from '../_shared/kinto-g16-request-guards-v1.mjs';
 const origins=(Deno.env.get('KINTO_G16_INSTRUCTIONS_ALLOWED_ORIGINS')||'')
  .split(',').map(x=>x.trim()).filter(Boolean);
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -11,19 +12,7 @@ function validCustomerId(v:unknown){
  return typeof v==='string'&&v.length>0&&v.length<=128&&
   v.trim().length>0&&!/[\u0000-\u001f\u007f]/.test(v);
 }
-// Match the existing employee dashboard's orders/manage_orders capability.
-// A malformed permissions object fails closed; legacy absent permissions retain
-// the dashboard's default order access. No browser-supplied permission is used.
-function canReadOrders(raw:unknown){
- if(raw==null||raw==='')return true;
- let value:unknown=raw;
- if(typeof value==='string'){
-  try{value=JSON.parse(value)}catch{return false}
- }
- if(!value||typeof value!=='object'||Array.isArray(value))return false;
- const p=value as Record<string,unknown>;
- return p.orders!==false&&p.manage_orders!==false;
-}
+
 const statusAllowed=new Set(['تمت الموافقة - بانتظار الدفع','تمت الموافقة']);
 const modeTypes:Record<string,string>={
  card_full:'paid_prepaid',goods_now_shipping_cod:'product_paid_delivery_cod',full_cod:'cod_full'
@@ -73,6 +62,9 @@ Deno.serve(async req=>{
   return reply(403,{ok:false,error:'PILOT_SCOPE_DENIED'},origin);
  const sb=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
  try{
+  const globalBudget=await edgeBudgetStatus(sb,'instructions');
+  if(globalBudget)return reply(globalBudget,budgetError(globalBudget),origin);
+
   const {data:actor,error:ae}=await sb.rpc('employee_session_identity_v143',{p_session_token:session});
   if(ae||actor?.ok!==true||!['employee','موظف'].includes(String(actor?.employee?.role||'').trim().toLowerCase()))
    return reply(403,{ok:false,error:'EMPLOYEE_DENIED'},origin);
@@ -82,18 +74,20 @@ Deno.serve(async req=>{
    return reply(403,{ok:false,error:'PILOT_EMPLOYEE_DENIED'},origin);
   if(!canReadOrders(actor?.employee?.permissions))
    return reply(403,{ok:false,error:'ORDER_PERMISSION_DENIED'},origin);
+  const actorBudget=await edgeBudgetStatus(sb,'instructions',String(actor?.employee?.id??''));
+  if(actorBudget)return reply(actorBudget,budgetError(actorBudget),origin);
   const {data:order,error:oe}=await sb.from('orders')
    .select('id,order_code,status,customer_id,delivery_payment_type')
    .eq('id',orderId).maybeSingle();
   if(oe)return reply(503,{ok:false,error:'ORDER_READ_UNAVAILABLE'},origin);
-  if(!order)return reply(404,{ok:false,error:'ORDER_NOT_AVAILABLE'},origin);
+  if(!order||order.id!==orderId)return reply(404,{ok:false,error:'ORDER_NOT_AVAILABLE'},origin);
   if(!statusAllowed.has(String(order.status||'').trim())||
    !validCustomerId(order.customer_id)||!code.test(String(order.order_code||''))||
    order.delivery_payment_type!==modeTypes[mode])
    return reply(409,{ok:false,error:'ORDER_NOT_ELIGIBLE'},origin);
   if(mode==='full_cod'){
    if(body.card_id!=null&&body.card_id!=='')return reply(400,{ok:false,error:'CARD_NOT_ALLOWED'},origin);
-   return reply(200,{ok:true,orderCode:order.order_code,customerId:order.customer_id,mode,
+   return reply(200,{ok:true,orderId:order.id,orderCode:order.order_code,customerId:order.customer_id,mode,
     message:'تم اختيار الدفع الكامل عند الباب.',
     requiresEmployeeSend:true,paymentConfirmed:false,changesOrder:false});
   }
@@ -111,7 +105,7 @@ Deno.serve(async req=>{
   const recipient=clean(card.recipient_name,100),account=clean(card.account_reference,150);
   const msg='البطاقة المعتمدة: '+label+' — '+bank+'\n'+
    'اسم الحساب: '+recipient+'\nرقم التحويل: '+account+'\n\n'+reassurance;
-  return reply(200,{ok:true,orderCode:order.order_code,customerId:order.customer_id,mode,
+  return reply(200,{ok:true,orderId:order.id,orderCode:order.order_code,customerId:order.customer_id,mode,
    card:{id:card.id,label,provider:bank,recipient_name:recipient,account_reference:account,
     method_type:'manual',is_enabled:true,destination_verified_at:card.destination_verified_at},
    message:msg,

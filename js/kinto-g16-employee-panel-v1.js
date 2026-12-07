@@ -124,11 +124,16 @@
   };
   async function readInvoiceTotal({orderId,orderCode,customerId,mode}){
    const sb=await ensureEmployeeSupabase();
-   const {data:order,error}=await sb.from('orders').select('*').eq('id',orderId).maybeSingle();
-   const matchesContext=()=>order?.id===orderId&&order.order_code===orderCode&&order.customer_id===customerId&&
-    ['تمت الموافقة - بانتظار الدفع','تمت الموافقة'].includes(String(order.status||'').trim())&&
-    modeFor(order.delivery_payment_type)===mode;
-   if(error||!matchesContext())throw Error('APPROVED_INVOICE_UNAVAILABLE');
+   const lookup=()=>sb.from('orders').select('*').eq('id',orderId).maybeSingle();
+   const {data:order,error}=await lookup();
+   const matchesContext=row=>row?.id===orderId&&row.order_code===orderCode&&row.customer_id===customerId&&
+    ['تمت الموافقة - بانتظار الدفع','تمت الموافقة'].includes(String(row.status||'').trim())&&
+    modeFor(row.delivery_payment_type)===mode;
+   if(error||!matchesContext(order))throw Error('APPROVED_INVOICE_UNAVAILABLE');
+   const fields=Object.keys(order).sort();
+   const snapshot=row=>JSON.stringify(fields.map(key=>row[key]));
+   const original=snapshot(order);
+   const invoiceOrder=structuredClone(order);
 
    // Capture the shared invoice output without opening a window or running its scripts.
    const markup=el('template');
@@ -137,8 +142,11 @@
     write(html){markup.innerHTML=html},
     close(){}
    }};
-   const page=await root.KintoBundleV93?.printInvoice(order,{invoiceWindow});
-   if(!matchesContext())throw Error('APPROVED_INVOICE_UNAVAILABLE');
+   const page=await root.KintoBundleV93?.printInvoice(invoiceOrder,{invoiceWindow});
+   const latest=await lookup();
+   if(latest.error||!matchesContext(latest.data)||!matchesContext(invoiceOrder)||
+    snapshot(invoiceOrder)!==original||snapshot(latest.data)!==original)
+    throw Error('APPROVED_INVOICE_CHANGED_DURING_PREPARATION');
    const row=markup.content.querySelector('main.invoice .totals .grand');
    if(!page||page._invoiceErrorV58||row?.querySelector('span')?.textContent.trim()!=='الإجمالي')
     throw Error('APPROVED_INVOICE_TOTAL_UNAVAILABLE');
@@ -220,23 +228,25 @@
   });
   function refreshButtons(){prepare.disabled=!orders.some(x=>String(x.id)===orderSelect.value)||(!approvedCardId()&&modeFor(orders.find(x=>String(x.id)===orderSelect.value)?.delivery_payment_type)!=='full_cod')}
   async function currentConfirmed(){
-   if(!last)throw Error('NO_PREPARED_INSTRUCTIONS');
+   const prepared=last;
+   if(!prepared)throw Error('NO_PREPARED_INSTRUCTIONS');
    const order=orders.find(x=>String(x.id)===orderSelect.value);
-   if(!order)throw Error('ORDER_MISSING');
+   if(!order||String(order.id)!==prepared.orderId)throw Error('ORDER_MISSING');
    const sb=await ensureEmployeeSupabase();
    const fresh=await root.KintoG16EmployeeInstructionsReadV1.prepare({
     invoke:sb.functions.invoke.bind(sb.functions),
     employeeSessionToken:employeeChatTokenV61(),orderId:String(order.id),
     mode:modeFor(order.delivery_payment_type),
-    cardId:last.mode==='full_cod'?null:approvedCardId(),readInvoiceTotal
+    cardId:prepared.mode==='full_cod'?null:approvedCardId(),readInvoiceTotal
    });
-   const identity=x=>JSON.stringify({orderCode:x.orderCode,customerId:x.customerId,mode:x.mode,
+   const identity=x=>JSON.stringify({orderId:x.orderId,orderCode:x.orderCode,customerId:x.customerId,mode:x.mode,
     total:x.total,
     cardId:x.card?.id,recipient:x.card?.recipient_name,
     account:x.card?.account_reference,label:x.card?.label,
     bank:x.card?.provider,verifiedAt:x.card?.destination_verified_at,
     message:x.message});
-   if(identity(fresh)!==identity(last)){
+   if(prepared!==last)throw Error('INSTRUCTIONS_STALE_PREPARE_AGAIN');
+   if(identity(fresh)!==identity(prepared)){
     clear();throw Error('INSTRUCTIONS_STALE_PREPARE_AGAIN');
    }
    return fresh;
@@ -246,8 +256,9 @@
    send.disabled=true;
    try{
     const fresh=await currentConfirmed();
-    const order=orders.find(o=>String(o.id)===orderSelect.value);
-    if(!order||!root.confirm('تأكيد إرسال تعليمات التسديد للعميل '+fresh.orderCode+'؟'))return;
+    const order=orders.find(o=>String(o.id)===fresh.orderId&&o.customer_id===fresh.customerId);
+    if(!order)throw Error('APPROVED_ORDER_CUSTOMER_UNAVAILABLE');
+    if(!root.confirm('تأكيد إرسال تعليمات التسديد للعميل '+fresh.orderCode+'؟'))return;
     if(channel.value==='whatsapp'){
      const phone=String(order._customer_phone||order.customer_phone||'').replace(/[^0-9]/g,'');
      if(phone.length<10||phone.length>15)throw Error('CUSTOMER_PHONE_UNAVAILABLE');

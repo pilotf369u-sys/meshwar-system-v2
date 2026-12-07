@@ -263,3 +263,46 @@ affected function's entrypoint. Restore the three previous version-1 sources
 for rollback, and remove the new admin endpoint only if it was introduced by
 this release. Keep the existing rollback branches and SQL files intact. No
 rollback step needs to delete an image, change a table, or publish Hostinger.
+
+## Final hardening — review only
+
+The pre-change checkpoint is commit **5d9449a1**, also tagged locally as
+**g16-before-final-hardening-5d9449a1**. The new SQL and its rollback are
+**sql/kinto-g16-final-hardening-v1.additive.review.sql** and
+**sql/kinto-g16-final-hardening-v1.rollback.review.sql**. The Edge build
+fails closed if the shared budget RPC is unavailable. Apply review SQL only
+after explicit approval and before enabling the hardened Edge build. To revert,
+stop the four functions, restore their previous sources, then review the
+additive rollback. It preserves existing card images, OTP history and functions.
+
+The OTP reservation locks on the verified administrator and atomically reserves
+at most three challenges in any 15-minute period. A failed email delivery
+still counts as a reservation. Existing challenge checks preserve the 10-minute
+expiry, five failed attempts and atomic single-use commit.
+
+Each endpoint has a shared one-minute envelope covering authentication attempts
+and an independent allowance per verified account. Images allow 180 requests
+per endpoint and 30 per account per minute. Each of the other three endpoints
+allows 600 per endpoint and 60 per account per minute. Replicas use the same
+database counters. The limits do not trust caller-supplied IP headers. The
+global envelope can temporarily affect legitimate callers during sustained
+abuse. It is an application budget, not a substitute for an upstream flood
+filter. The existing emergency switch remains effective before any database call.
+
+Transfer instructions bind the verified server response to the selected order
+ID. The panel checks the order ID, code, customer, eligible status and payment
+mode before and after rendering. It rereads the row to detect changes during
+preparation and compares newly prepared instructions with the previous preview
+before copy or send. The value is copied directly from the existing invoice
+renderer. Editing the preview textarea does not change the outgoing message.
+A browser extension or modified JavaScript can still tamper with the renderer,
+network or existing messaging channel. The server verifies order/customer
+context and authorized card, but does not verify or attest the displayed
+invoice amount. The check cannot guarantee that data stays unchanged after
+the last read.
+
+PostgreSQL concurrency and rollback tests use a fresh, disposable local database
+named **g16_hardening_test** on **127.0.0.1**, with the Node **pg** library
+available and its URL supplied as **G16_LOCAL_POSTGRES_URL**. Run
+**node --test tests/kinto-g16-final-hardening-postgres.test.cjs**. The fixture
+creates its own schema objects and roles in the temporary PostgreSQL cluster.

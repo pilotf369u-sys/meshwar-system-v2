@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {prepare,copy,endpoint}=require('../js/kinto-g16-employee-instructions-read-v1.js');
 const id='11111111-2222-3333-4444-555555555555',cardId='22222222-3333-4444-5555-666666666666';
 const total='14,001.05 USD + 8,000 IQD';
-const baseReply=()=>({ok:true,orderCode:'KN-000160',customerId:'customer-fixture',mode:'card_full',
+const baseReply=()=>({ok:true,orderId:id,orderCode:'KN-000160',customerId:'customer-fixture',mode:'card_full',
  message:'الحساب: ACCOUNT123',
  card:{id:cardId,account_reference:'ACCOUNT123',recipient_name:'KINTO'},
  requiresEmployeeSend:true,paymentConfirmed:false,changesOrder:false});
@@ -38,7 +38,7 @@ test('reject missing invoice text and invalid server context',async()=>{
  for(const total of [null,'',4000]){
   await assert.rejects(()=>prepare(input({readInvoiceTotal:async()=>total})),/APPROVED_INVOICE_TOTAL_UNAVAILABLE/);
  }
- for(const patch of [{mode:'goods_now_shipping_cod'},{paymentConfirmed:true},{changesOrder:true}]){
+ for(const patch of [{mode:'goods_now_shipping_cod'},{orderId:cardId},{paymentConfirmed:true},{changesOrder:true}]){
   await assert.rejects(()=>prepare(input({invoke:async()=>({data:{...baseReply(),...patch},error:null})})));
  }
 });
@@ -46,4 +46,11 @@ test('client rejects mismatched bank account id from server response',async()=>{
  await assert.rejects(()=>prepare(input({invoke:async()=>({data:{
   ...baseReply(),card:{id:'not-approved',account_reference:'OTHER'}
  },error:null})})),/CARD_ACCOUNT_MISMATCH/);
+});
+
+test('a forged amount returned in an unexpected API field cannot replace the invoice text',async()=>{
+ const forged={...baseReply(),total:'1 IQD',amountMinor:1};
+ const result=await prepare(input({invoke:async()=>({data:forged,error:null})}));
+ assert.equal(result.total,total);
+ assert.ok(result.message.includes('الإجمالي: '+total));
 });

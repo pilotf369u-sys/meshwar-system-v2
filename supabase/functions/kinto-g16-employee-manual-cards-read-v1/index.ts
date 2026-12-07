@@ -2,21 +2,10 @@
 // REVIEW ONLY — NOT DEPLOYED. Reads existing G16 rows, needs NO SQL migration.
 // Completely separate from current production Edge functions/payment workflows.
 import {createClient} from 'npm:@supabase/supabase-js@2';
+import {budgetError,canReadOrders,edgeBudgetStatus} from '../_shared/kinto-g16-request-guards-v1.mjs';
 const allowed=(Deno.env.get('KINTO_G16_CARDS_ALLOWED_ORIGINS')||'')
  .split(',').map(x=>x.trim()).filter(Boolean);
-// Match the existing employee dashboard's orders/manage_orders capability.
-// A malformed permissions object fails closed; legacy absent permissions retain
-// the dashboard's default order access. No browser-supplied permission is used.
-function canReadOrders(raw:unknown){
- if(raw==null||raw==='')return true;
- let value:unknown=raw;
- if(typeof value==='string'){
-  try{value=JSON.parse(value)}catch{return false}
- }
- if(!value||typeof value!=='object'||Array.isArray(value))return false;
- const p=value as Record<string,unknown>;
- return p.orders!==false&&p.manage_orders!==false;
-}
+
 function response(status:number,body:unknown,origin:string){
  const headers:Record<string,string>={
   'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin',
@@ -56,6 +45,9 @@ Deno.serve(async req=>{
   return response(401,{ok:false,error:'EMPLOYEE_SESSION_REQUIRED'},origin);
  const sb=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
  try{
+  const globalBudget=await edgeBudgetStatus(sb,'cards');
+  if(globalBudget)return response(globalBudget,budgetError(globalBudget),origin);
+
   // Existing v143 checks expiration/revocation/disabled employee server-side.
   const {data:identity,error:sessionError}=await sb.rpc('employee_session_identity_v143',{
    p_session_token:token
@@ -69,6 +61,8 @@ Deno.serve(async req=>{
    return response(403,{ok:false,error:'PILOT_EMPLOYEE_DENIED'},origin);
   if(!canReadOrders(identity?.employee?.permissions))
    return response(403,{ok:false,error:'ORDER_PERMISSION_DENIED'},origin);
+  const actorBudget=await edgeBudgetStatus(sb,'cards',String(identity?.employee?.id??''));
+  if(actorBudget)return response(actorBudget,budgetError(actorBudget),origin);
   const {data:rows,error:dbError}=await sb.from('kinto_payment_methods_g16')
    .select('id,method_type,label,provider,recipient_name,account_reference,instructions,is_enabled,destination_verified_at,created_at')
    .eq('method_type','manual').eq('is_enabled',true)

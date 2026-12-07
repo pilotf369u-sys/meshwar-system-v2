@@ -31,7 +31,7 @@ if(practical)Object.assign(cloudOrders[0],{currency:'IQD',external_shipping_fee:
  delivery_fee:4000,shipping_company_name:'شركة اختبار',_kintoCustomerLoaded:true});
 function can(permission){return permission==='orders'&&!location.search.includes('denyOrders=1')}
 window.KintoAttachmentAccessV1={async upload(sb,file,scope,customer){if(scope!=='chat')throw Error('WRONG_ATTACHMENT_SCOPE');window.__g16Test.uploaded={name:file.name,type:file.type,customer};return practical?signedImage:'https://chat.example.test/card.webp'}};
-window.__g16Test={total:'233,001 IQD',label:'الإجمالي',invocations:[],chat:[]};
+window.__g16Test={orderReads:0,patchOnRead:null,total:'233,001 IQD',label:'الإجمالي',invocations:[],chat:[]};
 window.KintoBundleV93={async printInvoice(order,{invoiceWindow}){
  if(order.id!==cloudOrders[0].id)throw Error('WRONG_INVOICE_ORDER');
  const {total,label}=window.__g16Test;
@@ -46,7 +46,11 @@ async function ensureEmployeeSupabase(){
    return {select(){return this},eq(field,id){
     if(field!=='id'||id!==cloudOrders[0].id)throw Error('WRONG_ORDER');
     return this;
-   },async maybeSingle(){return {data:{...cloudOrders[0],total_price:practical?175001:1},error:null}}};
+   },async maybeSingle(){
+    window.__g16Test.orderReads++;
+    const patch=window.__g16Test.patchOnRead;
+    return {data:{...cloudOrders[0],total_price:practical?175001:1,...(patch?.read===window.__g16Test.orderReads?patch.fields:{})},error:null};
+   }};
   },
   functions:{
    invoke:async(name,request)=>{
@@ -73,7 +77,7 @@ async function ensureEmployeeSupabase(){
     }]},error:null};
     if(name==='kinto-g16-employee-instructions-read-v1'){
      const account='TEST-12345';
-     return {data:{ok:true,orderCode:'KN-000160',customerId:'customer-fixture',mode:b.mode,
+     return {data:{ok:true,orderId:cloudOrders[0].id,orderCode:'KN-000160',customerId:'customer-fixture',mode:b.mode,
       message:'الحساب '+account,
       card:{id:'${CARD}',method_type:'manual',is_enabled:true,provider:'مصرف تجريبي',
        label:'بطاقة معتمدة للتجربة',recipient_name:'مستفيد تجريبي',account_reference:account,
@@ -166,6 +170,7 @@ test('freshness gate blocks sending if displayed invoice total changes',async({p
 test('internal chat sends approved instructions with the admin card image and never confirms payment',async({page})=>{
  await openPanel(page);
  await page.getByRole('button',{name:'عرض رسالة الدفع'}).click();
+ await page.locator('textarea').evaluate(node=>{node.value='الإجمالي: 1 IQD'});
  await page.getByRole('combobox',{name:'قناة إرسال تعليمات الدفع'}).selectOption('internal_chat');
  page.on('dialog',dialog=>dialog.accept());
  await page.getByRole('button',{name:'إرسال تعليمات الدفع للعميل'}).click();
@@ -253,3 +258,18 @@ test('practical preview uploads and changes the admin image, then sends the exac
  await expect(page.getByAltText('البطاقة المرفقة في دردشة الاختبار')).toHaveJSProperty('naturalWidth',1200);
  expect(await page.evaluate(()=>window.__g16Test.chat.map(row=>row.name))).toEqual(['employee_chat_send_v61']);
 });
+
+for(const [name,fields,read] of [
+ ['order',{id:'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'},1],
+ ['customer',{customer_id:'other-customer'},1],
+ ['amount during rendering',{total_price:2},2],
+ ['customer during rendering',{customer_id:'other-customer'},2]
+]){
+ test('rejects swapped '+name,async({page})=>{
+  await openPanel(page);
+  await page.evaluate(patch=>{window.__g16Test.patchOnRead=patch},{read,fields});
+  await page.getByRole('button',{name:'عرض رسالة الدفع'}).click();
+  await expect(page.getByText(/APPROVED_INVOICE_(UNAVAILABLE|CHANGED_DURING_PREPARATION)/)).toBeVisible();
+  await expect(page.getByRole('button',{name:'إرسال تعليمات الدفع للعميل'})).toBeDisabled();
+ });
+}

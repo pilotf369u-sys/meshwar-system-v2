@@ -21,7 +21,7 @@
   if(mode!=='full_cod'&&(!cardId||!uuid.test(cardId)))throw Error('VERIFIED_CARD_ID_REQUIRED');
   const {data,error}=await input.invoke(endpoint,{body:{action:'prepare_manual_instructions',
    session_token:token,order_id:orderId,mode,card_id:cardId}});
-  if(error||data?.ok!==true||data.mode!==mode||
+  if(error||data?.ok!==true||data.mode!==mode||data.orderId!==orderId||
    data.requiresEmployeeSend!==true||data.paymentConfirmed!==false||data.changesOrder!==false||
    typeof data.message!=='string'||!data.message.trim()||data.message.length>3500||
    !/^(?:KN|MW)-[0-9]{4,12}$/.test(String(data.orderCode||'')))
@@ -40,7 +40,7 @@
   const message=['KINTO | تعليمات الطلب '+data.orderCode,'الإجمالي: '+total,data.message,
    'أجرة التوصيل الداخلي تُدفع عند الاستلام، حسب الأجور المتعارف عليها.'].join('\n');
   return Object.freeze({
-   message,orderCode:data.orderCode,customerId,mode,total,
+   message,orderId,orderCode:data.orderCode,customerId,mode,total,
    card:mode==='full_cod'?null:Object.freeze({...data.card}),
    employeeMustSend:true,amountIncluded:true,
    paymentConfirmed:false,changesInvoice:false,changesOrder:false

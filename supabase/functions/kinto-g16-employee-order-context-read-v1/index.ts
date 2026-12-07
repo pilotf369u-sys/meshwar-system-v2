@@ -3,22 +3,11 @@
 // This is NOT a final invoice quote; receiving this proof must NEVER enable
 // transferring an amount until a separately trusted invoice provider exists.
 import {createClient} from 'npm:@supabase/supabase-js@2';
+import {budgetError,canReadOrders,edgeBudgetStatus} from '../_shared/kinto-g16-request-guards-v1.mjs';
 const permittedOrigins=(Deno.env.get('KINTO_G16_ORDER_CONTEXT_ALLOWED_ORIGINS')||'')
  .split(',').map(x=>x.trim()).filter(Boolean);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// Match the existing employee dashboard's orders/manage_orders capability.
-// A malformed permissions object fails closed; legacy absent permissions retain
-// the dashboard's default order access. No browser-supplied permission is used.
-function canReadOrders(raw:unknown){
- if(raw==null||raw==='')return true;
- let value:unknown=raw;
- if(typeof value==='string'){
-  try{value=JSON.parse(value)}catch{return false}
- }
- if(!value||typeof value!=='object'||Array.isArray(value))return false;
- const p=value as Record<string,unknown>;
- return p.orders!==false&&p.manage_orders!==false;
-}
+
 const allowedStates=new Set(['تمت الموافقة - بانتظار الدفع','تمت الموافقة']);
 const currencies=new Set(['IQD','USD']);
 // Production orders.customer_id is TEXT; accept existing non-UUID IDs while
@@ -65,6 +54,9 @@ Deno.serve(async request=>{
   return output(403,{ok:false,error:'PILOT_SCOPE_DENIED'},origin);
  const sb=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
  try{
+  const globalBudget=await edgeBudgetStatus(sb,'order-context');
+  if(globalBudget)return output(globalBudget,budgetError(globalBudget),origin);
+
   const {data:actor,error:authError}=await sb.rpc('employee_session_identity_v143',{p_session_token:token});
   const role=String(actor?.employee?.role||'').trim().toLowerCase();
   if(authError||actor?.ok!==true||!['employee','موظف'].includes(role))
@@ -75,11 +67,13 @@ Deno.serve(async request=>{
    return output(403,{ok:false,error:'PILOT_EMPLOYEE_DENIED'},origin);
   if(!canReadOrders(actor?.employee?.permissions))
    return output(403,{ok:false,error:'ORDER_PERMISSION_DENIED'},origin);
+  const actorBudget=await edgeBudgetStatus(sb,'order-context',String(actor?.employee?.id??''));
+  if(actorBudget)return output(actorBudget,budgetError(actorBudget),origin);
   const {data:order,error:orderError}=await sb.from('orders')
    .select('id,order_code,customer_id,status,currency,delivery_payment_type')
    .eq('id',orderId).maybeSingle();
   if(orderError)return output(503,{ok:false,error:'ORDER_READ_UNAVAILABLE'},origin);
-  if(!order)return output(404,{ok:false,error:'ORDER_NOT_FOUND'},origin);
+  if(!order||order.id!==orderId)return output(404,{ok:false,error:'ORDER_NOT_FOUND'},origin);
   const status=String(order.status||'').trim(),currency=String(order.currency||'').trim().toUpperCase();
   if(!allowedStates.has(status)||!currencies.has(currency)||!validCustomerId(order.customer_id))
    return output(409,{ok:false,error:'ORDER_NOT_ELIGIBLE'},origin);
