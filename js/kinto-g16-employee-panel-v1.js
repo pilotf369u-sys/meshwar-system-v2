@@ -44,7 +44,7 @@
  }
  function scripts(){
   const paths=['js/kinto-g16-verified-manual-cards-read-v1.js',
-   'js/kinto-g16-employee-instructions-read-v1.js',
+   'js/kinto-g16-employee-instructions-read-v1.js?v=20261207-invoice-total',
    'js/kinto-g16-destination-card-artwork-v1.js'];
   return paths.reduce((prior,src)=>prior.then(()=>new Promise((resolve,reject)=>{
    const script=el('script');script.src=src;script.onload=resolve;
@@ -122,10 +122,27 @@
    bankCard.hidden=true;facts.hidden=true;
    for(const entry of Object.values(fields)){entry.button.disabled=true;entry.value.textContent='—'}
   };
-  function displayAmount(value,currency){
-   if(!Number.isSafeInteger(value)||value<0||!['IQD','USD'].includes(currency))throw Error('INVALID_VERIFIED_AMOUNT');
-   return new Intl.NumberFormat('en-US',{minimumFractionDigits:currency==='USD'?2:0,
-    maximumFractionDigits:currency==='USD'?2:0}).format(currency==='USD'?value/100:value)+' '+currency;
+  async function readInvoiceTotal({orderId,orderCode,customerId,mode}){
+   const sb=await ensureEmployeeSupabase();
+   const {data:order,error}=await sb.from('orders').select('*').eq('id',orderId).maybeSingle();
+   const matchesContext=()=>order?.id===orderId&&order.order_code===orderCode&&order.customer_id===customerId&&
+    ['تمت الموافقة - بانتظار الدفع','تمت الموافقة'].includes(String(order.status||'').trim())&&
+    modeFor(order.delivery_payment_type)===mode;
+   if(error||!matchesContext())throw Error('APPROVED_INVOICE_UNAVAILABLE');
+
+   // Capture the shared invoice output without opening a window or running its scripts.
+   const markup=el('template');
+   const invoiceWindow={document:{
+    open(){markup.innerHTML=''},
+    write(html){markup.innerHTML=html},
+    close(){}
+   }};
+   const page=await root.KintoBundleV93?.printInvoice(order,{invoiceWindow});
+   if(!matchesContext())throw Error('APPROVED_INVOICE_UNAVAILABLE');
+   const row=markup.content.querySelector('main.invoice .totals .grand');
+   if(!page||page._invoiceErrorV58||row?.querySelector('span')?.textContent.trim()!=='الإجمالي')
+    throw Error('APPROVED_INVOICE_TOTAL_UNAVAILABLE');
+   return row.querySelector('b')?.textContent;
   }
   async function approvedCardImageFile(result){
    // Refresh the admin-approved card catalogue immediately before image fetch;
@@ -162,7 +179,7 @@
     fields.recipient.value.textContent=result.card.recipient_name;
     fields.account.value.textContent=result.card.account_reference;
    }
-   fields.amount.value.textContent=displayAmount(isCod?result.invoice.prepaidMinor:result.amountMinor,result.currency);
+   fields.amount.value.textContent=result.total;
    for(const [key,entry] of Object.entries(fields))entry.button.disabled=isCod&&key!=='amount';
   }
 
@@ -193,11 +210,11 @@
     const mode=modeFor(order.delivery_payment_type);
     const result=await root.KintoG16EmployeeInstructionsReadV1.prepare({
      invoke:sb.functions.invoke.bind(sb.functions),employeeSessionToken:token,
-     orderId:String(order.id),mode,cardId:mode==='full_cod'?null:approvedCardId()
+     orderId:String(order.id),mode,cardId:mode==='full_cod'?null:approvedCardId(),readInvoiceTotal
     });
     last=result;message.value=result.message;populate(result);copy.disabled=false;send.disabled=false;
     artwork.disabled=mode==='full_cod';
-    status.textContent='تم تجهيز التعليمات من الخادم فقط. الرجاء مراجعتها ثم نسخها. لا يوجد إرسال تلقائي.';
+    status.textContent='تم تجهيز التعليمات. راجعها قبل النسخ أو الإرسال.';
    }catch(e){status.textContent='تعذر التجهيز: '+String(e.message||e)}
    finally{refreshButtons()}
   });
@@ -211,12 +228,10 @@
     invoke:sb.functions.invoke.bind(sb.functions),
     employeeSessionToken:employeeChatTokenV61(),orderId:String(order.id),
     mode:modeFor(order.delivery_payment_type),
-    cardId:last.mode==='full_cod'?null:approvedCardId()
+    cardId:last.mode==='full_cod'?null:approvedCardId(),readInvoiceTotal
    });
    const identity=x=>JSON.stringify({orderCode:x.orderCode,customerId:x.customerId,mode:x.mode,
-    revision:x.invoice?.version,currency:x.currency,amount:x.amountMinor,
-    prepaid:x.invoice?.prepaidMinor,goods:x.invoice?.goodsMinor,
-    shipping:x.invoice?.deliveryDueMinor,
+    total:x.total,
     cardId:x.card?.id,recipient:x.card?.recipient_name,
     account:x.card?.account_reference,label:x.card?.label,
     bank:x.card?.provider,verifiedAt:x.card?.destination_verified_at,
@@ -277,7 +292,7 @@
     if(!last)return;
     try{
      const fresh=await currentConfirmed();
-     const copied=key==='amount'?displayAmount(fresh.mode==='full_cod'?fresh.invoice.prepaidMinor:fresh.amountMinor,fresh.currency):
+     const copied=key==='amount'?fresh.total:
       key==='recipient'?fresh.card?.recipient_name:fresh.card?.account_reference;
      if(typeof copied!=='string'||!copied||typeof navigator.clipboard?.writeText!=='function')
       throw Error('COPY_UNAVAILABLE');

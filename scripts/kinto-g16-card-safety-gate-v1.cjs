@@ -59,7 +59,7 @@ function run(){
   const original=cp.execFileSync('git',['show',ref+':employee-dashboard.html'],{
    cwd:root,encoding:'utf8',stdio:['ignore','pipe','pipe']});
   const current=fs.readFileSync(path.join(root,'employee-dashboard.html'),'utf8');
-  const suffix="\n<!-- G16 add-on: available on eligible rows for staff with order permission -->\n<script src=\"js/kinto-g16-employee-panel-v1.js?v=20261207-order-permission\" defer></script>\n";
+  const suffix="\n<!-- G16 add-on: available on eligible rows for staff with order permission -->\n<script src=\"js/kinto-g16-employee-panel-v1.js?v=20261207-invoice-total\" defer></script>\n";
   if(current!==original+suffix)throw Error('G16 altered protected employee dashboard beyond one optional script loader');
  }
 

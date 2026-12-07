@@ -7,7 +7,7 @@ let server,port;
 test.beforeAll(async()=>{
  server=http.createServer((req,res)=>{
   const pathname=String(new URL(req.url||'/','http://localhost').pathname);
-  if(pathname.startsWith('/js/kinto-g16-')&&pathname.endsWith('.js')){
+  if((pathname.startsWith('/js/kinto-g16-')&&pathname.endsWith('.js'))||pathname==='/js/kinto-bundle-ui-v93.js'){
    const source=path.join(root,pathname.slice(1));
    if(!source.startsWith(path.join(root,'js')+path.sep)){res.writeHead(403);res.end();return}
    try{res.writeHead(200,{'content-type':'application/javascript'});res.end(fs.readFileSync(source))}
@@ -21,10 +21,23 @@ let cloudOrders=[{id:'${ORDER}',order_code:'KN-000160',status:'تمت الموا
 let currentEmployee={id:'staff-fixture'};
 function can(permission){return permission==='orders'&&!location.search.includes('denyOrders=1')}
 window.KintoAttachmentAccessV1={async upload(sb,file,scope,customer){if(scope!=='chat')throw Error('WRONG_ATTACHMENT_SCOPE');window.__g16Test.uploaded={name:file.name,type:file.type,customer};return 'https://chat.example.test/card.webp'}};
-window.__g16Test={changed:false,invocations:[],chat:[]};
+window.__g16Test={total:'233,001 IQD',label:'الإجمالي',invocations:[],chat:[]};
+window.KintoBundleV93={async printInvoice(order,{invoiceWindow}){
+ if(order.id!==cloudOrders[0].id)throw Error('WRONG_INVOICE_ORDER');
+ const {total,label}=window.__g16Test;
+ invoiceWindow.document.write('<main class="invoice"><div class="totals"><div class="grand"><span>'+label+'</span><b>'+total+'</b></div></div></main>');
+ return invoiceWindow;
+}};
 function employeeChatTokenV61(){return 'x'.repeat(40)}
 async function ensureEmployeeSupabase(){
  return {
+  from(table){
+   if(table!=='orders')throw Error('WRONG_TABLE');
+   return {select(){return this},eq(field,id){
+    if(field!=='id'||id!==cloudOrders[0].id)throw Error('WRONG_ORDER');
+    return this;
+   },async maybeSingle(){return {data:{...cloudOrders[0],total_price:1},error:null}}};
+  },
   functions:{
    invoke:async(name,request)=>{
     const b=request.body;
@@ -35,17 +48,13 @@ async function ensureEmployeeSupabase(){
      destination_verified_at:'2026-11-27T10:00:00Z',image_available:true,image_url:'https://example.com/card.webp'
     }]},error:null};
     if(name==='kinto-g16-employee-instructions-read-v1'){
-     const amount=window.__g16Test.changed?240000:233000;
-     const account=window.__g16Test.changed?'ALTERED-ACCOUNT':'TEST-12345';
+     const account='TEST-12345';
      return {data:{ok:true,orderCode:'KN-000160',customerId:'customer-fixture',mode:b.mode,
-      message:'KINTO | تسديد الطلب KN-000160\\nالمبلغ المعتمد '+amount+' IQD\\nالحساب '+account,
+      message:'الحساب '+account,
       card:{id:'${CARD}',method_type:'manual',is_enabled:true,provider:'مصرف تجريبي',
        label:'بطاقة معتمدة للتجربة',recipient_name:'مستفيد تجريبي',account_reference:account,
        destination_verified_at:'2026-11-27T10:00:00Z'},
-      invoice:{orderCode:'KN-000160',version:'2026-11-27T10:00:00Z',currency:'IQD',
-       amountMinor:amount,prepaidMinor:amount,goodsMinor:218000,deliveryDueMinor:15000,
-       source:'server_readonly_v94_parity',serverVerified:true,orderEligible:true,mode:b.mode},
-      amountMinor:amount,currency:'IQD',amountIncluded:true,requiresEmployeeSend:true,
+      requiresEmployeeSend:true,
       paymentConfirmed:false,changesOrder:false},error:null};
     }
     return {error:{message:'UNKNOWN_ENDPOINT'},data:null};
@@ -84,7 +93,7 @@ test('employee sees one approved card and only message preview plus channel choi
  await expect(page.getByRole('combobox',{name:'قناة إرسال تعليمات الدفع'})).toBeVisible();
  await expect(page.locator('.g16controls button')).toHaveCount(4);
  await page.getByRole('button',{name:'عرض رسالة الدفع'}).click();
- await expect(page.locator('textarea')).toHaveValue(/233000 IQD/);
+ await expect(page.locator('textarea')).toHaveValue(/الإجمالي: 233,001 IQD/);
  await expect(page.locator('.g16bankcard')).toBeVisible();
  await expect(page.locator('.g16banknumber')).toHaveText('TEST-12345');
  await expect(page.locator('.g16bankcard img')).toHaveAttribute('src','https://example.com/card.webp');
@@ -95,10 +104,10 @@ test('employee sees one approved card and only message preview plus channel choi
  const download=await downloadPromise;
  expect(download.suggestedFilename()).toBe('KINTO-bank-card.webp');
 });
-test('freshness gate blocks sending if approved amount/account changes',async({page})=>{
+test('freshness gate blocks sending if displayed invoice total changes',async({page})=>{
  await openPanel(page);
  await page.getByRole('button',{name:'عرض رسالة الدفع'}).click();
- await page.evaluate(()=>{window.__g16Test.changed=true});
+ await page.evaluate(()=>{window.__g16Test.total='240,001 IQD'});
  await page.getByRole('combobox',{name:'قناة إرسال تعليمات الدفع'}).selectOption('internal_chat');
  page.on('dialog',dialog=>dialog.accept());
  await page.getByRole('button',{name:'إرسال تعليمات الدفع للعميل'}).click();
@@ -117,7 +126,27 @@ test('internal chat sends approved instructions with the admin card image and ne
  expect(sent).toHaveLength(1);
  expect(sent[0].name).toBe('employee_chat_send_v61');
  expect(sent[0].params.p_customer_id).toBe('customer-fixture');
- expect(sent[0].params.p_message).toMatch(/KN-000160/);
+ expect(sent[0].params.p_message).toContain('الإجمالي: 233,001 IQD');
+ expect(sent[0].params.p_message).toContain('أجرة التوصيل الداخلي تُدفع عند الاستلام، حسب الأجور المتعارف عليها.');
  expect(sent[0].params.p_file_url).toBe('https://chat.example.test/card.webp');
  expect(await page.evaluate(()=>window.__g16Test.uploaded)).toEqual({name:'KINTO-bank-card.webp',type:'image/webp',customer:'customer-fixture'});
+});
+test('a stock preview total cannot replace the approved invoice total',async({page})=>{
+ await openPanel(page);
+ await page.evaluate(()=>{window.__g16Test.label='الإجمالي حسب المتوفر حاليًا'});
+ await page.getByRole('button',{name:'عرض رسالة الدفع'}).click();
+ await expect(page.getByText(/APPROVED_INVOICE_TOTAL_UNAVAILABLE/)).toBeVisible();
+ await expect(page.getByRole('button',{name:'إرسال تعليمات الدفع للعميل'})).toBeDisabled();
+});
+test('uses the unchanged shared invoice renderer with intercepted reads',async({page})=>{
+ await page.route('https://*.supabase.co/**',route=>route.fulfill({json:[]}));
+ await openPanel(page);
+ await page.evaluate(()=>{
+  Object.assign(cloudOrders[0],{currency:'USD',external_shipping_fee:12.5,delivery_fee:4,
+   delivery_currency:'IQD',shipping_company_name:'شركة اختبار',_kintoCustomerLoaded:true});
+  window.KintoOrderDataSessionV1={fetch:async()=>new Response('[]',{status:200})};
+ });
+ await page.addScriptTag({url:'/js/kinto-bundle-ui-v93.js'});
+ await page.getByRole('button',{name:'عرض رسالة الدفع'}).click();
+ await expect(page.locator('textarea')).toHaveValue(/الإجمالي: 13\.5 USD \+ 4 IQD/);
 });

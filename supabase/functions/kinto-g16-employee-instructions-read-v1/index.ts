@@ -1,12 +1,8 @@
 // KINTO G16 employee bank instructions — usable read-only service / REVIEW ONLY.
-// Approved current order finance is projected server-side using the
-// conservative read-only V94 invoice-parity adapter. Unsupported cases block.
-// Employee manually copies/sends the verified text.
-// DOES NOT send automatically, modify checkout, mark paid, or deduct inventory.
+// Verifies the order and admin-approved destination for messages only.
 import {createClient} from 'npm:@supabase/supabase-js@2';
 // Intentionally hard-locked for initial production deployment; cannot be enabled by secrets.
 const deployLocked=true;
-import {derive} from '../_shared/kinto-g16-invoice-quote-v1.mjs';
 const origins=(Deno.env.get('KINTO_G16_INSTRUCTIONS_ALLOWED_ORIGINS')||'')
  .split(',').map(x=>x.trim()).filter(Boolean);
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -41,21 +37,6 @@ function reply(status:number,payload:unknown,origin:string){
   'Access-Control-Allow-Methods':'POST,OPTIONS'};
  if(origins.includes(origin))headers['Access-Control-Allow-Origin']=origin;
  return new Response(status===204?null:JSON.stringify(payload),{status,headers});
-}
-function formatted(amount:number,currency:string){
- return new Intl.NumberFormat('en-US',{
-  minimumFractionDigits:currency==='USD'?2:0,
-  maximumFractionDigits:currency==='USD'?2:0
- }).format(amount/(currency==='USD'?100:1))+' '+currency;
-}
-// Clarifications only: read verified invoice components, never add charges.
-function shippingClarification(quote:{externalShippingMinor:number,localDeliveryMinor:number}){
- const parts:string[]=[];
- if(quote.externalShippingMinor===0)
-  parts.push('الشحن الخارجي مسجل حالياً بقيمة صفر، وهذا لا يعني بالضرورة أنه مجاني؛ سيتم توضيح أجرته إذا انطبقت.');
- if(quote.mode==='goods_now_shipping_cod'||quote.localDeliveryMinor===0)
-  parts.push('أجرة التوصيل الداخلي تُدفع عند الاستلام، حسب الأجور المتعارف عليها.');
- return parts.length?'\n\n🚚 ملاحظة الشحن والتوصيل:\n'+parts.join('\n'):'';
 }
 function clean(v:unknown,max:number){
  if(typeof v!=='string'||!v.trim()||v.length>max||/[\u0000-\u001f\u007f]/.test(v))throw Error('INVALID_ACCOUNT_DATA');
@@ -105,26 +86,18 @@ Deno.serve(async req=>{
   if(!canReadOrders(actor?.employee?.permissions))
    return reply(403,{ok:false,error:'ORDER_PERMISSION_DENIED'},origin);
   const {data:order,error:oe}=await sb.from('orders')
-   .select('id,order_code,status,customer_id,currency,delivery_payment_type,created_at,details,total_price,external_shipping_fee,external_shipping_currency,delivery_fee,delivery_currency,shipping_snapshot,reward_discount_amount,reward_discount_currency,reward_discount_snapshot,kinto_campaign_discount_amount,kinto_campaign_discount_currency,kinto_campaign_discount_snapshot')
+   .select('id,order_code,status,customer_id,delivery_payment_type')
    .eq('id',orderId).maybeSingle();
   if(oe)return reply(503,{ok:false,error:'ORDER_READ_UNAVAILABLE'},origin);
   if(!order)return reply(404,{ok:false,error:'ORDER_NOT_AVAILABLE'},origin);
   if(!statusAllowed.has(String(order.status||'').trim())||
    !validCustomerId(order.customer_id)||!code.test(String(order.order_code||''))||
-   !['USD','IQD'].includes(String(order.currency||'').trim().toUpperCase())||
    order.delivery_payment_type!==modeTypes[mode])
    return reply(409,{ok:false,error:'ORDER_NOT_ELIGIBLE'},origin);
-  let quote;
-  try{quote=derive(order,mode)}catch(e){
-   const reason=String(e instanceof Error?e.message:'INVOICE_UNAVAILABLE');
-   const safe=/^[A-Z_]{5,80}$/.test(reason)?reason:'INVOICE_UNAVAILABLE';
-   return reply(422,{ok:false,error:'INVOICE_QUOTE_NOT_VERIFIED',reason:safe},origin);
-  }
   if(mode==='full_cod'){
    if(body.card_id!=null&&body.card_id!=='')return reply(400,{ok:false,error:'CARD_NOT_ALLOWED'},origin);
-   const msg='KINTO | تسديد الطلب '+order.order_code+'\nتم اختيار الدفع الكامل عند الباب.\nالمبلغ المعتمد عند الباب: '+formatted(quote.prepaidMinor,quote.currency)+shippingClarification(quote)+'\nKINTO — راحتك وثقتك أولويتنا.';
-   return reply(200,{ok:true,orderCode:order.order_code,customerId:order.customer_id,mode,message:msg,
-    invoice:quote,amountMinor:0,currency:quote.currency,amountIncluded:true,
+   return reply(200,{ok:true,orderCode:order.order_code,customerId:order.customer_id,mode,
+    message:'تم اختيار الدفع الكامل عند الباب.',
     requiresEmployeeSend:true,paymentConfirmed:false,changesOrder:false});
   }
   const cardId=body.card_id;
@@ -139,18 +112,13 @@ Deno.serve(async req=>{
    return reply(403,{ok:false,error:'CARD_NOT_VERIFIED'},origin);
   const bank=clean(card.provider,80),label=clean(card.label,100);
   const recipient=clean(card.recipient_name,100),account=clean(card.account_reference,150);
-  const subject=mode==='card_full'?'تحويل كامل إلى البطاقة المصرفية':'دفع المنتجات الآن والشحن عند الباب';
-  const msg='KINTO | تسديد الطلب '+order.order_code+'\n'+
-   'طريقة التسديد: '+subject+'\n'+
-   'المبلغ المطلوب تحويله الآن: '+formatted(quote.amountMinor,quote.currency)+'\n'+
-   (mode==='goods_now_shipping_cod'?'الشحن المستحق عند الباب: '+formatted(quote.deliveryDueMinor,quote.currency)+'\n':'')+
-   'البطاقة المعتمدة: '+label+' — '+bank+'\n'+
-   'اسم الحساب: '+recipient+'\nرقم التحويل: '+account+shippingClarification(quote)+'\n\n'+reassurance;
+  const msg='البطاقة المعتمدة: '+label+' — '+bank+'\n'+
+   'اسم الحساب: '+recipient+'\nرقم التحويل: '+account+'\n\n'+reassurance;
   return reply(200,{ok:true,orderCode:order.order_code,customerId:order.customer_id,mode,
    card:{id:card.id,label,provider:bank,recipient_name:recipient,account_reference:account,
     method_type:'manual',is_enabled:true,destination_verified_at:card.destination_verified_at},
-   message:msg,invoice:quote,amountMinor:quote.amountMinor,currency:quote.currency,
-   amountIncluded:true,requiresEmployeeSend:true,
+   message:msg,
+   requiresEmployeeSend:true,
    paymentConfirmed:false,changesOrder:false});
  }catch{return reply(503,{ok:false,error:'INSTRUCTIONS_UNAVAILABLE'},origin)}
 });

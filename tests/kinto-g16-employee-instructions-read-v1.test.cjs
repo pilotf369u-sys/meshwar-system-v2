@@ -1,26 +1,27 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {prepare,copy,endpoint}=require('../js/kinto-g16-employee-instructions-read-v1.js');
 const id='11111111-2222-3333-4444-555555555555',cardId='22222222-3333-4444-5555-666666666666';
-const invoice={orderCode:'KN-000160',version:'2026-11-27T12:00:00Z',
- currency:'IQD',prepaidMinor:233000,goodsMinor:218000,deliveryDueMinor:15000,
- amountMinor:233000,mode:'card_full',source:'server_readonly_v94_parity',
- serverVerified:true,orderEligible:true,amountIncluded:true};
+const total='14,001.05 USD + 8,000 IQD';
 const baseReply=()=>({ok:true,orderCode:'KN-000160',customerId:'customer-fixture',mode:'card_full',
- message:'KINTO | تسديد الطلب KN-000160\nالمبلغ المعتمد 233,000 IQD\nالحساب: ACCOUNT123',
+ message:'الحساب: ACCOUNT123',
  card:{id:cardId,account_reference:'ACCOUNT123',recipient_name:'KINTO'},
- invoice,amountMinor:233000,currency:'IQD',amountIncluded:true,
- requiresEmployeeSend:true,paymentConfirmed:false});
+ requiresEmployeeSend:true,paymentConfirmed:false,changesOrder:false});
 function input(extra={}){
  return {employeeSessionToken:'x'.repeat(40),orderId:id,mode:'card_full',cardId,
+ readInvoiceTotal:async context=>{
+  assert.deepEqual(context,{orderId:id,orderCode:'KN-000160',customerId:'customer-fixture',mode:'card_full'});
+  return total;
+ },
  invoke:async(name,request)=>{
   assert.equal(name,endpoint);assert.equal(request.body.card_id,cardId);
   return {error:null,data:baseReply()};
  },...extra};
 }
-test('bank account and numeric invoice amount must BOTH be verified by server',async()=>{
+test('copy the displayed invoice total verbatim with the fixed delivery note',async()=>{
  const r=await prepare(input());
- assert.equal(r.card.id,cardId);assert.equal(r.amountMinor,233000);
- assert.equal(r.amountIncluded,true);assert.equal(r.invoice.serverVerified,true);
+ assert.equal(r.card.id,cardId);assert.equal(r.total,total);
+ assert.ok(r.message.includes('الإجمالي: '+total));
+ assert.ok(r.message.includes('أجرة التوصيل الداخلي تُدفع عند الاستلام، حسب الأجور المتعارف عليها.'));
  assert.equal(r.employeeMustSend,true);assert.equal(r.paymentConfirmed,false);
 });
 test('employee copies verified instructions only; no automatic send or paid status',async()=>{
@@ -33,15 +34,11 @@ test('no operation without employee session or selected bank',async()=>{
  await assert.rejects(()=>prepare(input({employeeSessionToken:'x'})),/EMPLOYEE_SESSION_REQUIRED/);
  await assert.rejects(()=>prepare(input({cardId:''})),/VERIFIED_CARD_ID_REQUIRED/);
 });
-test('reject unverified, forged, stale or mismatched server invoice amounts',async()=>{
- for(const patch of [
-  {amountIncluded:false},{amountMinor:1},
-  {invoice:{...invoice,source:'browser'}},
-  {invoice:{...invoice,serverVerified:false}},
-  {invoice:{...invoice,amountMinor:999}},
-  {mode:'goods_now_shipping_cod'},
-  {paymentConfirmed:true}
- ]){
+test('reject missing invoice text and invalid server context',async()=>{
+ for(const total of [null,'',4000]){
+  await assert.rejects(()=>prepare(input({readInvoiceTotal:async()=>total})),/APPROVED_INVOICE_TOTAL_UNAVAILABLE/);
+ }
+ for(const patch of [{mode:'goods_now_shipping_cod'},{paymentConfirmed:true},{changesOrder:true}]){
   await assert.rejects(()=>prepare(input({invoke:async()=>({data:{...baseReply(),...patch},error:null})})));
  }
 });

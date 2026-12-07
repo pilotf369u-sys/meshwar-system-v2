@@ -1,19 +1,12 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const root=path.join(__dirname,'..');
 const source=fs.readFileSync(path.join(root,'supabase/functions/kinto-g16-employee-instructions-read-v1/index.ts'),'utf8');
-const shared=fs.readFileSync(path.join(root,'supabase/functions/_shared/kinto-g16-invoice-quote-v1.mjs'),'utf8')
- .replace('export const supportedModes=','const supportedModes=')
- .replace('export function derive(order,mode)','function derive(order,mode)');
-const derive=new Function(shared+'\nreturn derive;')();
 function harness(){
  const js=source.replace('const deployLocked=true;','const deployLocked=false;').replace(/^import .*;\s*/gm,'')
  .replace('const modeTypes:Record<string,string>','const modeTypes')
  .replace('function reply(status:number,payload:unknown,origin:string)','function reply(status,payload,origin)')
- .replace('function formatted(amount:number,currency:string)','function formatted(amount,currency)')
  .replace('const headers:Record<string,string>','const headers')
  .replace('function clean(v:unknown,max:number)','function clean(v,max)')
- .replace('function shippingClarification(quote:{externalShippingMinor:number,localDeliveryMinor:number})','function shippingClarification(quote)')
- .replace('const parts:string[]=[];','const parts=[];')
  .replace('function validCustomerId(v:unknown)','function validCustomerId(v)')
  .replace('function canReadOrders(raw:unknown)','function canReadOrders(raw)')
  .replace('let value:unknown=raw;','let value=raw;')
@@ -22,9 +15,9 @@ function harness(){
  .replace('const value:unknown','const value')
  .replace('body=value as Record<string,unknown>;','body=value;');
  let handler,enabled=false,role='employee',status='تمت الموافقة - بانتظار الدفع',
- paymentType='paid_prepaid',cardEnabled=true,queries=[],deliveryCurrency='IQD',
+ paymentType='paid_prepaid',cardEnabled=true,queries=[],
  permissions=undefined,authFailure=false,orderReadFailure=false,cardReadFailure=false,
- customerId='99999999-2222-3333-4444-555555555555',externalShipping=10000,localDelivery=5000;
+ customerId='99999999-2222-3333-4444-555555555555';
  let pilotEmployee='',pilotOrder='';
  const origin='https://shopkinto.com',id='11111111-2222-3333-4444-555555555555';
  class MockResponse{constructor(body,init){this.body=body;this.status=init.status}}
@@ -41,15 +34,12 @@ function harness(){
     if((table==='orders'&&orderReadFailure)||(table!=='orders'&&cardReadFailure))
      return {data:null,error:{code:'PGRST303',message:'JWT issued in future'}};
     return{data:table==='orders'?{id,order_code:'KN-000160',status,
-     customer_id:customerId,currency:'IQD',
-     delivery_payment_type:paymentType,updated_at:'2026-11-27T10:00:00Z',
-     details:'{}',total_price:218000,external_shipping_fee:externalShipping,delivery_fee:localDelivery,
-     delivery_currency:deliveryCurrency}:
+     customer_id:customerId,delivery_payment_type:paymentType}:
      {id,method_type:'manual',is_enabled:cardEnabled,destination_verified_at:'2026-11-27T10:00:00Z',
       label:'بطاقة KINTO',provider:'مصرف',recipient_name:'المستفيد',account_reference:'ACCOUNT-123'},error:null};
    }}}
  };
- new Function('Deno','createClient','Response','derive',js)(deno,()=>sb,MockResponse,derive);
+ new Function('Deno','createClient','Response',js)(deno,()=>sb,MockResponse);
  const call=async({at=origin,mode='card_full',card_id=id}={})=>handler({
   method:'POST',headers:{get:k=>k==='origin'?at:null},
   text:async()=>JSON.stringify({action:'prepare_manual_instructions',
@@ -57,20 +47,18 @@ function harness(){
  });
  return {call,enable(){enabled=true},role:x=>{role=x},status:x=>{status=x},
   paymentType:x=>{paymentType=x},cardEnabled:x=>{cardEnabled=x},
-  deliveryCurrency:x=>{deliveryCurrency=x},customerId:x=>{customerId=x},
-  setExternalShipping:x=>{externalShipping=x},setLocalDelivery:x=>{localDelivery=x},queries:()=>queries,
+  customerId:x=>{customerId=x},queries:()=>queries,
   failAuth:()=>{authFailure=true},failOrderRead:()=>{orderReadFailure=true},
   failCardRead:()=>{cardReadFailure=true},permissions:x=>{permissions=x},setPilotEmployee:x=>{pilotEmployee=x},setPilotOrder:x=>{pilotOrder=x}};
 }
 test('disabled by default with no database reads',async()=>{
  const h=harness();assert.equal((await h.call()).status,503);assert.equal(h.queries().length,0);
 });
-test('verified employee gets V94-equivalent approved invoice total and verified bank',async()=>{
+test('verified employee gets verified bank details without an invoice quote',async()=>{
  const h=harness();h.enable();const r=await h.call(),payload=JSON.parse(r.body);
  assert.equal(r.status,200);assert.match(payload.message,/ACCOUNT-123/);
- assert.match(payload.message,/233,000 IQD/);assert.equal(payload.amountIncluded,true);
- assert.equal(payload.invoice.source,'server_readonly_v94_parity');
- assert.equal(payload.amountMinor,233000);assert.equal(payload.paymentConfirmed,false);
+ assert.equal(payload.invoice,undefined);assert.equal(payload.amountMinor,undefined);
+ assert.equal(payload.paymentConfirmed,false);
  assert.equal(payload.requiresEmployeeSend,true);
  assert.deepEqual(h.queries(),['orders','kinto_payment_methods_g16']);
 });
@@ -83,24 +71,21 @@ test('wrong origin and invalid staff role blocked without reading financial rows
  h.role('viewer');assert.equal((await h.call()).status,403);
  assert.equal(h.queries().length,0);
 });
-test('paid order, mismatched mode and unsupported mixed shipping all blocked',async()=>{
+test('paid order and mismatched mode are blocked',async()=>{
  const h=harness();h.enable();h.status('تم التسديد');assert.equal((await h.call()).status,409);
  h.status('تمت الموافقة - بانتظار الدفع');h.paymentType('cod_full');
  assert.equal((await h.call()).status,409);
- h.paymentType('paid_prepaid');h.deliveryCurrency('USD');
- const r=await h.call();assert.equal(r.status,422);
- assert.equal(JSON.parse(r.body).error,'INVOICE_QUOTE_NOT_VERIFIED');
+
 });
 test('disabled bank destination denied even if invoice is valid',async()=>{
  const h=harness();h.enable();h.cardEnabled(false);
  assert.equal((await h.call()).status,403);
 });
-test('COD displays verified amount due at door, without any bank account',async()=>{
+test('COD returns its message context without a bank account',async()=>{
  const h=harness();h.enable();h.paymentType('cod_full');
  const r=await h.call({mode:'full_cod'}),payload=JSON.parse(r.body);
  assert.equal(r.status,200);assert.doesNotMatch(payload.message,/ACCOUNT-123/);
- assert.match(payload.message,/233,000 IQD/);assert.equal(payload.amountIncluded,true);
- assert.equal(payload.invoice.prepaidMinor,233000);
+ assert.equal(payload.amountMinor,undefined);
  assert.deepEqual(h.queries(),['orders']);
 });
 
@@ -184,41 +169,4 @@ test('G16 pilot rejects unapproved order before checking session or reading rows
  assert.equal(result.status,403);
  assert.equal(JSON.parse(result.body).error,'PILOT_SCOPE_DENIED');
  assert.equal(h.queries().length,0);
-});
-
-test('zero external and local fees are clarified without altering totals or marking paid',async()=>{
- const h=harness();h.enable();h.setExternalShipping(0);h.setLocalDelivery(0);
- const r=await h.call(),body=JSON.parse(r.body);
- assert.equal(r.status,200);assert.equal(body.invoice.externalShippingMinor,0);
- assert.equal(body.invoice.localDeliveryMinor,0);
- assert.equal(body.invoice.prepaidMinor,218000);
- assert.equal(body.amountMinor,218000);
- assert.match(body.message,/الشحن الخارجي مسجل حالياً بقيمة صفر/);
- assert.match(body.message,/لا يعني بالضرورة أنه مجاني/);
- assert.match(body.message,/أجرة التوصيل الداخلي تُدفع عند الاستلام، حسب الأجور المتعارف عليها./);
- assert.equal(body.paymentConfirmed,false);
- assert.deepEqual(h.queries(),['orders','kinto_payment_methods_g16']);
-});
-test('already assessed shipping does not show pending zero-fee note',async()=>{
- const h=harness();h.enable();const r=await h.call(),body=JSON.parse(r.body);
- assert.equal(r.status,200);
- assert.equal(body.invoice.externalShippingMinor,10000);
- assert.equal(body.invoice.localDeliveryMinor,5000);
- assert.doesNotMatch(body.message,/الشحن الخارجي مسجل حالياً بقيمة صفر/);
- assert.doesNotMatch(body.message,/أجرة التوصيل الداخلي تُدفع عند الاستلام، حسب الأجور المتعارف عليها./);
-});
-test('only missing external fee produces external clarification',async()=>{
- const h=harness();h.enable();h.setExternalShipping(0);
- const r=await h.call(),body=JSON.parse(r.body);
- assert.equal(r.status,200);
- assert.match(body.message,/الشحن الخارجي مسجل حالياً بقيمة صفر/);
- assert.doesNotMatch(body.message,/أجرة التوصيل الداخلي تُدفع عند الاستلام، حسب الأجور المتعارف عليها./);
-});
-test('only missing local fee produces internal clarification, including full COD',async()=>{
- const h=harness();h.enable();h.setLocalDelivery(0);h.paymentType('cod_full');
- const r=await h.call({mode:'full_cod'}),body=JSON.parse(r.body);
- assert.equal(r.status,200);
- assert.match(body.message,/أجرة التوصيل الداخلي تُدفع عند الاستلام، حسب الأجور المتعارف عليها./);
- assert.doesNotMatch(body.message,/الشحن الخارجي مسجل حالياً بقيمة صفر/);
- assert.doesNotMatch(body.message,/ACCOUNT-123/);
 });

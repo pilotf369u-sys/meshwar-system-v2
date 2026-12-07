@@ -1,7 +1,7 @@
 /* KINTO G16 employee manual instruction client — isolated and read-only.
  * Requires an authenticated employee session plus an existing Supabase
  * functions.invoke reference. No customer/admin status or price writes.
- * Server MUST return verified account data + a current V94-equivalent\n * read-only invoice quote. Unsupported currencies/orders fail closed.
+ * The order and destination come from the server. The amount is copied from the invoice display.
  */
 (function(root,factory){const api=factory();
  if(typeof module==='object'&&module.exports)module.exports=api;
@@ -21,22 +21,11 @@
   if(mode!=='full_cod'&&(!cardId||!uuid.test(cardId)))throw Error('VERIFIED_CARD_ID_REQUIRED');
   const {data,error}=await input.invoke(endpoint,{body:{action:'prepare_manual_instructions',
    session_token:token,order_id:orderId,mode,card_id:cardId}});
-  if(error||data?.ok!==true||data?.amountIncluded!==true||
-   data?.requiresEmployeeSend!==true||data?.paymentConfirmed!==false||
-   typeof data.message!=='string'||data.message.length<25||data.message.length>3900||
-   !/^(?:KN|MW)-[0-9]{4,12}$/.test(String(data.orderCode||''))||
-   !data.message.includes(data.orderCode))
+  if(error||data?.ok!==true||data.mode!==mode||
+   data.requiresEmployeeSend!==true||data.paymentConfirmed!==false||data.changesOrder!==false||
+   typeof data.message!=='string'||!data.message.trim()||data.message.length>3500||
+   !/^(?:KN|MW)-[0-9]{4,12}$/.test(String(data.orderCode||'')))
    throw Error('APPROVED_INSTRUCTIONS_UNAVAILABLE');
-  const quote=data.invoice;
-  if(data.mode!==mode||!quote||quote.serverVerified!==true||quote.orderEligible!==true||
-   quote.source!=='server_readonly_v94_parity'||
-   quote.orderCode!==data.orderCode||quote.mode!==mode||
-   typeof quote.version!=='string'||!quote.version||
-   !['IQD','USD'].includes(quote.currency)||quote.currency!==data.currency||
-   !Number.isSafeInteger(quote.amountMinor)||quote.amountMinor<0||
-   !Number.isSafeInteger(data.amountMinor)||data.amountMinor!==quote.amountMinor||
-   (mode!=='full_cod'&&quote.amountMinor===0))
-   throw Error('APPROVED_INVOICE_QUOTE_UNAVAILABLE');
   if(mode!=='full_cod'&&(!data.card||String(data.card.id)!==cardId||
    typeof data.card.account_reference!=='string'||!data.card.account_reference.trim()))
    throw Error('CARD_ACCOUNT_MISMATCH');
@@ -44,10 +33,15 @@
   if(typeof customerId!=='string'||!customerId.trim()||customerId.length>128||
    /[\x00-\x1f\x7f]/.test(customerId))
    throw Error('APPROVED_ORDER_CUSTOMER_UNAVAILABLE');
+  if(typeof input.readInvoiceTotal!=='function')throw Error('APPROVED_INVOICE_TOTAL_UNAVAILABLE');
+  const total=await input.readInvoiceTotal({orderId,orderCode:data.orderCode,customerId,mode});
+  if(typeof total!=='string'||!total.trim()||total.length>160||/[\x00-\x1f\x7f]/.test(total))
+   throw Error('APPROVED_INVOICE_TOTAL_UNAVAILABLE');
+  const message=['KINTO | تعليمات الطلب '+data.orderCode,'الإجمالي: '+total,data.message,
+   'أجرة التوصيل الداخلي تُدفع عند الاستلام، حسب الأجور المتعارف عليها.'].join('\n');
   return Object.freeze({
-   message:data.message,orderCode:data.orderCode,customerId,mode,
+   message,orderCode:data.orderCode,customerId,mode,total,
    card:mode==='full_cod'?null:Object.freeze({...data.card}),
-   invoice:Object.freeze({...quote}),amountMinor:quote.amountMinor,currency:quote.currency,
    employeeMustSend:true,amountIncluded:true,
    paymentConfirmed:false,changesInvoice:false,changesOrder:false
   });

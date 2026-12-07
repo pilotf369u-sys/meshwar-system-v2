@@ -8,7 +8,7 @@ test('panel script is syntactically valid and uses the dashboard order permissio
  assert.match(js,/can\('orders'\)/);
 });
 test('opt-in script adds a single standalone loader and never overrides existing functions',()=>{
- const tag='js/kinto-g16-employee-panel-v1.js?v=20261207-order-permission';
+ const tag='js/kinto-g16-employee-panel-v1.js?v=20261207-invoice-total';
  assert.equal(html.split(tag).length-1,1);
  for(const name of ['saveOrderRow','openOrderDetailsById','sendChatMessage','setOrderStatus','customer_checkout']){
   assert.equal(js.includes(name+'='),false,'Must not override '+name);
