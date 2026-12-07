@@ -156,6 +156,34 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                   }, true);
                 })();
                 """
+#if !KINTO_DISTRIBUTION_CANDIDATE
+                // Opt-in simulator experiment only. Never enabled in distribution builds.
+                if ProcessInfo.processInfo.arguments.contains("--deletion-test"),
+                   let file = Bundle.main.url(forResource: "ios-deletion-candidate", withExtension: "js"),
+                   let candidate = try? String(contentsOf: file, encoding: .utf8) {
+                    let mount = """
+                    (() => {
+                      if (location.origin !== 'https://shopkinto.com' || location.pathname !== '/dashboard.html') return;
+                      const params = new URLSearchParams(location.search);
+                      if (params.has('viewedBy') || params.has('customerId')) return;
+                      const start = () => {
+                        const target = document.querySelector('.dashboard-header');
+                        if (!target || !window.KintoDeletionCandidate) return;
+                        window.KintoDeletionCandidate.mountCustomer({
+                          document, container: target,
+                          readSession: () => window.KintoCustomerSessionV150?.read?.(),
+                          getClient: () => ensureCustomerPortalSupabase(),
+                          confirm: text => window.confirm(text)
+                        });
+                      };
+                      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, {once:true});
+                      else start();
+                    })();
+                    """
+                    config.userContentController.addUserScript(WKUserScript(
+                        source: candidate + "\n" + mount, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+                }
+#endif
                 config.userContentController.add(self, contentWorld: supportWorld, name: "kintoSupportTap")
                 config.userContentController.addUserScript(WKUserScript(source: script,
                     injectionTime: .atDocumentStart, forMainFrameOnly: true, in: supportWorld))
@@ -212,6 +240,22 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             installRetailerSupportButton()
         }
     }
+
+#if !KINTO_DISTRIBUTION_CANDIDATE
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        guard ProcessInfo.processInfo.arguments.contains("--deletion-test"),
+              case .account = mode, frame.isMainFrame,
+              frame.securityOrigin.protocol.lowercased() == "https",
+              frame.securityOrigin.host.lowercased() == "shopkinto.com" else {
+            completionHandler(false); return
+        }
+        let alert = UIAlertController(title: "KINTO", message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "إلغاء", style: .cancel) { _ in completionHandler(false) })
+        alert.addAction(UIAlertAction(title: "تأكيد", style: .destructive) { _ in completionHandler(true) })
+        present(alert, animated: true)
+    }
+#endif
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard case .account = mode, message.name == "kintoSupportTap",
