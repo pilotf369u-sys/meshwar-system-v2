@@ -90,6 +90,8 @@ jobs:
             SYMROOT="$RUNNER_TEMP/KintoXcodeBuild" build
           APP="$RUNNER_TEMP/KintoXcodeBuild/Release-iphoneos/KintoPreview.app"
           test -f "$APP/KintoPreview"
+          test -f "$APP/Assets.car"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName" "$APP/Info.plist" | grep -Fx AppIcon
           xcrun lipo "$APP/KintoPreview" -verify_arch arm64
           if /usr/bin/strings "$APP/KintoPreview" | grep -E -- '--isolation-test|--invoice-test|--reader-test|KINTO SYNTHETIC INVOICE'; then exit 1; fi
           test ! -e "$APP/pricing-fixture.json"
