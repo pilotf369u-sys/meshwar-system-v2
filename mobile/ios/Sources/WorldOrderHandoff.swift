@@ -2,6 +2,8 @@ import Foundation
 
 // Preparing this value is local and never submits an order or opens a WebView.
 enum WorldOrderHandoff {
+    // Runs only in the trusted KINTO account view before handing over a draft.
+    static let pendingDraftCheck = "(() => { try { return !sessionStorage.getItem('kinto_world_review_draft_v1') && !sessionStorage.getItem('kinto_world_pending_handoff_v1'); } catch (_) { return false; } })()"
     struct Draft: Codable, Equatable {
         let url: String, title: String, image: String, price: String
         let size: String, color: String, requestKey: String
