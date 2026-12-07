@@ -306,3 +306,41 @@ named **g16_hardening_test** on **127.0.0.1**, with the Node **pg** library
 available and its URL supplied as **G16_LOCAL_POSTGRES_URL**. Run
 **node --test tests/kinto-g16-final-hardening-postgres.test.cjs**. The fixture
 creates its own schema objects and roles in the temporary PostgreSQL cluster.
+
+## Server-authoritative invoice review
+
+The rollback checkpoint for this review is **2a722b6c**, tagged locally
+as **g16-before-server-total-review-2a722b6c**.
+
+The repository does not provide a verified server response containing the final
+customer invoice display total for the order and customer. The V58 approval RPC
+checks a revision of the persisted order and can change its approval state.
+It does not return the final display total. The paid-invoice proof RPCs return
+order IDs only. Shipping segment totals cover vendor segments, and the older
+G16 server quote helper derives a new result from financial components.
+The existing shared invoice renderer produces the customer display value in
+the browser, including the distinction between invoice modes. The transfer
+instruction flow was left untouched. Server-authoritative amount and message
+generation remain blocked pending an existing trusted source or a separately
+authorized change to that boundary.
+
+Local tests confirm the existing guard rejects changed order/customer context,
+an amount change during preparation, and a mismatched returned card ID.
+Editing the textarea or supplying an extra amount field does not replace the
+amount used by the existing flow. This coverage does not prove that a
+compromised browser cannot replace a response or the amount/account sent.
+WhatsApp hands editable text to the user. A recipient can receive different
+text if someone edits the draft outside KINTO.
+
+Local verification on the unchanged runtime passed 174 Node tests, 11 Chromium
+tests, and the separately run local PostgreSQL suite (5 tests, including the
+parent suite). PostgreSQL verified concurrent OTP reservations, five failed
+attempts, expiry, concurrent replay, replica-shared budgets and rollback.
+The isolation gate and guarded rollback dry run passed. No Supabase project
+was contacted for these tests.
+
+GitHub Actions run **47900752951** failed before creating any jobs. The run
+annotation reported an unexpected GitHub Actions error and advised retrying.
+Several other workflows failed at startup at the same time, including a push
+with a different head SHA. The original run could not be rerun through GitHub,
+so this review commit requests a fresh PR run with the existing test jobs.
