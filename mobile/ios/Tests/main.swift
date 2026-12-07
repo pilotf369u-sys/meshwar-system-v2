@@ -109,3 +109,18 @@ precondition(!productPopup("https", "www.trendyol.com", 443, true, true, "GET", 
 precondition(!productPopup("https", "www.trendyol.com", 443, true, true, "GET", "https://www.trendyol.com/search", "https://trendyol.com.evil.test/"))
 precondition(!productPopup("https", "www.trendyol.com", 443, true, true, "GET", "https://www.trendyol.com/search", "https://www.hepsiburada.com/"))
 print("Isolated retailer popup checks passed")
+
+func supportCandidate(_ scheme: String = "https", _ host: String = "shopkinto.com", _ port: Int = 443,
+                      _ main: Bool = true, _ popup: Bool = true,
+                      _ dest: String = "https://wa.me/9647701234567") -> Bool {
+    KintoURLPolicy.mayAwaitSupportTap(scheme: scheme, host: host, port: port, mainFrame: main, popup: popup, destination: dest)
+}
+precondition(supportCandidate())
+precondition(!supportCandidate("http"))
+precondition(!supportCandidate("https", "shopkinto.com.evil.test"))
+precondition(!supportCandidate("https", "shopkinto.com", 444))
+precondition(!supportCandidate("https", "shopkinto.com", 443, false))
+precondition(!supportCandidate("https", "shopkinto.com", 443, true, false))
+precondition(!supportCandidate("https", "shopkinto.com", 443, true, true, "https://wa.me.evil.test/9647701234567"))
+precondition(!supportCandidate("https", "shopkinto.com", 443, true, true, "https://wa.me/123"))
+print("Delayed support popup candidate checks passed")
