@@ -40,7 +40,39 @@ final class IsolationTestController: UIViewController, WKNavigationDelegate {
                       !cookie.contains("kinto_isolation_marker") else {
                     self.finish("FAIL: retailer saw trusted data or fixture did not load"); return
                 }
-                self.finish("PASS")
+                self.verifyPendingGuard()
+            }
+        }
+    }
+
+    // Exercise the same guard used by the preview against real WebKit sessionStorage.
+    private func verifyPendingGuard() {
+        let keys = ["kinto_world_review_draft_v1", "kinto_world_pending_handoff_v1"]
+        trusted.evaluateJavaScript("sessionStorage.clear(); true") { _, error in
+            guard error == nil else { self.finish("FAIL: session setup"); return }
+            self.checkPending(keys, index: 0)
+        }
+    }
+
+    private func checkPending(_ keys: [String], index: Int) {
+        if index == keys.count { finish("PASS"); return }
+        trusted.evaluateJavaScript(WorldOrderHandoff.pendingDraftCheck) { value, error in
+            guard error == nil, value as? Bool == true else {
+                self.finish("FAIL: empty draft guard"); return
+            }
+            // Keys are fixed test constants; no live KINTO data or requests are used.
+            let key = keys[index]
+            self.trusted.evaluateJavaScript("sessionStorage.setItem('\(key)', 'synthetic'); true") { _, error in
+                guard error == nil else { self.finish("FAIL: seed draft"); return }
+                self.trusted.evaluateJavaScript(WorldOrderHandoff.pendingDraftCheck) { value, error in
+                    guard error == nil, value as? Bool == false else {
+                        self.finish("FAIL: pending draft overwritten"); return
+                    }
+                    self.trusted.evaluateJavaScript("sessionStorage.removeItem('\(key)'); true") { _, error in
+                        guard error == nil else { self.finish("FAIL: cleanup"); return }
+                        self.checkPending(keys, index: index + 1)
+                    }
+                }
             }
         }
     }
