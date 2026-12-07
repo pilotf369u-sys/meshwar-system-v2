@@ -1,0 +1,20 @@
+name: iOS deletion integration candidate
+on:
+  push:
+    branches: [app/ios-account-deletion-isolated]
+    paths: [mobile/ios/**, .github/workflows/ios-deletion-build.yml]
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test customer and administrator components
+        run: node --test mobile/ios/account-deletion/ios-deletion-candidate.test.cjs mobile/ios/account-deletion/ios-deletion-admin.test.cjs
+      - name: Build opt-in simulator app
+        run: bash mobile/ios/build-simulator.sh
+      - name: Check packaged project and restricted build
+        run: |
+          xcodebuild -project mobile/ios/KintoPreview.xcodeproj -target KintoPreview -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO SYMROOT="$RUNNER_TEMP/KintoDeletion" build
+          test -f "$RUNNER_TEMP/KintoDeletion/Release-iphoneos/KintoPreview.app/ios-deletion-candidate.js"
+          if /usr/bin/strings "$RUNNER_TEMP/KintoDeletion/Release-iphoneos/KintoPreview.app/KintoPreview" | grep -F -- '--deletion-test'; then exit 1; fi
