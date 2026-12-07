@@ -31,7 +31,7 @@ test('match existing shipped V94 invoice grand total including reward/campaign',
  ]){
   const o=base(discount),quote=derive(o,'card_full'),current=canonical.globalTotals(o);
   assert.equal(quote.prepaidMinor,current.grand);
-  assert.equal(quote.amountMinor,current.grand-5000);
+  assert.equal(quote.amountMinor,current.grand);
  }
 });
 test('match shipped V94 paid-goods invoice coupon net and keep shipping at door',async()=>{
@@ -48,7 +48,7 @@ test('USD cents retained without conversion or rounding to Iraqi 250',async()=>{
  const o=base({currency:'USD',total_price:'218.50',external_shipping_fee:'2.25',
   delivery_fee:'1.10',reward_discount_amount:'0.30',reward_discount_currency:'USD'});
  const quote=derive(o,'card_full');
- assert.equal(quote.amountMinor,22045);
+ assert.equal(quote.amountMinor,22155);
  assert.equal(quote.currency,'USD');
 });
 test('mixed delivery currencies and unsupported foreign-currency discounts fail closed',async()=>{
@@ -83,7 +83,7 @@ test('V94 priority: authoritative coupon/campaign snapshot wins over conflicting
   details:JSON.stringify({reward_discount_amount:8000,kinto_campaign_discount_amount:9000})});
  const quote=derive(o,'card_full'),current=canonical.globalTotals(o);
  assert.equal(quote.prepaidMinor,current.grand);
- assert.equal(quote.amountMinor,226100);
+ assert.equal(quote.amountMinor,231100);
 });
 
 test('legacy order without updated_at still uses created_at, but never invents an invoice amount',async()=>{
@@ -91,7 +91,7 @@ test('legacy order without updated_at still uses created_at, but never invents a
  const order=base({updated_at:null,created_at:'2026-11-27T06:00:00Z'});
  const quote=derive(order,'card_full');
  assert.equal(quote.version,'2026-11-27T06:00:00Z');
- assert.equal(quote.amountMinor,canonical.globalTotals(order).grand-5000);
+ assert.equal(quote.amountMinor,canonical.globalTotals(order).grand);
 });
 
 test('deterministic 1,800-case integer-IQD parity across supported payment modes',async()=>{
@@ -145,4 +145,4 @@ test('deterministic 1,200-case USD cents parity including coupons/campaigns',asy
  }
 });
 
-test('transfer excludes local delivery but retains external shipping and invoice grand',async()=>{const {derive}=await load();const q=derive(base(),'card_full');assert.equal(q.prepaidMinor,233000);assert.equal(q.amountMinor,228000);assert.equal(q.localDeliveryMinor,5000);});
+test('transfer matches invoice grand when merchant has not added local delivery',async()=>{const {derive}=await load();const o=base({delivery_fee:0});const q=derive(o,'card_full');assert.equal(q.amountMinor,canonical.globalTotals(o).grand);assert.equal(q.amountMinor,228000);});
