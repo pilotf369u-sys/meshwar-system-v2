@@ -125,15 +125,13 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private var supportTapAt: TimeInterval = 0
     private var supportTapPage: String?
     private let supportWorld = WKContentWorld.world(name: "KINTO.SupportGesture")
-#if !KINTO_DISTRIBUTION_CANDIDATE
     private var onDraftReady: ((WorldOrderHandoff.Draft) -> Void)?
-#endif
     init(mode: Mode) { self.mode = mode; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("init(coder:) is unsupported") }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "KINTO — نسخة أولية"
+        title = "KINTO"
         view.backgroundColor = .systemBackground
         let config = WKWebViewConfiguration()
         switch mode {
@@ -221,12 +219,10 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private func openRetailer(_ url: URL) {
         guard presentedViewController == nil else { return }
         let retailer = BrowserController(mode: .retailer(url))
-#if !KINTO_DISTRIBUTION_CANDIDATE
         retailer.onDraftReady = { [weak self, weak retailer] draft in
             guard let self = self, let retailer = retailer else { return }
-            self.transferExperimentalDraft(draft, from: retailer)
+            self.transferDraftForReview(draft, from: retailer)
         }
-#endif
         let panel = UINavigationController(rootViewController: retailer)
         present(panel, animated: true)
     }
@@ -354,19 +350,14 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             do {
                 self.preparedDraft = try current.makeDraft(quantity: quantity, confirmed: true,
                     requestKey: UUID().uuidString, fixture: false)
-#if !KINTO_DISTRIBUTION_CANDIDATE
-                self.offerExperimentalHandoff(verifiedQuote: current)
-#else
-                self.showDraftMessage("تم تجهيز مسودة مؤقتة تُحذف عند إغلاق المتجر أو مراجعة منتج آخر. لم يُرسل الطلب؛ الإرسال غير متاح في هذه النسخة.")
-#endif
+                self.offerHandoffForReview(verifiedQuote: current)
             } catch {
                 self.showDraftMessage("تعذر تجهيز المسودة. راجع المنتج وخياراته وأعد المحاولة.")
             }
         }
     }
 
-#if !KINTO_DISTRIBUTION_CANDIDATE
-    private func offerExperimentalHandoff(verifiedQuote: ReviewedQuote) {
+    private func offerHandoffForReview(verifiedQuote: ReviewedQuote) {
         guard let draft = preparedDraft, onDraftReady != nil else {
             showDraftMessage("تعذر تجهيز الانتقال للمراجعة.")
             return
@@ -400,7 +391,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
     }
 
-    private func transferExperimentalDraft(_ draft: WorldOrderHandoff.Draft, from retailer: BrowserController) {
+    private func transferDraftForReview(_ draft: WorldOrderHandoff.Draft, from retailer: BrowserController) {
         guard case .account = mode, let url = try? WorldOrderHandoff.reviewURL(draft),
               let page = browser.url?.absoluteString, KintoURLPolicy.classify(page) == .account,
               !browser.isLoading else {
@@ -420,7 +411,6 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             }
         }
     }
-#endif
 
     private func showDraftMessage(_ message: String) {
         let alert = UIAlertController(title: "مسودة المنتج", message: message, preferredStyle: .alert)
