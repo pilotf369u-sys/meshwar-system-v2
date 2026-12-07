@@ -21,6 +21,8 @@ on:
       - 'supabase/functions/_shared/kinto-g16-emergency-stop-v1.ts'
       - 'tests/kinto-*.test.cjs'
       - 'tests/e2e/kinto-g16-isolated-ui.spec.cjs'
+      - 'tests/e2e/kinto-g16-server-invoice-prototype.spec.cjs'
+      - 'prototypes/kinto-g16-server-invoice/**'
       - 'scripts/kinto-g16-card-safety-gate-v1.cjs'
       - 'scripts/kinto-g16-live-disabled-probe-v1.cjs'
       - 'scripts/kinto-g16-only-edge-rollback.sh'
@@ -73,5 +75,9 @@ jobs:
         run: node --test tests/admin-payment-mode-save.test.mjs
       - name: Install isolated Playwright runner (Chromium is preinstalled in image)
         run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
-      - name: Run employee panel Chromium interaction tests
-        run: npx playwright test tests/e2e/kinto-g16-isolated-ui.spec.cjs --project=chromium
+      - name: Test isolated server invoice prototype and unchanged runtime files
+        run: |
+          node --test tests/kinto-g16-server-invoice-prototype.test.cjs
+          git diff --exit-code e18313c1 HEAD -- . ':!prototypes/kinto-g16-server-invoice' ':!tests/kinto-g16-server-invoice-prototype.test.cjs' ':!tests/e2e/kinto-g16-server-invoice-prototype.spec.cjs' ':!scripts/kinto-g16-card-safety-gate-v1.cjs' ':!.github/workflows/kinto-g16-isolated-gate.yml' ':!docs/KINTO_G16_SERVER_INVOICE_PROTOTYPE.md'
+      - name: Run employee panel and server invoice Chromium tests
+        run: npx playwright test tests/e2e/kinto-g16-isolated-ui.spec.cjs tests/e2e/kinto-g16-server-invoice-prototype.spec.cjs --project=chromium

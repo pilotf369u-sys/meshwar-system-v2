@@ -8,6 +8,9 @@ const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_pro
 const root=path.resolve(__dirname,'..');
 const ref=process.argv[2]||'origin/main';
 const permitted=[
+ /^prototypes\/kinto-g16-server-invoice\/(?:handler[.]mjs|render[.]mjs|fixtures[.]mjs|invoice-renderer-v94[.]js)$/,
+ /^tests\/kinto-g16-server-invoice-prototype[.]test[.]cjs$/,
+ /^tests\/e2e\/kinto-g16-server-invoice-prototype[.]spec[.]cjs$/,
  /^employee-dashboard[.]html$/,
  /^admin-dashboard[.]html$/,
  /^js\/admin-payment-methods-g16[.]js$/,
