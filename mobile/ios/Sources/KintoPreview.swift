@@ -271,8 +271,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             return
         }
         // Do not replace a pending website draft or guess whether it was submitted.
-        let check = "(() => { try { return !sessionStorage.getItem('kinto_world_review_draft_v1') && !sessionStorage.getItem('kinto_world_pending_handoff_v1'); } catch (_) { return false; } })()"
-        browser.evaluateJavaScript(check) { [weak self, weak retailer] result, error in
+        browser.evaluateJavaScript(WorldOrderHandoff.pendingDraftCheck) { [weak self, weak retailer] result, error in
             guard let self = self, let retailer = retailer else { return }
             guard error == nil, result as? Bool == true, !self.browser.isLoading,
                   self.browser.url?.absoluteString == page, retailer.viewIfLoaded?.window != nil else {
