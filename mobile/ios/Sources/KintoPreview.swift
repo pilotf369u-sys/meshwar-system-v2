@@ -329,7 +329,18 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                     return
                 }
                 if trusted && (isBlank || destination == .account) { decisionHandler(.allow); return }
-            case .retailer: break
+            case .retailer:
+                let origin = action.sourceFrame.securityOrigin
+                let current = browser.url?.absoluteString ?? ""
+                let permitted = KintoURLPolicy.canOpenRetailerPopup(
+                    scheme: origin.protocol, host: origin.host, port: origin.port,
+                    mainFrame: action.sourceFrame.isMainFrame,
+                    activated: action.navigationType == .linkActivated,
+                    method: action.request.httpMethod ?? "GET", currentPage: current,
+                    destination: url.absoluteString)
+                decisionHandler(.cancel)
+                if permitted { browser.load(action.request) }
+                return
             }
             decisionHandler(.cancel)
             return
