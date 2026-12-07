@@ -18,8 +18,9 @@ test.beforeAll(async()=>{
    res.end(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"></head><body>
 <script>
 let cloudOrders=[{id:'${ORDER}',order_code:'KN-000160',status:'تمت الموافقة - بانتظار الدفع',delivery_payment_type:'paid_prepaid',_customer_phone:'9647700000000',customer_id:'customer-fixture'}];
-let currentChatCustomerId='';
-async function uploadEmployeeChatAttachment(file){window.__g16Test.uploaded={name:file.name,type:file.type,customer:currentChatCustomerId};return 'https://chat.example.test/card.webp'}
+let currentEmployee={id:'staff-fixture'};
+function can(permission){return permission==='orders'&&!location.search.includes('denyOrders=1')}
+window.KintoAttachmentAccessV1={async upload(sb,file,scope,customer){if(scope!=='chat')throw Error('WRONG_ATTACHMENT_SCOPE');window.__g16Test.uploaded={name:file.name,type:file.type,customer};return 'https://chat.example.test/card.webp'}};
 window.__g16Test={changed:false,invocations:[],chat:[]};
 function employeeChatTokenV61(){return 'x'.repeat(40)}
 async function ensureEmployeeSupabase(){
@@ -67,12 +68,12 @@ async function ensureEmployeeSupabase(){
 test.afterAll(async()=>{if(server)await new Promise(r=>server.close(r))});
 async function openPanel(page){
  await page.route('https://example.com/card.webp',route=>route.fulfill({status:200,contentType:'image/webp',headers:{'access-control-allow-origin':'*'},body:Buffer.from('test-image')}));
- await page.goto(`http://127.0.0.1:${port}/employee-dashboard.html?kintoG16Preview=1`);
+ await page.goto(`http://127.0.0.1:${port}/employee-dashboard.html`);
  await page.getByRole('button',{name:'تعليمات التحويل'}).click();
  await expect(page.getByRole('dialog')).toBeVisible();
 }
-test('off by default: no employee control and no Supabase calls',async({page})=>{
- await page.goto(`http://127.0.0.1:${port}/employee-dashboard.html`);
+test('staff without order permission sees no control and makes no service calls',async({page})=>{
+ await page.goto(`http://127.0.0.1:${port}/employee-dashboard.html?denyOrders=1`);
  await expect(page.getByRole('button',{name:'تعليمات التحويل'})).toHaveCount(0);
  expect(await page.evaluate(()=>window.__g16Test.invocations)).toEqual([]);
 });
@@ -81,7 +82,7 @@ test('employee sees one approved card and only message preview plus channel choi
  await expect(page.getByRole('button',{name:'عرض رسالة الدفع'})).toBeEnabled();
  await expect(page.getByRole('combobox',{name:'سياق الطلب الحالي'})).toHaveCount(0);
  await expect(page.getByRole('combobox',{name:'قناة إرسال تعليمات الدفع'})).toBeVisible();
- await expect(page.locator('.g16controls button')).toHaveCount(3);
+ await expect(page.locator('.g16controls button')).toHaveCount(4);
  await page.getByRole('button',{name:'عرض رسالة الدفع'}).click();
  await expect(page.locator('textarea')).toHaveValue(/233000 IQD/);
  await expect(page.locator('.g16bankcard')).toBeVisible();

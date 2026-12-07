@@ -23,6 +23,7 @@ test('server reads only verified G16 manual methods and returns no secrets',()=>
 });
 test('endpoint cannot touch orders, invoices, statuses, or stock',()=>{
  assert.doesNotMatch(edge,/\b(?:insert|update|upsert|delete|remove|upload)\s*\(/i);
- assert.doesNotMatch(edge,/\b(?:orders|invoices|inventory|stock)\b/i);
- assert.doesNotMatch(edge,/storage[.]from\(/i);
+ assert.deepEqual([...edge.matchAll(/sb[.]from\('([^']+)'\)/g)].map(match=>match[1]),
+  ['kinto_payment_methods_g16','kinto_g16_card_assets_v1']);
+ assert.match(edge,/[.]from\('kinto-g16-card-images-v1'\)[.]createSignedUrl\(key,120\)/);
 });

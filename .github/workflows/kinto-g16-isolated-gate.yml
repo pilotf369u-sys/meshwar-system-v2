@@ -45,7 +45,7 @@ jobs:
         run: |
           bash -n scripts/kinto-g16-only-edge-rollback.sh
           bash scripts/kinto-g16-only-edge-rollback.sh
-      - name: Verify protected files differ only by one opt-in loader
+      - name: Verify protected files differ only by one employee add-on loader
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git fetch origin main
@@ -71,7 +71,5 @@ jobs:
         run: node --test tests/admin-payment-mode-save.test.mjs
       - name: Install isolated Playwright runner (Chromium is preinstalled in image)
         run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
-      - name: Run opt-in employee panel Chromium interaction tests
+      - name: Run employee panel Chromium interaction tests
         run: npx playwright test tests/e2e/kinto-g16-isolated-ui.spec.cjs --project=chromium
-      - name: Probe deployed G16 is actually disabled (3 unauthenticated GETs only)
-        run: node scripts/kinto-g16-live-disabled-probe-v1.cjs

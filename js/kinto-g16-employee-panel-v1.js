@@ -1,11 +1,10 @@
 /* KINTO G16 opt-in employee panel, isolated from operational workflows.
- * OFF by default: available only via ?kintoG16Preview=1 on employee dashboard.
+ * Available on eligible rows for staff who can manage orders.
  * NEVER changes invoice, order status, prices, chat attachments or stock.
  * No auto-send. Actual bank details require server release switches.
  */
 (function(root){
  'use strict';
- if(typeof location==='undefined'||new URLSearchParams(location.search).get('kintoG16Preview')!=='1')return;
  if(typeof document==='undefined')return;
  function el(tag,text,props={}){
   const node=document.createElement(tag);
@@ -53,6 +52,7 @@
   })),Promise.resolve());
  }
  function currentOrders(){
+  if(typeof currentEmployee==='undefined'||!currentEmployee||typeof can!=='function'||!can('orders'))return [];
   const all=typeof cloudOrders!=='undefined'&&Array.isArray(cloudOrders)?cloudOrders:[];
   return all.filter(o=>['تمت الموافقة - بانتظار الدفع','تمت الموافقة'].includes(String(o?.status||'').trim())&&
    ['paid_prepaid','product_paid_delivery_cod','cod_full'].includes(String(o?.delivery_payment_type||''))&&
@@ -65,7 +65,7 @@
   const shade=el('div',null,{className:'g16shade'}),panel=el('section',null,{className:'g16panel'});
   panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');
   const header=el('h3','KINTO | إرسال تعليمات الدفع');
-  const note=el('p','معاينة مستقلة — لا تتغير حالة الطلب ولا تُنفّذ حوالة. المبلغ يُقرأ من بيانات الفاتورة المعتمدة على الخادم؛ الطلبات المختلطة أو غير المدعومة تُرفض تلقائياً.',{className:'g16note'});
+  const note=el('p','راجع المبلغ والبطاقة قبل إرسال التعليمات للعميل.',{className:'g16note'});
   const close=el('button','إغلاق');close.type='button';close.onclick=()=>shade.remove();
   const status=el('p','جارٍ التحقق من وسيلة الدفع...', {className:'g16note'});
   const orderLabel=el('label','الطلب الموافق عليه');
@@ -113,7 +113,7 @@
   const send=el('button','إرسال تعليمات الدفع للعميل');send.type='button';send.disabled=true;
   const controls=el('div',null,{className:'g16controls'});
 
-  controls.append(prepare,send,artwork);
+  controls.append(prepare,copy,send,artwork);
   panel.append(brand,header,note,close,orderLabel,orderSelect,
    trust,bankCard,facts,security,channelLabel,channel,controls,message,status);shade.append(panel);document.body.append(shade);
   shade.addEventListener('click',e=>{if(e.target===shade)shade.remove()});
@@ -250,9 +250,7 @@
      let fileUrl=null;
      if(fresh.mode!=='full_cod'){
       const file=await approvedCardImageFile(fresh);
-      const previousCustomer=typeof currentChatCustomerId==='string'?currentChatCustomerId:'';
-      try{currentChatCustomerId=String(fresh.customerId);fileUrl=await uploadEmployeeChatAttachment(file)}
-      finally{currentChatCustomerId=previousCustomer}
+      fileUrl=await root.KintoAttachmentAccessV1.upload(sb,file,'chat',String(fresh.customerId));
       if(!fileUrl)throw Error('CARD_IMAGE_UPLOAD_FAILED');
      }
      const {data,error}=await sb.rpc('employee_chat_send_v61',{
@@ -310,11 +308,12 @@
    refreshButtons()}
  }
  function attachRowButtons(){
-  if(typeof cloudOrders==='undefined'||!Array.isArray(cloudOrders))return;
+  const orders=currentOrders();
+  if(!orders.length)return;
   for(const row of document.querySelectorAll('tr')){
    const status=row.querySelector('[id^="status-"]');if(!status)continue;
    const encoded=status.id.slice(7);let orderId='';try{orderId=decodeURIComponent(encoded)}catch{continue}
-   const order=cloudOrders.find(o=>String(o.id)===orderId);if(!order||!currentOrders().some(o=>String(o.id)===orderId))continue;
+   if(!orders.some(o=>String(o.id)===orderId))continue;
    const actions=row.cells?.[6];if(!actions||actions.querySelector('[data-g16-order-id]'))continue;
    const button=el('button','تعليمات التحويل',{className:'btn btn-dark'});
    button.type='button';button.dataset.g16OrderId=orderId;

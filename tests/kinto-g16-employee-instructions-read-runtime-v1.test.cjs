@@ -195,9 +195,7 @@ test('zero external and local fees are clarified without altering totals or mark
  assert.equal(body.amountMinor,218000);
  assert.match(body.message,/الشحن الخارجي مسجل حالياً بقيمة صفر/);
  assert.match(body.message,/لا يعني بالضرورة أنه مجاني/);
- assert.match(body.message,/التوصيل الداخلي لم يُحتسب بعد/);
- assert.match(body.message,/بعد إرسال الطلب إلى المتجر/);
- assert.match(body.message,/قبل تحصيلها/);
+ assert.match(body.message,/أجرة التوصيل الداخلي تُدفع عند الاستلام، حسب الأجور المتعارف عليها./);
  assert.equal(body.paymentConfirmed,false);
  assert.deepEqual(h.queries(),['orders','kinto_payment_methods_g16']);
 });
@@ -207,20 +205,20 @@ test('already assessed shipping does not show pending zero-fee note',async()=>{
  assert.equal(body.invoice.externalShippingMinor,10000);
  assert.equal(body.invoice.localDeliveryMinor,5000);
  assert.doesNotMatch(body.message,/الشحن الخارجي مسجل حالياً بقيمة صفر/);
- assert.doesNotMatch(body.message,/التوصيل الداخلي لم يُحتسب بعد/);
+ assert.doesNotMatch(body.message,/أجرة التوصيل الداخلي تُدفع عند الاستلام، حسب الأجور المتعارف عليها./);
 });
 test('only missing external fee produces external clarification',async()=>{
  const h=harness();h.enable();h.setExternalShipping(0);
  const r=await h.call(),body=JSON.parse(r.body);
  assert.equal(r.status,200);
  assert.match(body.message,/الشحن الخارجي مسجل حالياً بقيمة صفر/);
- assert.doesNotMatch(body.message,/التوصيل الداخلي لم يُحتسب بعد/);
+ assert.doesNotMatch(body.message,/أجرة التوصيل الداخلي تُدفع عند الاستلام، حسب الأجور المتعارف عليها./);
 });
 test('only missing local fee produces internal clarification, including full COD',async()=>{
  const h=harness();h.enable();h.setLocalDelivery(0);h.paymentType('cod_full');
  const r=await h.call({mode:'full_cod'}),body=JSON.parse(r.body);
  assert.equal(r.status,200);
- assert.match(body.message,/التوصيل الداخلي لم يُحتسب بعد/);
+ assert.match(body.message,/أجرة التوصيل الداخلي تُدفع عند الاستلام، حسب الأجور المتعارف عليها./);
  assert.doesNotMatch(body.message,/الشحن الخارجي مسجل حالياً بقيمة صفر/);
  assert.doesNotMatch(body.message,/ACCOUNT-123/);
 });
