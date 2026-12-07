@@ -91,7 +91,8 @@ enum KintoURLPolicy {
             guard result.range(of: "^[1-9][0-9]{8,14}$", options: .regularExpression) != nil else { return nil }
             return result
         }
-        var phone = digits(settings["support_phone"] as? String ?? "")
+        let storedPhone = (settings["support_phone"] as? String) ?? (settings["support_phone"] as? NSNumber)?.stringValue ?? ""
+        var phone = digits(storedPhone)
         if phone == nil, let raw = settings["whatsapp_url"] as? String,
            let url = URLComponents(string: raw), url.scheme?.lowercased() == "https",
            url.user == nil, url.password == nil, url.port == nil || url.port == 443,
