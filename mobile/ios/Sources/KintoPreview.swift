@@ -303,6 +303,24 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 openExternal(url)
                 return
             }
+            // WKScriptMessage delivery and popup policy callbacks can arrive in
+            // either order. Wait briefly only for a valid KINTO support popup;
+            // the actual open still requires the single-use trusted tap token.
+            if case .account = mode, action.navigationType != .linkActivated {
+                let origin = action.sourceFrame.securityOrigin
+                if KintoURLPolicy.mayAwaitSupportTap(scheme: origin.protocol, host: origin.host,
+                        port: origin.port, mainFrame: action.sourceFrame.isMainFrame,
+                        popup: true, destination: url.absoluteString) {
+                    decisionHandler(.cancel)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self, weak webView] in
+                        guard let self = self, let webView = webView, self.browser === webView,
+                              self.viewIfLoaded?.window != nil,
+                              self.consumeSupportPopup(action, url: url) else { return }
+                        self.openExternal(url)
+                    }
+                    return
+                }
+            }
             switch mode {
             case .account, .invoiceFixture:
                 let origin = action.sourceFrame.securityOrigin
