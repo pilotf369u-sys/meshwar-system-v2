@@ -240,7 +240,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 self.preparedDraft = try current.makeDraft(quantity: quantity, confirmed: true,
                     requestKey: UUID().uuidString, fixture: false)
 #if !KINTO_DISTRIBUTION_CANDIDATE
-                self.offerExperimentalHandoff()
+                self.offerExperimentalHandoff(verifiedQuote: current)
 #else
                 self.showDraftMessage("تم تجهيز مسودة مؤقتة تُحذف عند إغلاق المتجر أو مراجعة منتج آخر. لم يُرسل الطلب؛ الإرسال غير متاح في هذه النسخة.")
 #endif
@@ -251,16 +251,38 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
 
 #if !KINTO_DISTRIBUTION_CANDIDATE
-    private func offerExperimentalHandoff() {
-        guard let draft = preparedDraft, let handoff = onDraftReady else {
+    private func offerExperimentalHandoff(verifiedQuote: ReviewedQuote) {
+        guard let draft = preparedDraft, onDraftReady != nil else {
             showDraftMessage("تعذر تجهيز الانتقال للمراجعة.")
             return
         }
         let alert = UIAlertController(title: "مراجعة الطلب في KINTO",
             message: "ستنتقل إلى حساب KINTO لإكمال البيانات والمراجعة. لم يُرسل الطلب بعد.", preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "إلغاء", style: .cancel))
-        alert.addAction(UIAlertAction(title: "متابعة المراجعة", style: .default) { _ in handoff(draft) })
+        alert.addAction(UIAlertAction(title: "متابعة المراجعة", style: .default) { [weak self] _ in
+            self?.revalidateBeforeHandoff(verifiedQuote, draft: draft)
+        })
         present(alert, animated: true)
+    }
+
+    private func revalidateBeforeHandoff(_ expected: ReviewedQuote, draft: WorldOrderHandoff.Draft) {
+        guard productReview == nil, preparedDraft == draft else { return }
+        navigationItem.rightBarButtonItem?.isEnabled = false
+        let task = ProductReviewService()
+        productReview = task
+        task.review(browser) { [weak self] result in
+            guard let self = self else { return }
+            self.productReview = nil
+            self.navigationItem.rightBarButtonItem?.isEnabled = true
+            guard self.viewIfLoaded?.window != nil else { return }
+            guard self.preparedDraft == draft, case .success(let current) = result,
+                  current == expected, let handoff = self.onDraftReady else {
+                self.preparedDraft = nil
+                self.showDraftMessage("تعذّر التحقق أو تغيّر المنتج أو سعره. راجعه مجدداً قبل إرسال الطلب.")
+                return
+            }
+            handoff(draft)
+        }
     }
 
     private func transferExperimentalDraft(_ draft: WorldOrderHandoff.Draft, from retailer: BrowserController) {
