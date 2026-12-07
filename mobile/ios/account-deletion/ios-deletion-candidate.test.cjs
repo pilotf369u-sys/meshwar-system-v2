@@ -32,3 +32,35 @@ test('network and malformed responses do not claim a received request', async ()
     async () => ({ rpc: async () => ({ data: { ok: true, status: 'completed', request_id: 1, requested_at: 'x' } }) })
   ]) assert.equal((await submit({ confirmed: true, readSession: session, getClient })).state, 'failed');
 });
+
+test('customer interface confirms, reports failures and never says an account was deleted', async () => {
+  class Element {
+    constructor(tag) { this.tag = tag; this.children = []; this.attrs = {}; this.disabled = false; this.textContent = ''; }
+    setAttribute(k, v) { this.attrs[k] = v; }
+    append(...nodes) { this.children.push(...nodes); }
+    addEventListener(_, fn) { this.click = fn; }
+    querySelector() { return null; }
+  }
+  const document = { createElement: tag => new Element(tag) };
+  const container = new Element('main');
+  let allow = false, calls = 0, fail = true;
+  KintoDeletionCandidate.mountCustomer({
+    document, container, confirm: () => allow, readSession: session,
+    getClient: async () => ({ rpc: async () => {
+      calls++;
+      if (fail) throw Error('offline');
+      return { data: { ok: true, status: 'pending', request_id: 9, requested_at: '2026-01-01' } };
+    } })
+  });
+  const [, , button, status] = container.children[0].children;
+  await button.click();
+  assert.equal(calls, 0);
+  allow = true;
+  await button.click();
+  assert.match(status.textContent, /تعذّر إرسال/);
+  fail = false;
+  await button.click();
+  assert.match(status.textContent, /لم يُحذف الحساب بعد/);
+  assert.equal(button.disabled, false);
+  assert.equal(calls, 2);
+});
