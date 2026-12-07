@@ -3,10 +3,10 @@ CREATE ROLE anon NOLOGIN;
 CREATE ROLE authenticated NOLOGIN;
 CREATE SCHEMA private;
 REVOKE ALL ON SCHEMA private FROM PUBLIC;
-CREATE TABLE public.customers (id uuid PRIMARY KEY);
+CREATE TABLE public.customers (id uuid PRIMARY KEY, name text, phone text, code text);
 INSERT INTO public.customers VALUES
- ('11111111-1111-4111-8111-111111111111'),
- ('22222222-2222-4222-8222-222222222222');
+ ('11111111-1111-4111-8111-111111111111', 'Test One', '1001', 'C1'),
+ ('22222222-2222-4222-8222-222222222222', 'Test Two', '1002', 'C2');
 CREATE FUNCTION private.require_customer_review_session(text) RETURNS uuid LANGUAGE plpgsql AS $$
 BEGIN
  IF $1='session-a' THEN RETURN '11111111-1111-4111-8111-111111111111'; END IF;
@@ -38,6 +38,7 @@ DO $$ DECLARE a jsonb; b jsonb; BEGIN
  END;
  a:=public.kinto_ios_admin_deletion_queue_v1('admin-session');
  IF jsonb_array_length(a->'items') <> 2 THEN RAISE EXCEPTION 'wrong queue count'; END IF;
+ IF (a->'items'->0->>'customer_name') <> 'Test One' THEN RAISE EXCEPTION 'wrong customer details'; END IF;
 END $$;
 RESET ROLE;
 DO $$ BEGIN
