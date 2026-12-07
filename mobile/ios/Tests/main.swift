@@ -124,3 +124,18 @@ precondition(!supportCandidate("https", "shopkinto.com", 443, true, false))
 precondition(!supportCandidate("https", "shopkinto.com", 443, true, true, "https://wa.me.evil.test/9647701234567"))
 precondition(!supportCandidate("https", "shopkinto.com", 443, true, true, "https://wa.me/123"))
 print("Delayed support popup candidate checks passed")
+
+func supportSettings(_ json: String) -> URL? {
+    KintoURLPolicy.supportURL(settingsData: Data(json.utf8))
+}
+let configured = supportSettings(#"{"whatsapp_active":true,"support_phone":"+90 555 123 4567"}"#)
+precondition(configured?.host == "wa.me" && configured?.path == "/905551234567")
+precondition(URLComponents(url: configured!, resolvingAgainstBaseURL: false)?.queryItems?.first?.value == "مرحباً، أحتاج مساعدة من فريق KINTO.")
+precondition(supportSettings(#"[{"value":{"whatsapp_active":"true","support_phone":"009647701234567"}}]"#)?.path == "/9647701234567")
+precondition(supportSettings(#"{"whatsapp_active":true,"whatsapp_url":"https://api.whatsapp.com/send?phone=905551234567"}"#)?.path == "/905551234567")
+precondition(supportSettings(#"{"whatsapp_active":false,"support_phone":"905551234567"}"#) == nil)
+precondition(supportSettings(#"{"whatsapp_active":true,"support_phone":"123"}"#) == nil)
+precondition(supportSettings(#"{"whatsapp_active":true,"whatsapp_url":"https://wa.me.evil.test/905551234567"}"#) == nil)
+precondition(supportSettings(#"{"whatsapp_active":true,"whatsapp_url":"https://wa.me@evil.test/905551234567"}"#) == nil)
+precondition(supportSettings("invalid") == nil)
+print("Retailer WhatsApp settings checks passed")

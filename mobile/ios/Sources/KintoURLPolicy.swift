@@ -67,6 +67,48 @@ enum KintoURLPolicy {
         return true
     }
 
+    // Read only the public support settings; never pass a customer session to a store.
+    static func supportURL(settingsData: Data) -> URL? {
+        guard settingsData.count <= 65536,
+              let json = try? JSONSerialization.jsonObject(with: settingsData, options: [.fragmentsAllowed]) else { return nil }
+        func unwrap(_ value: Any, depth: Int) -> [String: Any]? {
+            guard depth < 6 else { return nil }
+            if let list = value as? [Any] { return list.first.flatMap { unwrap($0, depth: depth + 1) } }
+            if let text = value as? String, let data = text.data(using: .utf8),
+               let nested = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) {
+                return unwrap(nested, depth: depth + 1)
+            }
+            guard let dict = value as? [String: Any] else { return nil }
+            if let nested = dict["value"], !(nested is NSNull) { return unwrap(nested, depth: depth + 1) }
+            return dict
+        }
+        guard let settings = unwrap(json, depth: 0) else { return nil }
+        let active = settings["whatsapp_active"]
+        guard (active as? Bool) == true || (active as? String) == "true" else { return nil }
+        func digits(_ raw: String) -> String? {
+            var result = String(String.UnicodeScalarView(raw.unicodeScalars.filter { $0.value >= 48 && $0.value <= 57 }))
+            if result.hasPrefix("00") { result.removeFirst(2) }
+            guard result.range(of: "^[1-9][0-9]{8,14}$", options: .regularExpression) != nil else { return nil }
+            return result
+        }
+        var phone = digits(settings["support_phone"] as? String ?? "")
+        if phone == nil, let raw = settings["whatsapp_url"] as? String,
+           let url = URLComponents(string: raw), url.scheme?.lowercased() == "https",
+           url.user == nil, url.password == nil, url.port == nil || url.port == 443,
+           let host = url.host?.lowercased(),
+           host == "wa.me" || host.hasSuffix(".wa.me") || host == "whatsapp.com" || host.hasSuffix(".whatsapp.com") {
+            let supplied = url.queryItems?.first(where: { $0.name == "phone" })?.value ??
+                (host == "wa.me" ? url.path.split(separator: "/").first.map(String.init) : nil)
+            if let supplied = supplied { phone = digits(supplied) }
+        }
+        guard let phone = phone else { return nil }
+        var parts = URLComponents()
+        parts.scheme = "https"; parts.host = "wa.me"; parts.path = "/" + phone
+        parts.queryItems = [URLQueryItem(name: "text", value: "مرحباً، أحتاج مساعدة من فريق KINTO.")]
+        guard let url = parts.url, isDirectWhatsApp(url.absoluteString) else { return nil }
+        return url
+    }
+
     // Mirrors the published Android rule: direct open only for a valid wa.me phone link.
     static func isDirectWhatsApp(_ raw: String) -> Bool {
         guard raw.utf8.count <= 4096,

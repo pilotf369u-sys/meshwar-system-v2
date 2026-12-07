@@ -32,6 +32,86 @@ final class KintoAppDelegate: UIResponder, UIApplicationDelegate {
     }
 }
 
+// A tap fetches only the existing public support settings, without cookies,
+// account tokens, persistent cache or allowing redirects.
+final class RetailerSupportLoader: NSObject, URLSessionTaskDelegate {
+    static let shared = RetailerSupportLoader()
+    private var cachedURL: URL?
+    private var cachedAt: TimeInterval = 0
+    private let publicKey = "sb_publishable_6_IDhNRdtxboDuCfBeAulQ_RRrBqpFH"
+
+    func load(_ completion: @escaping (URL?) -> Void) {
+        if let url = cachedURL, ProcessInfo.processInfo.systemUptime - cachedAt < 300 {
+            completion(url); return
+        }
+        guard let endpoint = URL(string: "https://hsmmbloouskqdnptiiad.supabase.co/rest/v1/rpc/get_site_settings") else {
+            completion(nil); return
+        }
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.urlCache = nil
+        config.timeoutIntervalForRequest = 10
+        config.timeoutIntervalForResource = 15
+        let session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
+        var request = URLRequest(url: endpoint)
+        request.httpMethod = "POST"
+        request.httpBody = Data("{}".utf8)
+        request.setValue(publicKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer " + publicKey, forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        session.dataTask(with: request) { data, response, error in
+            session.finishTasksAndInvalidate()
+            let status = (response as? HTTPURLResponse)?.statusCode
+            let url = error == nil && status == 200 ? data.flatMap { KintoURLPolicy.supportURL(settingsData: $0) } : nil
+            DispatchQueue.main.async {
+                if let url = url {
+                    self.cachedURL = url
+                    self.cachedAt = ProcessInfo.processInfo.systemUptime
+                }
+                completion(url)
+            }
+        }.resume()
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+// Native button uses the same white WhatsApp glyph as the KINTO support button.
+final class RetailerSupportButton: UIButton {
+    override func draw(_ rect: CGRect) {
+        guard let context = UIGraphicsGetCurrentContext() else { return }
+        context.saveGState()
+        context.scaleBy(x: bounds.width / 48, y: bounds.height / 48)
+        let bubble = UIBezierPath()
+        bubble.move(to: CGPoint(x: 12, y: 35))
+        bubble.addLine(to: CGPoint(x: 9, y: 41))
+        bubble.addLine(to: CGPoint(x: 17, y: 39))
+        bubble.addCurve(to: CGPoint(x: 38, y: 34), controlPoint1: CGPoint(x: 22, y: 42), controlPoint2: CGPoint(x: 33, y: 41))
+        bubble.addCurve(to: CGPoint(x: 24, y: 7), controlPoint1: CGPoint(x: 47, y: 21), controlPoint2: CGPoint(x: 37, y: 7))
+        bubble.addCurve(to: CGPoint(x: 12, y: 35), controlPoint1: CGPoint(x: 10, y: 7), controlPoint2: CGPoint(x: 3, y: 22))
+        bubble.close()
+        UIColor.white.setStroke()
+        bubble.lineWidth = 2.7; bubble.lineCapStyle = .round; bubble.lineJoinStyle = .round
+        bubble.stroke()
+        let phone = UIBezierPath()
+        phone.move(to: CGPoint(x: 17.7, y: 16.8))
+        phone.addCurve(to: CGPoint(x: 14.4, y: 19.1), controlPoint1: CGPoint(x: 16.4, y: 15), controlPoint2: CGPoint(x: 14.5, y: 17.2))
+        phone.addCurve(to: CGPoint(x: 29.6, y: 34), controlPoint1: CGPoint(x: 14.2, y: 26), controlPoint2: CGPoint(x: 22.5, y: 34))
+        phone.addCurve(to: CGPoint(x: 32.5, y: 29.8), controlPoint1: CGPoint(x: 32.4, y: 34), controlPoint2: CGPoint(x: 34.8, y: 31.5))
+        phone.addLine(to: CGPoint(x: 28, y: 27.5)); phone.addLine(to: CGPoint(x: 25.3, y: 30.3))
+        phone.addCurve(to: CGPoint(x: 17.8, y: 22.8), controlPoint1: CGPoint(x: 22.1, y: 28.9), controlPoint2: CGPoint(x: 19.3, y: 26))
+        phone.addLine(to: CGPoint(x: 20.4, y: 20.3)); phone.close()
+        UIColor.white.setFill(); phone.fill()
+        context.restoreGState()
+    }
+}
+
 final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     enum Mode { case account, retailer(URL), invoiceFixture }
     private let mode: Mode
@@ -108,6 +188,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             ]
             navigationItem.rightBarButtonItem = UIBarButtonItem(title: "مراجعة المنتج", style: .plain, target: self, action: #selector(reviewProduct))
             browser.load(URLRequest(url: url))
+            installRetailerSupportButton()
         }
     }
 
@@ -148,6 +229,40 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
 #endif
         let panel = UINavigationController(rootViewController: retailer)
         present(panel, animated: true)
+    }
+
+    private func installRetailerSupportButton() {
+        let button = RetailerSupportButton(type: .custom)
+        button.backgroundColor = UIColor(red: 0x25 / 255.0, green: 0xD3 / 255.0, blue: 0x66 / 255.0, alpha: 1)
+        button.layer.cornerRadius = 22
+        button.layer.borderWidth = 1
+        button.layer.borderColor = UIColor(red: 0xDA / 255.0, green: 0xBF / 255.0, blue: 0x76 / 255.0, alpha: 1).cgColor
+        button.accessibilityLabel = "مساعدة KINTO عبر واتساب"
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.addTarget(self, action: #selector(openRetailerSupport(_:)), for: .touchUpInside)
+        view.addSubview(button)
+        NSLayoutConstraint.activate([
+            button.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
+            button.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20),
+            button.widthAnchor.constraint(equalToConstant: 44),
+            button.heightAnchor.constraint(equalToConstant: 44)
+        ])
+    }
+
+    @objc private func openRetailerSupport(_ sender: UIButton) {
+        guard case .retailer = mode, sender.isEnabled else { return }
+        sender.isEnabled = false
+        RetailerSupportLoader.shared.load { [weak self, weak sender] url in
+            sender?.isEnabled = true
+            guard let self = self, self.viewIfLoaded?.window != nil else { return }
+            guard let url = url else {
+                let alert = UIAlertController(title: "الدعم غير متاح", message: "تعذر فتح واتساب الآن. حاول لاحقاً.", preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "حسناً", style: .cancel))
+                self.present(alert, animated: true)
+                return
+            }
+            self.openExternal(url)
+        }
     }
 
     private func openExternal(_ url: URL) {
