@@ -96,6 +96,16 @@ jobs:
           if /usr/bin/strings "$APP/KintoPreview" | grep -E -- '--isolation-test|--invoice-test|--reader-test|KINTO SYNTHETIC INVOICE'; then exit 1; fi
           test ! -e "$APP/pricing-fixture.json"
           if compgen -G "$APP/fixture-*.html" > /dev/null; then exit 1; fi
+      - name: Archive iOS project without signing for internal verification
+        run: |
+          xcodebuild -project mobile/ios/KintoPreview.xcodeproj -scheme KintoPreview \
+            -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO \
+            -archivePath "$RUNNER_TEMP/KintoUnsigned.xcarchive" archive
+          APP="$RUNNER_TEMP/KintoUnsigned.xcarchive/Products/Applications/KintoPreview.app"
+          test -f "$APP/KintoPreview"
+          test -f "$APP/Assets.car"
+          xcrun lipo "$APP/KintoPreview" -verify_arch arm64
+          echo "Unsigned internal archive only; not a distributable IPA."
       - name: Install and launch on simulator
         run: |
           DEVICE="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for runtime,items in d["devices"].items() if "iOS" in runtime for x in items if x["name"].startswith("iPhone")))')"
