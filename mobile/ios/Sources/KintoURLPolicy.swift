@@ -47,6 +47,14 @@ enum KintoURLPolicy {
         }
     }
 
+    // Only this narrow popup class can wait briefly for the trusted tap message.
+    static func mayAwaitSupportTap(scheme: String, host: String, port: Int,
+                                   mainFrame: Bool, popup: Bool, destination: String) -> Bool {
+        mainFrame && popup && scheme.lowercased() == "https" &&
+        host.lowercased() == "shopkinto.com" && (port == 0 || port == 443) &&
+        isDirectWhatsApp(destination)
+    }
+
     // A short-lived gesture from the isolated support script only authorizes
     // a single valid WhatsApp popup from the same trusted top-level page.
     static func canOpenSupportPopup(scheme: String, host: String, port: Int,
