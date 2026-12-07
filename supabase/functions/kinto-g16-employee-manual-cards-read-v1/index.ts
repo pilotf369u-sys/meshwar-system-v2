@@ -66,9 +66,9 @@ Deno.serve(async req=>{
   const role=String(identity?.employee?.role||'').trim().toLowerCase();
   if(sessionError||identity?.ok!==true||!['employee','موظف'].includes(role))
    return response(403,{ok:false,error:'EMPLOYEE_DENIED'},origin);
-  // Test account scope is enforced server-side, never selected by client.
+  // An optional pilot account narrows an approved rollout.
   const pilotEmployee=Deno.env.get('KINTO_G16_PILOT_EMPLOYEE_ID')||'';
-  if(!pilotEmployee||String(identity?.employee?.id||'')!==pilotEmployee)
+  if(pilotEmployee&&String(identity?.employee?.id||'')!==pilotEmployee)
    return response(403,{ok:false,error:'PILOT_EMPLOYEE_DENIED'},origin);
   if(!canReadOrders(identity?.employee?.permissions))
    return response(403,{ok:false,error:'ORDER_PERMISSION_DENIED'},origin);

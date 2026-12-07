@@ -15,7 +15,7 @@ function boot(){
  let handler,enabled=false,role='employee',orderStatus='تمت الموافقة - بانتظار الدفع',reads=0,
  permissions=undefined,
  customerId='99999999-2222-3333-4444-555555555555';
- let pilotEmployee='employee-fixture',pilotOrder='11111111-2222-3333-4444-555555555555';
+ let pilotEmployee='',pilotOrder='';
  const origin='https://shopkinto.com',id='11111111-2222-3333-4444-555555555555';
  class ResponseMock{constructor(body,opts){this.body=body;this.status=opts.status}}
  const deno={env:{get(key){return({KINTO_G16_ORDER_CONTEXT_APPROVED:enabled?'true':'false',

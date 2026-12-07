@@ -11,7 +11,7 @@ function boot(){
   .replace('const candidate:unknown','const candidate')
   .replace('payload=candidate as Record<string,unknown>;','payload=candidate;');
  let handler,enabled=false,role='employee',reads=0,permissions=undefined;
- let pilotEmployee='employee-fixture';
+ let pilotEmployee='';
  const origin='https://shopkinto.com';
  class FakeResponse{constructor(body,options){this.body=body;this.status=options.status}}
  const deno={env:{get(k){return ({KINTO_G16_EMPLOYEE_CARDS_READ_APPROVED:enabled?'true':'false',

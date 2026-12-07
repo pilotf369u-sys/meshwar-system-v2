@@ -25,7 +25,7 @@ function harness(){
  paymentType='paid_prepaid',cardEnabled=true,queries=[],deliveryCurrency='IQD',
  permissions=undefined,authFailure=false,orderReadFailure=false,cardReadFailure=false,
  customerId='99999999-2222-3333-4444-555555555555',externalShipping=10000,localDelivery=5000;
- let pilotEmployee='employee-fixture',pilotOrder='11111111-2222-3333-4444-555555555555';
+ let pilotEmployee='',pilotOrder='';
  const origin='https://shopkinto.com',id='11111111-2222-3333-4444-555555555555';
  class MockResponse{constructor(body,init){this.body=body;this.status=init.status}}
  const deno={env:{get(name){return({
