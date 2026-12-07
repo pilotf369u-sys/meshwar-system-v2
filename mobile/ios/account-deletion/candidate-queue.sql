@@ -46,10 +46,12 @@ BEGIN
   v_admin := private.require_admin_session_v147(p_admin_session_token);
   IF coalesce(v_admin,'') = '' THEN RAISE EXCEPTION 'INVALID_ADMIN_SESSION' USING ERRCODE='28000'; END IF;
   SELECT coalesce(jsonb_agg(jsonb_build_object('request_id', q.id, 'customer_id', q.customer_id,
-    'requested_at', q.requested_at) ORDER BY q.requested_at, q.id), '[]'::jsonb)
+    'requested_at', q.requested_at, 'customer_name', c.name, 'customer_phone', c.phone,
+    'customer_code', c.code) ORDER BY q.requested_at, q.id), '[]'::jsonb)
     INTO v_items FROM (SELECT id, customer_id, requested_at
       FROM private.kinto_ios_deletion_requests_v1 WHERE status='pending'
-      ORDER BY requested_at, id LIMIT 100) q;
+      ORDER BY requested_at, id LIMIT 100) q
+    LEFT JOIN public.customers c ON c.id = q.customer_id;
   RETURN jsonb_build_object('ok',true,'items',v_items);
 END $$;
 
