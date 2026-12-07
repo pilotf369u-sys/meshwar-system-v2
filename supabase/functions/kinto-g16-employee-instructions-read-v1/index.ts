@@ -54,7 +54,7 @@ function shippingClarification(quote:{externalShippingMinor:number,localDelivery
  if(quote.externalShippingMinor===0)
   parts.push('الشحن الخارجي مسجل حالياً بقيمة صفر، وهذا لا يعني بالضرورة أنه مجاني؛ سيتم توضيح أجرته إذا انطبقت.');
  if(quote.localDeliveryMinor===0)
-  parts.push('التوصيل الداخلي لم يُحتسب بعد؛ تُحدد أجرته بعد إرسال الطلب إلى المتجر وفق الأجور المتعارف عليها، ويُبلّغ العميل بها قبل تحصيلها.');
+  parts.push('أجرة التوصيل الداخلي تُدفع عند الاستلام، حسب الأجور المتعارف عليها.');
  return parts.length?'\n\n🚚 ملاحظة الشحن والتوصيل:\n'+parts.join('\n'):'';
 }
 function clean(v:unknown,max:number){
