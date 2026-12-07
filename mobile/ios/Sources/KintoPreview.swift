@@ -127,6 +127,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
 #endif
     private var productReview: ProductReviewService?
     private var preparedDraft: WorldOrderHandoff.Draft?
+    private var preparedQuote: ReviewedQuote?
     private var supportTapAt: TimeInterval = 0
     private var supportTapPage: String?
     private let supportWorld = WKContentWorld.world(name: "KINTO.SupportGesture")
@@ -247,6 +248,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             self.transferDraftForReview(draft, from: retailer)
         }
         let panel = UINavigationController(rootViewController: retailer)
+        panel.isModalInPresentation = true
         present(panel, animated: true)
     }
 
@@ -309,7 +311,23 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         present(alert, animated: true)
     }
 
-    @objc private func close() { productReview = nil; dismiss(animated: true) }
+    @objc private func close() {
+        guard preparedDraft != nil else {
+            productReview = nil
+            dismiss(animated: true)
+            return
+        }
+        let alert = UIAlertController(title: "مسودة غير مرسلة",
+            message: "إذا أغلقت المتجر ستُحذف المسودة من هذا الجهاز. لم يُرسل الطلب بعد.", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "البقاء في المتجر", style: .cancel))
+        alert.addAction(UIAlertAction(title: "حذف المسودة والخروج", style: .destructive) { [weak self] _ in
+            self?.preparedDraft = nil
+            self?.preparedQuote = nil
+            self?.productReview = nil
+            self?.dismiss(animated: true)
+        })
+        present(alert, animated: true)
+    }
 
     @objc private func goBackInRetailer() {
         guard case .retailer = mode, browser.canGoBack else { return }
@@ -318,7 +336,28 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     @objc private func reviewProduct() {
         guard productReview == nil else { return }
+        if preparedDraft != nil, let quote = preparedQuote {
+            let alert = UIAlertController(title: "مسودة غير مرسلة",
+                message: "لديك مسودة منتج لم تُرسل بعد. يمكنك متابعتها أو حذفها ومراجعة منتج آخر.", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "إلغاء", style: .cancel))
+            alert.addAction(UIAlertAction(title: "متابعة المسودة", style: .default) { [weak self] _ in
+                self?.offerHandoffForReview(verifiedQuote: quote)
+            })
+            alert.addAction(UIAlertAction(title: "حذف ومراجعة منتج", style: .destructive) { [weak self] _ in
+                self?.preparedDraft = nil
+                self?.preparedQuote = nil
+                self?.startProductReview()
+            })
+            present(alert, animated: true)
+            return
+        }
+        startProductReview()
+    }
+
+    private func startProductReview() {
+        guard productReview == nil else { return }
         preparedDraft = nil
+        preparedQuote = nil
         navigationItem.rightBarButtonItem?.isEnabled = false
         let task = ProductReviewService()
         productReview = task
@@ -373,6 +412,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             do {
                 self.preparedDraft = try current.makeDraft(quantity: quantity, confirmed: true,
                     requestKey: UUID().uuidString, fixture: false)
+                self.preparedQuote = current
                 self.offerHandoffForReview(verifiedQuote: current)
             } catch {
                 self.showDraftMessage("تعذر تجهيز المسودة. راجع المنتج وخياراته وأعد المحاولة.")
@@ -407,6 +447,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             guard self.preparedDraft == draft, case .success(let current) = result,
                   current == expected, let handoff = self.onDraftReady else {
                 self.preparedDraft = nil
+                self.preparedQuote = nil
                 self.showDraftMessage("تعذّر التحقق أو تغيّر المنتج أو سعره. راجعه مجدداً قبل إرسال الطلب.")
                 return
             }
