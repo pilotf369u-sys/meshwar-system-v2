@@ -30,7 +30,7 @@
         status.textContent = result.items.length ? 'الطلبات المعروضة بحاجة إلى مراجعة وحذف فعلي.' : 'لا توجد طلبات مفتوحة.';
         for (const item of result.items) {
           const row = document.createElement('li');
-          row.textContent = `الطلب: ${String(item.request_id ?? '')} — معرف العميل: ${String(item.customer_id ?? '')} — التاريخ: ${String(item.requested_at ?? '')}`;
+          row.textContent = `الطلب: ${String(item.request_id ?? '')} — الاسم: ${String(item.customer_name ?? 'غير متاح')} — الهاتف: ${String(item.customer_phone ?? 'غير متاح')} — الرمز: ${String(item.customer_code ?? 'غير متاح')} — معرف العميل: ${String(item.customer_id ?? '')} — التاريخ: ${String(item.requested_at ?? '')}`;
           list.append(row);
         }
       }
