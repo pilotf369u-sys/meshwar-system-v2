@@ -59,7 +59,7 @@ export function derive(order,mode){
  const goodsDue=goods-reward-campaign;
  if(!Number.isSafeInteger(grand)||!Number.isSafeInteger(goodsDue)||grand<0||goodsDue<0)
   throw Error('INVOICE_FINANCE_UNSAFE');
- const amount=mode==='full_cod'?0:mode==='card_full'?grand-local:goodsDue;
+ const amount=mode==='full_cod'?0:mode==='card_full'?grand:goodsDue;
  if(mode!=='full_cod'&&amount===0)throw Error('ZERO_TRANSFER_AMOUNT');
  return Object.freeze({orderCode:code,version:rev,currency:c,
   prepaidMinor:grand,goodsMinor:goodsDue,deliveryDueMinor:shipping,
