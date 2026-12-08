@@ -8,7 +8,7 @@ import {configuredMail,hashOtp,issueOtp,sha256Hex} from '../_shared/kinto-g16-tr
 const bucket = 'kinto-g16-card-images-v1';
 const maxBytes = 204800;
 const maxRequestBytes = 280000;
-const allowedOrigins = (Deno.env.get('PAYMENT_SECURITY_ALLOWED_ORIGINS') || 'https://pilotf369u-sys.github.io')
+const allowedOrigins = (Deno.env.get('KINTO_G16_DESTINATION_ALLOWED_ORIGINS') || 'https://pilotf369u-sys.github.io')
   .split(',').map(v => v.trim()).filter(Boolean);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function hex(b: Uint8Array){return [...b].map(v=>v.toString(16).padStart(2,'0')).join('')}
@@ -40,7 +40,7 @@ async function readBody(request:Request){
  return JSON.parse(json+decoder.decode());
 }
 Deno.serve(async request=>{
- if(Deno.env.get('KINTO_G16_EMERGENCY_STOP')!=='false'||
+ if(Deno.env.get('KINTO_G16_CUSTOMER_DESTINATION_STOP')!=='false'||
     Deno.env.get('KINTO_G16_CARD_IMAGES_APPROVED')!=='true')return new Response(
   JSON.stringify({ok:false,error:'FEATURE_DISABLED'}),{
    status:503,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
