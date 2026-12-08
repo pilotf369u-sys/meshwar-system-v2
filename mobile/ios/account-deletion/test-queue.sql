@@ -161,3 +161,40 @@ DO $$ BEGIN
  IF EXISTS(SELECT 1 FROM public.product_reviews WHERE customer_id='11111111-1111-4111-8111-111111111111') THEN RAISE EXCEPTION 'review remains'; END IF;
  IF NOT EXISTS(SELECT 1 FROM public.product_reviews WHERE customer_id='22222222-2222-4222-8222-222222222222') THEN RAISE EXCEPTION 'another customer was affected'; END IF;
 END $$;
+
+-- Synthetic metadata only: production objects must be deleted via Storage API.
+CREATE ROLE service_role NOLOGIN;
+CREATE SCHEMA storage;
+CREATE TABLE storage.objects(bucket_id text NOT NULL, name text NOT NULL);
+INSERT INTO public.product_review_images VALUES
+ ('ffffffff-ffff-4fff-8fff-ffffffffffff','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','reviews/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee.webp');
+INSERT INTO storage.objects VALUES ('product-review-images','reviews/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee.webp');
+\i mobile/ios/account-deletion/candidate-review-media-finalize.sql
+DO $$ BEGIN
+ IF has_function_privilege('anon','public.kinto_ios_finalize_review_media_v1(text,bigint)','EXECUTE') THEN
+   RAISE EXCEPTION 'anon can finalize reviews';
+ END IF;
+END $$;
+SET ROLE service_role;
+DO $$ DECLARE response jsonb; request_id bigint; BEGIN
+ SELECT (public.kinto_ios_request_account_deletion_v1('session-b')->>'request_id')::bigint INTO request_id;
+ response := public.kinto_ios_finalize_review_media_v1('admin-session', request_id);
+ IF response->>'error' <> 'REVIEW_STORAGE_OBJECT_PRESENT' THEN RAISE EXCEPTION 'existing storage object was not blocked'; END IF;
+END $$;
+RESET ROLE;
+-- Simulate only a successful Storage API result in this disposable database.
+DELETE FROM storage.objects WHERE bucket_id='product-review-images';
+SET ROLE service_role;
+DO $$ DECLARE response jsonb; request_id bigint; BEGIN
+ SELECT (public.kinto_ios_request_account_deletion_v1('session-b')->>'request_id')::bigint INTO request_id;
+ response := public.kinto_ios_finalize_review_media_v1('admin-session', request_id);
+ IF response->>'ok' <> 'true' OR response->>'removed_reviews' <> '1' OR response->>'account_deleted' <> 'false' THEN
+  RAISE EXCEPTION 'invalid finalize result';
+ END IF;
+END $$;
+RESET ROLE;
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM public.customers WHERE id='22222222-2222-4222-8222-222222222222') THEN
+   RAISE EXCEPTION 'account unexpectedly deleted';
+ END IF;
+END $$;
