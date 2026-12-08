@@ -19,6 +19,8 @@ permissions:
 jobs:
   offline:
     runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.55.0-noble
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,5 +31,4 @@ jobs:
           node-version: '22'
       - run: node --test tests/kinto-g16-destination.test.cjs tests/kinto-g16-destination-isolation.test.cjs tests/admin-payment-mode-save.test.mjs
       - run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
-      - run: npx playwright install --with-deps chromium
       - run: npx playwright test tests/e2e/kinto-g16-customer-destination.spec.cjs --project=chromium
