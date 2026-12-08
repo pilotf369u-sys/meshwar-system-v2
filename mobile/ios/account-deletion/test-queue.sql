@@ -219,3 +219,49 @@ INSERT INTO public.product_review_images VALUES
  ('55555555-5555-4555-8555-555555555555','66666666-6666-4666-8666-666666666666','reviews/66666666-6666-4666-8666-666666666666/11111111-1111-4111-8111-111111111111.webp');
 INSERT INTO storage.objects VALUES
  ('product-review-images','reviews/66666666-6666-4666-8666-666666666666/11111111-1111-4111-8111-111111111111.webp');
+
+-- Minimal synthetic tables for the read-only dependency assessment.
+CREATE TABLE public.messages(customer_id uuid, file_url text);
+CREATE TABLE public.customer_portal_sessions(customer_id uuid);
+CREATE TABLE public.customer_review_sessions(customer_id uuid);
+CREATE TABLE public.orders(customer_id text);
+CREATE TABLE private.kinto_world_orders_v1(customer_id uuid);
+CREATE TABLE public.kinto_deals_v1_redemptions(customer_id uuid);
+CREATE TABLE private.kinto_deals_v1_checkout_requests_g5d(customer_id uuid);
+CREATE TABLE private.kinto_payment_attempts_p4(customer_id text);
+CREATE TABLE public.kinto_loyalty_wallets(customer_id text);
+CREATE TABLE public.kinto_loyalty_coupons(customer_id text);
+CREATE TABLE public.kinto_loyalty_ledger(customer_id text);
+INSERT INTO public.messages VALUES
+ ('33333333-3333-4333-8333-333333333333','https://fixture.invalid/file'),
+ ('44444444-4444-4444-8444-444444444444',null);
+INSERT INTO public.orders VALUES ('33333333-3333-4333-8333-333333333333');
+INSERT INTO private.kinto_world_orders_v1 VALUES ('33333333-3333-4333-8333-333333333333');
+INSERT INTO public.kinto_deals_v1_redemptions VALUES ('33333333-3333-4333-8333-333333333333');
+INSERT INTO public.customer_portal_sessions VALUES ('33333333-3333-4333-8333-333333333333');
+\i mobile/ios/account-deletion/candidate-assessment.sql
+SET ROLE anon;
+DO $$ DECLARE request_id bigint; response jsonb; BEGIN
+ request_id := (public.kinto_ios_request_account_deletion_v1('session-c')->>'request_id')::bigint;
+ BEGIN
+   PERFORM public.kinto_ios_deletion_assess_v1('invalid',request_id);
+   RAISE EXCEPTION 'invalid admin assessed private data';
+ EXCEPTION WHEN SQLSTATE '28000' THEN NULL;
+ END;
+ response := public.kinto_ios_deletion_assess_v1('admin-session',request_id);
+ IF response->>'ok' <> 'true' OR response->>'complete_inventory' <> 'false'
+    OR response->>'account_deleted' <> 'false'
+    OR response->'counts'->>'messages' <> '1'
+    OR response->'counts'->>'message_attachments' <> '1'
+    OR response->'counts'->>'orders' <> '1'
+    OR response->'counts'->>'world_orders' <> '1'
+    OR response->'counts'->>'campaign_redemptions' <> '1'
+    OR response->'counts'->>'portal_sessions' <> '1'
+ THEN RAISE EXCEPTION 'incorrect or unsafe assessment'; END IF;
+END $$;
+RESET ROLE;
+DO $$ BEGIN
+ IF (SELECT count(*) FROM public.orders) <> 1 OR (SELECT count(*) FROM public.messages) <> 2 THEN
+  RAISE EXCEPTION 'assessment changed business data';
+ END IF;
+END $$;
