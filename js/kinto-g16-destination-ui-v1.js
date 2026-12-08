@@ -68,8 +68,8 @@
   }catch{}
  }
  function mountCustomer(){
-  const header=document.querySelector('.kinto-customer-header');
-  if(!header||document.getElementById('g16CustomerInstructions'))return;
+  const address=document.querySelector('#kintoCustomerDrawer [data-group="account"] > button[data-nav-key="#userAddress"]');
+  if(!address||document.getElementById('g16CustomerInstructions'))return;
   // Delegated staff views use a separate session and must not display the action.
   if(!session())return;
   const modal=element('dialog');modal.className='g16-destination-dialog';modal.dir='rtl';
@@ -108,8 +108,13 @@
     void officialLogo(content,signal);
    }catch(error){if(!signal.aborted)status.textContent=message(error)}
   });
-  open.id='g16CustomerInstructions';open.className='g16-destination-entry';
-  header.after(open);document.body.append(modal);
+  open.id='g16CustomerInstructions';
+  open.className='kinto-drawer-item kinto-drawer-item--profile g16-destination-menu-half';
+  const icon=element('i');icon.className='fa-solid fa-credit-card';icon.setAttribute('aria-hidden','true');
+  open.replaceChildren(icon,element('span','تعليمات التحويل'));
+  address.classList.remove('kinto-drawer-item--wide');
+  address.classList.add('g16-destination-menu-half');
+  address.after(open);document.body.append(modal);
  }
 
  function mountAdmin(){

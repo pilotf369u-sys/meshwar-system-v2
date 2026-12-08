@@ -8,6 +8,7 @@ test('optional customer view on mobile and desktop with no polling or retained c
  await page.goto(preview.origin+'/guest');
  await expect(page.getByRole('button',{name:'تعليمات التحويل'})).toHaveCount(0);
  await page.goto(preview.origin+'/customer');
+ await page.getByRole('button',{name:'قائمة',exact:true}).click();
  expect(preview.state.reads).toBe(0);
  await page.setViewportSize({width:360,height:680});
  await page.getByRole('button',{name:'تعليمات التحويل'}).click();
@@ -18,16 +19,44 @@ test('optional customer view on mobile and desktop with no polling or retained c
  expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe('TEST-1');
  await expect(page.getByRole('dialog')).toBeVisible();
  expect(await page.getByRole('dialog').evaluate(node=>node.scrollWidth<=node.clientWidth)).toBe(true);
- await page.getByRole('button',{name:'إغلاق'}).click();
+ await page.getByRole('button',{name:'إغلاق',exact:true}).click();
  await expect(page.getByText('مستفيد اختبار 1')).toHaveCount(0);
  expect(preview.state.reads).toBe(2);
  await page.setViewportSize({width:1280,height:780});
  await page.getByRole('button',{name:'تعليمات التحويل'}).click();
  await expect(page.getByLabel('رقم التحويل')).toHaveValue('TEST-1');
 });
+test('address row is split equally with no change to menu height or address behavior',async({page})=>{
+ for(const width of [360,1280]){
+  await page.setViewportSize({width,height:760});
+  await page.goto(preview.origin+'/guest');
+  await page.getByRole('button',{name:'قائمة',exact:true}).click();
+  const old=await page.getByRole('button',{name:'عنواني',exact:true}).boundingBox();
+  const oldHeight=await page.locator('#kintoCustomerDrawer .kinto-drawer-scroll').evaluate(node=>node.scrollHeight);
+  await page.goto(preview.origin+'/customer');
+  await page.getByRole('button',{name:'قائمة',exact:true}).click();
+  const address=page.getByRole('button',{name:'عنواني',exact:true});
+  const transfer=page.getByRole('button',{name:'تعليمات التحويل',exact:true});
+  await expect(transfer.locator('.fa-credit-card')).toHaveCSS('color','rgb(244, 212, 114)');
+  const a=await address.boundingBox(),b=await transfer.boundingBox();
+  expect(a.x).toBeGreaterThan(b.x);
+  expect(a.y).toBeCloseTo(b.y,0);
+  expect(a.width).toBeCloseTo(b.width,0);
+  expect(a.height).toBe(old.height);
+  expect(b.height).toBe(old.height);
+  expect(await page.locator('#kintoCustomerDrawer .kinto-drawer-scroll').evaluate(node=>node.scrollHeight)).toBe(oldHeight);
+  expect(await transfer.evaluate(node=>[
+   node.previousElementSibling?.dataset.navKey,node.nextElementSibling?.dataset.navKey,
+   Boolean(node.previousElementSibling?.previousElementSibling?.querySelector('[data-account-warehouse]'))
+  ])).toEqual(['#userAddress','#kintoPasswordOpen',true]);
+  await address.click();
+  await expect(page.locator('#userAddress')).toBeFocused();
+ }
+});
 test('admin activates second destination with OTP; reopening shows only the new card',async({page,context})=>{
  const customer=await context.newPage();
  await customer.goto(preview.origin+'/customer');
+ await customer.getByRole('button',{name:'قائمة',exact:true}).click();
  await customer.getByRole('button',{name:'تعليمات التحويل'}).click();
  await expect(customer.getByLabel('رقم التحويل')).toHaveValue('TEST-1');
  await page.goto(preview.origin+'/admin');
@@ -42,7 +71,7 @@ test('admin activates second destination with OTP; reopening shows only the new 
  await row.getByLabel('رمز الحماية',{exact:true}).fill(code);
  await row.getByRole('button',{name:'تأكيد اعتماد الوجهة'}).click();
  await expect(row.getByText('الوجهة النشطة')).toBeVisible();
- await customer.getByRole('button',{name:'إغلاق'}).click();
+ await customer.getByRole('button',{name:'إغلاق',exact:true}).click();
  await customer.getByRole('button',{name:'تعليمات التحويل'}).click();
  await expect(customer.getByLabel('رقم التحويل')).toHaveValue('TEST-2');
  await customer.close();

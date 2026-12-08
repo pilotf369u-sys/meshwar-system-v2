@@ -75,7 +75,8 @@ export function fixture(){
  return {sb,state};
 }
 
-const assets=new Set(['/js/kinto-g16-destination-ui-v1.js','/css/kinto-g16-destination-v1.css',
+const assets=new Set(['/js/customer-navigation-drawer-v156.js','/css/customer-navigation-drawer-v156.css',
+ '/css/customer-mobile-commerce-v178.css','/js/kinto-g16-destination-ui-v1.js','/css/kinto-g16-destination-v1.css',
  '/js/kinto-card-image-prepare-v1.js','/js/kinto-g16-card-api-v1.js','/js/kinto-g16-admin-card-image-panel-v1.js']);
 export async function startPreview(port=0){
  const {sb,state}=fixture();

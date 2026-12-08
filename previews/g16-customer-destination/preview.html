@@ -1,9 +1,12 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>KINTO | معاينة تعليمات التحويل</title>
+<link rel="stylesheet" href="/css/customer-navigation-drawer-v156.css">
+<link rel="stylesheet" href="/css/customer-mobile-commerce-v178.css">
 <link rel="stylesheet" href="/css/kinto-g16-destination-v1.css">
 <body>
-<header class="kinto-customer-header"><h1>حساب KINTO التجريبي</h1></header>
+<header class="kinto-customer-header"><h1>حساب KINTO التجريبي</h1><div class="customer-header-actions"></div></header>
+<div class="address-section"><label for="userAddress">عنوان الحساب التجريبي</label><input id="userAddress"></div>
 <p>بيانات اصطناعية محلية. لا يمكن تنفيذ تحويل من هذه المعاينة. تخزين الصور والبريد محليان لهذا الاختبار.</p>
 <nav><a href="/customer">معاينة العميل</a> · <a href="/admin">معاينة الأدمن</a> · <a href="/guest">ضيف</a></nav>
 <section id="g16PaymentMethods" hidden><div id="g16List"></div></section>
@@ -29,5 +32,6 @@ if(role==='admin'){
 <script defer src="/js/kinto-card-image-prepare-v1.js"></script>
 <script defer src="/js/kinto-g16-card-api-v1.js"></script>
 <script defer src="/js/kinto-g16-admin-card-image-panel-v1.js"></script>
+<script defer src="/js/customer-navigation-drawer-v156.js"></script>
 <script defer src="/js/kinto-g16-destination-ui-v1.js" data-role="__ROLE__"></script>
 </body></html>

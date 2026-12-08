@@ -1,4 +1,5 @@
-.g16-destination-entry,.g16-destination-dialog button,#g16DestinationAdmin button{padding:.55rem .8rem;margin:.25rem;min-height:42px;cursor:pointer}
+.kinto-drawer-item.g16-destination-menu-half{justify-content:center;min-width:0}
+.g16-destination-dialog button,#g16DestinationAdmin button{padding:.55rem .8rem;margin:.25rem;min-height:42px;cursor:pointer}
 .g16-destination-dialog{box-sizing:border-box;width:min(42rem,calc(100% - 1.5rem));max-height:88dvh;overflow:auto;border:1px solid #bdab70;border-radius:1rem;padding:1rem;color:#163729;background:#fff;font:1rem/1.65 system-ui,sans-serif}
 .g16-destination-dialog::backdrop{background:#13251dbb}
 .g16-destination-logo,.g16-destination-photo{display:block;max-width:100%;object-fit:contain;margin:.75rem auto}
