@@ -30,6 +30,29 @@ BEGIN
  RETURN jsonb_build_object('ok',true,'state','prepared','account_deleted',false);
 END $$;
 
+-- Conservative test-only gate. Any remaining customer_id reference blocks
+-- completion, including financial records that may require lawful retention.
+-- The queue is excluded because it is needed to track this request.
+CREATE FUNCTION private.kinto_ios_has_remaining_customer_refs_v1(p_customer uuid)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,private,public,pg_temp AS $$
+DECLARE v_row record; v_found boolean;
+BEGIN
+ FOR v_row IN
+  SELECT n.nspname AS schema_name,c.relname AS table_name
+  FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+  JOIN pg_attribute a ON a.attrelid=c.oid
+  WHERE n.nspname IN ('public','private') AND c.relkind IN ('r','p')
+   AND a.attname='customer_id' AND a.attnum>0 AND NOT a.attisdropped
+   AND NOT(n.nspname='private' AND c.relname='kinto_ios_deletion_requests_v1')
+ LOOP
+  EXECUTE format('SELECT EXISTS (SELECT 1 FROM %I.%I WHERE customer_id::text = $1)',
+   v_row.schema_name,v_row.table_name) INTO v_found USING p_customer::text;
+  IF v_found THEN RETURN true; END IF;
+ END LOOP;
+ RETURN false;
+END $$;
+REVOKE ALL ON FUNCTION private.kinto_ios_has_remaining_customer_refs_v1(uuid) FROM PUBLIC,anon,authenticated;
+
 CREATE FUNCTION public.kinto_ios_verify_deletion_notice_v1(p_admin_session_token text,p_request_id bigint,p_confirmed boolean)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,private,public,pg_temp AS $$
 DECLARE v_admin text; v_customer uuid; v_phone text; v_state text;
@@ -48,6 +71,7 @@ BEGIN
  OR EXISTS(SELECT 1 FROM public.messages WHERE customer_id=v_customer)
  OR EXISTS(SELECT 1 FROM public.customer_portal_sessions WHERE customer_id=v_customer)
  OR EXISTS(SELECT 1 FROM public.customer_review_sessions WHERE customer_id=v_customer)
+ OR private.kinto_ios_has_remaining_customer_refs_v1(v_customer)
  THEN RETURN jsonb_build_object('ok',false,'error','ACCOUNT_DATA_REMAINS'); END IF;
  -- This gate is not proof that every data source or file was cleaned. The admin
  -- must verify the full data inventory and legally justified retention first.
@@ -84,6 +108,7 @@ BEGIN
  OR EXISTS(SELECT 1 FROM public.messages WHERE customer_id=v_customer)
  OR EXISTS(SELECT 1 FROM public.customer_portal_sessions WHERE customer_id=v_customer)
  OR EXISTS(SELECT 1 FROM public.customer_review_sessions WHERE customer_id=v_customer)
+ OR private.kinto_ios_has_remaining_customer_refs_v1(v_customer)
  THEN RAISE EXCEPTION 'NOTICE_NOT_READY'; END IF;
  UPDATE private.kinto_ios_deletion_confirmation_v1 SET state='sent',contact_phone=NULL,sent_at=now(),sent_by=v_admin WHERE request_id=p_request_id;
  UPDATE private.kinto_ios_deletion_requests_v1 SET status='completed',completed_at=now(),completed_by=v_admin WHERE id=p_request_id;
