@@ -5,6 +5,7 @@ on:
     paths:
       - 'mobile/ios/account-deletion/**'
       - '.github/workflows/ios-account-deletion-queue.yml'
+      - 'supabase/functions/kinto-ios-review-media-candidate/**'
   workflow_dispatch:
 jobs:
   postgres-test:
@@ -36,3 +37,10 @@ jobs:
         env:
           PGPASSWORD: test-only
         run: node mobile/ios/account-deletion/review-media-integration.cjs
+
+      - name: Test disabled server adapter security
+        run: node --test supabase/functions/kinto-ios-review-media-candidate/core.test.mjs
+      - name: Test adapter with PostgreSQL and mocked Storage
+        env:
+          PGPASSWORD: test-only
+        run: node supabase/functions/kinto-ios-review-media-candidate/integration.test.mjs
