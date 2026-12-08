@@ -19,7 +19,7 @@ BEGIN
     JOIN public.product_reviews r ON r.id=i.review_id
     WHERE r.customer_id=v_customer AND (i.storage_path IS NULL OR
       (i.storage_path NOT LIKE 'database://%' AND
-       i.storage_path !~ ('^reviews/' || r.id::text || '/[0-9a-f-]{36}\\.(jpg|png|webp)$'))))
+       i.storage_path !~ ('^reviews/' || r.id::text || '/[0-9a-f-]{36}[.](jpg|png|webp)$'))))
   THEN RETURN jsonb_build_object('ok',false,'error','REVIEW_MEDIA_PATH_UNRECOGNIZED'); END IF;
   SELECT count(DISTINCT i.storage_path) INTO v_count FROM public.product_review_images i
     JOIN public.product_reviews r ON r.id=i.review_id
