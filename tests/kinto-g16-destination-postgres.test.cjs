@@ -22,8 +22,8 @@ test('local PG proves atomic activation, OTP limits, auditing, authorization, an
   'create table storage.objects(bucket_id text,name text);',
   'create table public.customers(id uuid primary key);',
   'create table public.kinto_payment_methods_g16(id uuid primary key, method_type text, is_enabled boolean, label text, provider text, recipient_name text, account_reference text, instructions text, created_at timestamptz default now(), destination_verified_at timestamptz, updated_at timestamptz default now());',
-  "create function private.require_admin_session_v147(p text) returns text language plpgsql as $$ begin if p not in ('admin-a','admin-b','admin-c') then raise exception 'denied';end if;return p;end; $$;",
-  "create function public.employee_session_identity_v143(text) returns jsonb language sql as $$ select '{}'::jsonb $$;",
+  "create function private.require_admin_session_v147(p text) returns text language plpgsql as $$ begin if p not in ('admin-a','admin-b','admin-c','upload-a','upload-b') then raise exception 'denied';end if;return p;end; $$;",
+  "create function public.employee_session_identity_v143(p text) returns jsonb language sql as $$ select jsonb_build_object('ok',p='employee','employee',jsonb_build_object('role','employee')) $$;",
   "create function private.require_customer_review_session(p text) returns uuid language plpgsql as $$ begin if p<>'customer' then raise exception 'denied';end if;return '11111111-1111-4111-8111-111111111111';end; $$;"
  ].join('\n'));
  const archived=path=>execFileSync('git',['show','f0d4a5af:'+path],{encoding:'utf8'});
@@ -63,18 +63,58 @@ test('local PG proves atomic activation, OTP limits, auditing, authorization, an
   await pool.query('insert into public.kinto_g16_destination_reviewed_images_v1 values($1,$2,$3)',[id,key,hash]);
  }
  const value=async(query,values)=>(await pool.query(query,values)).rows[0].result;
- const request=(actor,id,purpose)=>value('select public.kinto_g16_customer_otp_reserve_v2($1,$2,$3) result',[actor,id,purpose]);
+ const legacyState=async()=>({
+  assets:await value('select jsonb_agg(a order by method_id) result from public.kinto_g16_card_assets_v1 a'),
+  methods:await value('select jsonb_agg(m order by id) result from public.kinto_payment_methods_g16 m'),
+  customers:await value('select jsonb_agg(c order by id) result from public.customers c'),
+  catalogue:await value("select public.kinto_g16_employee_card_catalogue_v1('employee') result"),
+  challenges:await value('select count(*)::int result from public.kinto_g16_card_image_challenges_v1')
+ });
+ const request=(actor,method,purpose)=>value('select public.kinto_g16_customer_otp_reserve_v2($1,$2,$3) result',[actor,method,purpose]);
  const finalize=(actor,id,code)=>value('select public.kinto_g16_customer_otp_finalize_v2($1,$2,$3) result',[actor,id,code]);
- const issue=async(actor,id=first)=>{
-  const pending=await request(actor,id,'destination');
+ const issue=async(actor,method=first,purpose='destination')=>{
+  const pending=await request(actor,method,purpose);
   if(pending.ok)assert.equal((await finalize(actor,pending.challenge_id,hash)).ok,true);
   return pending;
  };
- const imageOtp=(actor,id=first)=>request(actor,id,'image');
+ const imageOtp=(actor,id)=>request(actor,id,'image');
  const activate=(actor,challenge,code=hash)=>value('select public.kinto_g16_destination_activate_v1($1,$2,$3) result',[actor,challenge,code]);
  const read=()=>value("select public.kinto_g16_destination_read_v1('customer') result");
+ const preview=method=>value("select public.kinto_g16_customer_image_preview_v1('admin-a',$1) result",[method]);
+ const commitImage=(actor,challenge,method,key,digest=hash)=>value(
+  'select public.kinto_g16_customer_image_commit_v3($1,$2,$3,$4,$5,$6) result',[actor,challenge,method,hash,key,digest]);
+ const storeImage=async(method,version)=>{
+  const key='g16-customer-transfer/'+method+'/'+version.repeat(32)+'.webp';
+  await pool.query("insert into storage.objects values('kinto-g16-card-images-v1',$1)",[key]);
+  return key;
+ };
+ const prior=(await issue('upload-a')).challenge_id;
+ assert.equal((await activate('upload-a',prior)).ok,true);
+ assert.equal((await read()).destination.account_reference,'A');
+ const unchanged=await legacyState();
+ assert.equal(unchanged.catalogue.ok,true);
+ assert.ok(unchanged.catalogue.cards.every(card=>card.image_object_key.startsWith('g16-cards/')));
+ await pool.query(sql('image-isolation-v1.additive'));
+ assert.deepEqual(await baseline('after-image-isolation'),before);
+ assert.deepEqual(await legacyState(),unchanged);
  assert.equal((await read()).destination,null);
- const issued=await Promise.all(Array.from({length:15},(_,i)=>i%2?issue('admin-a'):imageOtp('admin-a')));
+ assert.equal((await preview(first)).image_object_key,null);
+ assert.equal(await value("select has_table_privilege('service_role','public.kinto_g16_destination_image_pointers_v1','select') result"),false);
+ assert.equal(await value("select has_function_privilege('anon','public.kinto_g16_customer_image_preview_v1(text,uuid)','execute') result"),false);
+ assert.equal(await value("select has_function_privilege('authenticated','public.kinto_g16_customer_image_commit_v3(text,uuid,uuid,text,text,text)','execute') result"),false);
+ await assert.rejects(()=>value("select public.kinto_g16_customer_image_preview_v1('customer',$1) result",[first]),/denied/);
+ for(const method of [first,second]){
+  const challenge=(await issue('upload-b',method,'image')).challenge_id;
+  const key=await storeImage(method,'1');
+  assert.equal((await value('select public.kinto_g16_customer_image_commit_v2($1,$2,$3,$4,$5,$6) result',
+   ['upload-b',challenge,method,hash,null,null])).error,'ISOLATED_IMAGE_CONTRACT_REQUIRED');
+  assert.equal((await commitImage('upload-b',challenge,method,unchanged.assets.find(a=>a.method_id===method).image_object_key)).error,'IMAGE_INVALID');
+  assert.equal((await commitImage('upload-b',challenge,method,key)).ok,true);
+  assert.equal((await preview(method)).image_object_key,key);
+ }
+ assert.deepEqual(await legacyState(),unchanged);
+ assert.equal((await read()).destination,null);
+ const issued=await Promise.all(Array.from({length:15},(_,i)=>i%2?issue('admin-a'):imageOtp('admin-a',first)));
  assert.equal(issued.filter(r=>r.ok).length,3);
  assert.equal(issued.filter(r=>r.error==='OTP_RATE_LIMIT').length,12);
  const abandoned=(await request('admin-c',first,'destination')).challenge_id;
@@ -95,23 +135,26 @@ test('local PG proves atomic activation, OTP limits, auditing, authorization, an
  await pool.query('update storage.buckets set public=false');
  assert.equal((await read()).destination.account_reference,'B');
  assert.equal(await value('select count(*)::int result from public.kinto_g16_destination_active_v1'),1);
- assert.equal(await value('select count(*)::int result from public.kinto_g16_destination_audit_v1'),2);
+ assert.equal(await value('select count(*)::int result from public.kinto_g16_destination_audit_v1'),3);
  assert.equal(await value('select previous_method_id result from public.kinto_g16_destination_audit_v1 where method_id=$1',[second]),first);
  const image=(await request('admin-c',second,'image')).challenge_id;
  assert.equal((await finalize('admin-c',image,hash)).ok,true);
  assert.equal((await activate('admin-c',image)).error,'CHALLENGE_INVALID');
- const imagePath='g16-cards/'+second+'/'+'2'.repeat(32)+'.webp';
- await pool.query("insert into storage.objects values('kinto-g16-card-images-v1',$1)",[imagePath]);
- const commitImage=(key,digest)=>value('select public.kinto_g16_customer_image_commit_v2($1,$2,$3,$4,$5,$6) result',
-  ['admin-c',image,second,hash,key,digest]);
- assert.equal((await commitImage(null,null)).ok,true);
- const imageWrites=await Promise.all(Array.from({length:8},()=>commitImage(imagePath,hash)));
+ const previousKey=(await read()).destination.image_object_key;
+ const imagePath=await storeImage(second,'2');
+ assert.equal((await commitImage('admin-c',image,second,null,null)).ok,true);
+ const imageWrites=await Promise.all(Array.from({length:8},()=>commitImage('admin-c',image,second,imagePath)));
  assert.equal(imageWrites.filter(row=>row.ok).length,1);
  assert.equal((await read()).destination,null);
+ assert.equal((await preview(second)).image_object_key,imagePath);
+ assert.equal(await value('select count(*)::int result from storage.objects where name=$1',[previousKey]),1);
+ assert.equal(await value('select sha256 result from public.kinto_g16_destination_reviewed_images_v1 where image_object_key=$1',[previousKey]),hash);
+ const renewal=(await issue('upload-a',second)).challenge_id;
+ assert.equal((await activate('upload-a',renewal)).ok,true);
+ assert.equal((await read()).destination.image_object_key,imagePath);
+ assert.deepEqual(await legacyState(),unchanged);
  const stale=(await issue('admin-b',second)).challenge_id;
- await pool.query('update public.kinto_payment_methods_g16 set is_enabled=false where id=$1',[second]);
- assert.equal((await read()).destination,null);
- await pool.query('update public.kinto_payment_methods_g16 set is_enabled=true,updated_at=clock_timestamp() where id=$1',[second]);
+ await pool.query("update public.kinto_payment_methods_g16 set instructions='changed' where id=$1",[second]);
  assert.equal((await read()).destination,null);
  assert.equal((await activate('admin-b',stale)).error,'CARD_CHANGED');
  const bad=(await issue('admin-c')).challenge_id;
@@ -124,6 +167,13 @@ test('local PG proves atomic activation, OTP limits, auditing, authorization, an
  await assert.rejects(()=>value("select public.kinto_g16_destination_read_v1('admin-a') result"),/denied/);
  assert.equal(await value("select has_function_privilege('anon','public.kinto_g16_destination_read_v1(text)','execute') result"),false);
  assert.equal(await value("select has_table_privilege('service_role','public.kinto_g16_destination_active_v1','update') result"),false);
+ await pool.query(sql('image-isolation-v1.rollback'));
+ assert.deepEqual(await baseline('after-image-isolation-rollback'),before);
+ assert.equal(await value("select to_regprocedure('public.kinto_g16_customer_image_commit_v3(text,uuid,uuid,text,text,text)') result"),null);
+ assert.equal(await value("select to_regclass('public.kinto_g16_destination_image_pointers_v1') result"),null);
+ assert.equal(await value('select sha256 result from public.kinto_g16_destination_reviewed_images_v1 where image_object_key=$1',[imagePath]),hash);
+ assert.equal(await value('select count(*)::int result from storage.objects where name=$1',[imagePath]),1);
+ assert.deepEqual((await legacyState()).assets,unchanged.assets);
  await pool.query(sql('destination-v1.rollback'));
  assert.deepEqual(await baseline('after-destination-rollback'),before);
  await pool.query(sql('image-guards-v1.rollback'));

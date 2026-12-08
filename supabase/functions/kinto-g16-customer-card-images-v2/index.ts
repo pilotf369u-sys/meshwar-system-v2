@@ -76,16 +76,15 @@ Deno.serve(async request=>{
     .select('id,method_type,is_enabled,destination_verified_at').eq('id',methodId).maybeSingle();
   if(me||!method||method.method_type!=='manual'||method.is_enabled!==true||!method.destination_verified_at)
    return reply(403,{ok:false,error:'METHOD_NOT_APPROVED'});
+  const rpc=(name:string,args:Record<string,unknown>)=>sb.rpc(name,{p_session_token:session,...args});
   if(action==='admin_image'){
-   const {data:asset,error:re}=await sb.from('kinto_g16_card_assets_v1')
-     .select('image_object_key').eq('method_id',methodId).maybeSingle();
-   if(re||!asset?.image_object_key?.startsWith('g16-cards/'+methodId+'/'))return reply(404,{ok:false,error:'IMAGE_NOT_AVAILABLE'});
+   const {data:asset,error:re}=await rpc('kinto_g16_customer_image_preview_v1',{p_method_id:methodId});
+   if(re||!asset?.image_object_key?.startsWith('g16-customer-transfer/'+methodId+'/'))return reply(404,{ok:false,error:'IMAGE_NOT_AVAILABLE'});
    const {data:signed,error:se}=await sb.storage.from(bucket)
      .createSignedUrl(asset.image_object_key,120);
    if(se||!signed?.signedUrl)return reply(503,{ok:false,error:'IMAGE_LINK_FAILED'});
    return reply(200,{ok:true,signed_url:signed.signedUrl,expires_in_seconds:120});
   }
-  const rpc=(name:string,args:Record<string,unknown>)=>sb.rpc(name,{p_session_token:session,...args});
   if(action==='admin_request_image_otp'){
    const mail=configuredMail({sender:Deno.env.get('KINTO_G16_SECURITY_FROM'),
     email:Deno.env.get('KINTO_SECURITY_EMAIL'),key:Deno.env.get('RESEND_API_KEY')});
@@ -98,15 +97,15 @@ Deno.serve(async request=>{
   if(body.image_reviewed!==true)return reply(400,{ok:false,error:'IMAGE_REVIEW_REQUIRED'});
   const bytes=decodeBase64(body.webp_base64);
   const otpArgs={p_challenge_id:challengeId,p_method_id:methodId,p_code_hash:await hashOtp(otp,key,'image')};
-  const {data:pre,error:preError}=await rpc('kinto_g16_customer_image_commit_v2',{
+  const {data:pre,error:preError}=await rpc('kinto_g16_customer_image_commit_v3',{
    ...otpArgs,p_image_object_key:null,p_sha256:null});
   if(preError||pre?.ok!==true)return reply(403,{ok:false,error:pre?.error||'OTP_PREFLIGHT_DENIED'});
   const objectName=hex(crypto.getRandomValues(new Uint8Array(16)))+'.webp';
-  const objectPath='g16-cards/'+methodId+'/'+objectName;
+  const objectPath='g16-customer-transfer/'+methodId+'/'+objectName;
   const {error:ue}=await sb.storage.from(bucket).upload(objectPath,new Blob([bytes],{type:'image/webp'}),{
    contentType:'image/webp',cacheControl:'3600',upsert:false});
   if(ue)return reply(500,{ok:false,error:'PRIVATE_IMAGE_UPLOAD_FAILED'});
-  const {data:committed,error:de}=await rpc('kinto_g16_customer_image_commit_v2',{
+  const {data:committed,error:de}=await rpc('kinto_g16_customer_image_commit_v3',{
    ...otpArgs,p_image_object_key:objectPath,p_sha256:await sha256Hex(bytes)});
   // A transport failure can occur after commit. Keep the object when the outcome is unknown.
   if(de||!committed)return reply(503,{ok:false,error:'CARD_IMAGE_COMMIT_UNCONFIRMED'});

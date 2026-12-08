@@ -25,7 +25,7 @@ test('protected baseline permits only the exact dashboard loaders and new Edge d
   /^docs\/KINTO_G16_CUSTOMER_DESTINATION\.md$/,
   /^css\/kinto-g16-destination-v1\.css$/,
   /^js\/kinto-(?:card-image-prepare|g16-card-api|g16-admin-card-image-panel|g16-destination-ui)-v1\.js$/,
-  /^sql\/kinto-g16-transfer-(?:destination|image-guards)-v1\.(?:additive|rollback)\.review\.sql$/,
+  /^sql\/kinto-g16-transfer-(?:destination|image-guards|image-isolation)-v1\.(?:additive|rollback)\.review\.sql$/,
   /^supabase\/functions\/(?:kinto-g16-customer-card-images-v2|kinto-transfer-destination-v1)\/index\.ts$/,
   /^supabase\/functions\/_shared\/kinto-g16-(?:request-guards|static-webp|transfer-destination)-v1\.mjs$/,
   /^tests\/kinto-g16-destination(?:-isolation|-postgres)?\.test\.cjs$/,

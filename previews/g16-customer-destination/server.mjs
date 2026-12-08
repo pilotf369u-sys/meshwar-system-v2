@@ -15,7 +15,7 @@ const images=[
 ];
 export function fixture(){
  const cards=images.map((image,index)=>{
-  const id=randomUUID(),image_object_key='g16-cards/'+id+'/'+String(index).repeat(32)+'.webp';
+  const id=randomUUID(),image_object_key='g16-customer-transfer/'+id+'/'+String(index).repeat(32)+'.webp';
   return {id,image_object_key,image,method_type:'manual',is_enabled:true,image_ready:true,
    destination_verified_at:new Date().toISOString(),label:'بطاقة تجريبية '+(index+1),
    recipient_name:'مستفيد اختبار '+(index+1),account_reference:'TEST-'+(index+1)};
@@ -104,7 +104,7 @@ export async function startPreview(port=0){
       const data=Buffer.from(body.webp_base64,'base64');
       if(data.length>204800)throw Error('Uncompressed fixture image');
       webpDimensions(data);imageChallenges.delete(body.challenge_id);
-      card.image=body.webp_base64;card.image_object_key='g16-cards/'+card.id+'/'+randomUUID().replaceAll('-','')+'.webp';
+      card.image=body.webp_base64;card.image_object_key='g16-customer-transfer/'+card.id+'/'+randomUUID().replaceAll('-','')+'.webp';
       card.image_ready=true;
       if(card===state.active)state.active=null;
       result={ok:true};

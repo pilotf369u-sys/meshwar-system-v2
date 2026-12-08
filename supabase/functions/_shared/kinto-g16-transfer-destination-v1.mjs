@@ -2,7 +2,7 @@ import {budgetError,edgeBudgetStatus} from './kinto-g16-request-guards-v1.mjs';
 import {webpDimensions} from './kinto-g16-static-webp-v1.mjs';
 
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-const imageKey=/^g16-cards\/[a-f0-9-]{36}\/[a-f0-9]{32}\.webp$/;
+const imageKey=/^g16-customer-transfer\/[a-f0-9-]{36}\/[a-f0-9]{32}\.webp$/;
 const clean=(value,max)=>typeof value==='string'&&value.trim()&&value.length<=max&&
  !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value);
 const encoder=new TextEncoder();
