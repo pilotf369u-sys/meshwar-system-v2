@@ -31,3 +31,8 @@ jobs:
 
       - name: Test isolated media removal logic
         run: node --test mobile/ios/account-deletion/review-media-worker.test.cjs
+
+      - name: Test request to media cleanup with mocked Storage API
+        env:
+          PGPASSWORD: test-only
+        run: node mobile/ios/account-deletion/review-media-integration.cjs
