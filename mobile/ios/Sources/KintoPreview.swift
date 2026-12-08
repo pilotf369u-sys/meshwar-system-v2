@@ -143,7 +143,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         case .account, .invoiceFixture:
             config.websiteDataStore = .default()
 #if !KINTO_DISTRIBUTION_CANDIDATE
-            if nativeHandoffFixture { config.websiteDataStore = .nonPersistent() }
+            if nativeHandoffFixture || ProcessInfo.processInfo.arguments.contains("--deletion-fixture") { config.websiteDataStore = .nonPersistent() }
 #endif
             config.preferences.javaScriptCanOpenWindowsAutomatically = true
             if case .account = mode {
@@ -207,7 +207,22 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         switch mode {
         case .account:
 #if !KINTO_DISTRIBUTION_CANDIDATE
-            if nativeHandoffFixture {
+            if ProcessInfo.processInfo.arguments.contains("--deletion-fixture") {
+                // Offline fixture: no real customer session, backend call or deletion.
+                let html = """
+                <html><body><div class="dashboard-header"></div><script>
+                window.__deletionCalls = [];
+                window.KintoCustomerSessionV150 = { read: () => ({token: 'synthetic-token'}) };
+                window.ensureCustomerPortalSupabase = async () => ({
+                  rpc: async (name, args) => {
+                    window.__deletionCalls.push({name, args});
+                    return {data:{ok:true,status:'pending',request_id:7,requested_at:'2026-01-01'}};
+                  }
+                });
+                </script></body></html>
+                """
+                browser.loadHTMLString(html, baseURL: URL(string: "https://shopkinto.com/dashboard.html"))
+            } else if nativeHandoffFixture {
                 browser.loadHTMLString("<html><body>synthetic account</body></html>", baseURL: URL(string: "https://shopkinto.com/__native_handoff_fixture"))
             } else {
                 guard let home = URL(string: "https://shopkinto.com/") else { return }
@@ -622,6 +637,9 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
 #if !KINTO_DISTRIBUTION_CANDIDATE
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if ProcessInfo.processInfo.arguments.contains("--deletion-fixture"), case .account = mode {
+            runDeletionFixture()
+        }
         if nativeHandoffFixture, case .account = mode, !nativeHandoffFixtureStarted {
             nativeHandoffFixtureStarted = true
             runNativeHandoffFixture()
@@ -631,6 +649,45 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             DispatchQueue.main.asyncAfter(deadline: .now() + 15) { self.recordInvoiceTimeout() }
             webView.evaluateJavaScript("const p=window.open('', '_blank'); if(p){p.document.open();p.document.write('<html><head></head><body><div class=invoice><div class=invoice-head>KINTO SYNTHETIC INVOICE</div></div></body></html>');p.document.close();}")
         }
+    }
+
+    private func runDeletionFixture() {
+        // Bypass the consent dialog only in synthetic tests; actual users see confirmation.
+        let click = """
+        (() => {
+          window.confirm = () => true;
+          const button = document.querySelector('[data-kinto-delete-account] button');
+          if (!button) return false;
+          button.click();
+          return true;
+        })()
+        """
+        browser.evaluateJavaScript(click) { result, error in
+            guard error == nil, (result as? Bool) == true else {
+                self.recordDeletionFixture("FAIL: missing button"); return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                let check = """
+                (() => {
+                  const status = document.querySelector('[data-kinto-delete-account] [role=status]');
+                  const call = window.__deletionCalls && window.__deletionCalls[0];
+                  return Boolean(status && status.textContent.includes('لم يُحذف الحساب بعد') &&
+                    window.__deletionCalls.length === 1 &&
+                    call.name === 'kinto_ios_request_account_deletion_v1' &&
+                    call.args.p_session_token === 'synthetic-token');
+                })()
+                """
+                self.browser.evaluateJavaScript(check) { result, error in
+                    self.recordDeletionFixture(error == nil && (result as? Bool) == true ? "PASS" : "FAIL: receipt")
+                }
+            }
+        }
+    }
+
+    private func recordDeletionFixture(_ result: String) {
+        let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try? result.write(to: directory.appendingPathComponent("deletion-result.txt"), atomically: true, encoding: .utf8)
     }
 
     private func runNativeHandoffFixture() {
