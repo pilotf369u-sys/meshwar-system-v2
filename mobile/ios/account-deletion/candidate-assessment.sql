@@ -19,7 +19,24 @@ BEGIN
     'portal_sessions', (SELECT count(*) FROM public.customer_portal_sessions s WHERE s.customer_id=v_customer),
     'review_sessions', (SELECT count(*) FROM public.customer_review_sessions s WHERE s.customer_id=v_customer),
     'orders', (SELECT count(*) FROM public.orders o WHERE o.customer_id=v_customer::text),
+    -- Linked order segments can contain customer snapshots even after an
+    -- order's direct customer fields are cleared. Count only, never expose them.
+    'order_customer_snapshots', (SELECT count(*) FROM public.order_store_segments s
+      JOIN public.orders o ON o.id=s.order_id WHERE o.customer_id=v_customer::text),
+    -- A phone-only match is ambiguous and requires manual review, not deletion.
+    'local_orders_phone_matches', (SELECT count(*) FROM public.local_orders l
+      JOIN public.customers c ON c.id=v_customer
+      WHERE nullif(trim(c.phone),'') IS NOT NULL AND l.customer_phone=c.phone),
     'world_orders', (SELECT count(*) FROM private.kinto_world_orders_v1 w WHERE w.customer_id=v_customer),
+    'password_change_attempts', (SELECT count(*) FROM private.customer_password_change_attempts_v1 a WHERE a.customer_id=v_customer),
+    'local_carts', (SELECT count(*) FROM public.customer_local_carts a WHERE a.customer_id=v_customer),
+    'favorite_lists', (SELECT count(*) FROM public.customer_favorite_lists a WHERE a.customer_id=v_customer),
+    'favorite_items', (SELECT count(*) FROM public.customer_favorite_items a WHERE a.customer_id=v_customer),
+    'notification_reads', (SELECT count(*) FROM public.customer_notification_reads_v155 a WHERE a.customer_id=v_customer),
+    'payments', (SELECT count(*) FROM private.kinto_payments_p5 a WHERE a.customer_id=v_customer::text),
+    'payment_holds', (SELECT count(*) FROM private.kinto_payment_campaign_holds_p5 a WHERE a.customer_id=v_customer::text),
+    'payment_finalize_permits', (SELECT count(*) FROM private.kinto_payment_finalize_permits_p5 a WHERE a.customer_id=v_customer::text),
+    'order_receipts', (SELECT count(*) FROM public.order_customer_receipts_v60 a WHERE a.customer_id=v_customer::text),
     'campaign_redemptions', (SELECT count(*) FROM public.kinto_deals_v1_redemptions d WHERE d.customer_id=v_customer),
     'campaign_checkout_requests', (SELECT count(*) FROM private.kinto_deals_v1_checkout_requests_g5d d WHERE d.customer_id=v_customer),
     'payment_attempts', (SELECT count(*) FROM private.kinto_payment_attempts_p4 p WHERE p.customer_id=v_customer::text),
