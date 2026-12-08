@@ -299,6 +299,14 @@ DO $$ DECLARE rid bigint := current_setting('fixture.notice_id')::bigint; v json
 END $$;
 RESET ROLE;
 DELETE FROM public.messages WHERE customer_id='55555555-5555-4555-8555-555555555555';
+INSERT INTO private.kinto_payment_attempts_p4 VALUES ('55555555-5555-4555-8555-555555555555');
+SET ROLE anon;
+DO $$ DECLARE rid bigint := current_setting('fixture.notice_id')::bigint; v jsonb; BEGIN
+ v:=public.kinto_ios_verify_deletion_notice_v1('admin-session',rid,true);
+ IF v->>'error'<>'ACCOUNT_DATA_REMAINS' THEN RAISE EXCEPTION 'financial reference was ignored'; END IF;
+END $$;
+RESET ROLE;
+DELETE FROM private.kinto_payment_attempts_p4 WHERE customer_id='55555555-5555-4555-8555-555555555555';
 SET ROLE anon;
 DO $$ DECLARE rid bigint := current_setting('fixture.notice_id')::bigint; v jsonb; BEGIN
  v:=public.kinto_ios_verify_deletion_notice_v1('admin-session',rid,true);
