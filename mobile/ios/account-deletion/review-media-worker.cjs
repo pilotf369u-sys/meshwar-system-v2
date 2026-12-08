@@ -2,7 +2,7 @@
 // Test-only server-side prototype. Never import into a client or deploy as-is.
 // Obtain both the verified admin session and the privileged Storage client on
 // a trusted server. The caller never supplies file paths or a bucket name.
-async function removeReviewMedia({ enabled, versioningDisabled, requestId, adminToken, getManifest, storage }) {
+async function removeReviewMedia({ enabled, versioningDisabled, requestId, adminToken, getManifest, storage, finalize }) {
   if (enabled !== true || versioningDisabled !== true) return { state: 'disabled' };
   if (!Number.isSafeInteger(requestId) || requestId < 1 || typeof adminToken !== 'string' || !adminToken.trim()) {
     return { state: 'invalid' };
@@ -18,9 +18,16 @@ async function removeReviewMedia({ enabled, versioningDisabled, requestId, admin
   try {
     const response = await storage.from('product-review-images').remove(manifest.paths);
     if (response?.error || !Array.isArray(response?.data)) return { state: 'uncertain' };
-    // No automatic completion or review deletion: DB state and object versions
-    // must be verified by the eventual privileged server workflow.
-    return { state: 'verification_required', requested: manifest.paths.length };
+    // Require an exact receipt for every path. Ambiguous or partial API results
+    // leave the request pending; a privileged server may inspect and retry.
+    const confirmed = response.data.map(item => item?.name);
+    if (confirmed.length !== manifest.paths.length || new Set(confirmed).size !== manifest.paths.length ||
+        !manifest.paths.every(path => confirmed.includes(path)) || typeof finalize !== 'function') {
+      return { state: 'verification_required' };
+    }
+    const result = await finalize(adminToken, requestId);
+    if (result?.ok !== true || result.account_deleted !== false) return { state: 'verification_required' };
+    return { state: 'reviews_removed', accountDeleted: false };
   } catch (_) { return { state: 'uncertain' }; }
 }
 module.exports = { removeReviewMedia };
