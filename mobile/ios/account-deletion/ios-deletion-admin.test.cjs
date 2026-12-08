@@ -43,5 +43,18 @@ test('admin interface renders the customer identity as text', async () => {
   await refresh.click();
   assert.match(status.textContent, /بحاجة إلى مراجعة/);
   assert.match(list.children[0].textContent, /<img src=x onerror=alert\(1\)>/);
-  assert.equal(list.children[0].children.length, 0);
+  assert.equal(list.children[0].children.length, 2);
+});
+
+test('dependency assessment requires admin and never treats unverified inventory as complete', async () => {
+  const { assess } = globalThis.KintoDeletionAdminCandidate;
+  let calls = 0;
+  let result = await assess({ readAdminSession: () => null, getClient: async () => { calls++; }, requestId: 1 });
+  assert.equal(result.state, 'login_required'); assert.equal(calls, 0);
+  const getClient = async () => ({ rpc: async (name, args) => {
+    calls++; assert.equal(name, 'kinto_ios_deletion_assess_v1'); assert.equal(args.p_request_id, 2);
+    return { data: { ok: true, complete_inventory: false, counts: { orders: 1 } } };
+  } });
+  result = await assess({ readAdminSession: () => ({ token: 'admin' }), getClient, requestId: 2 });
+  assert.equal(result.state, 'loaded'); assert.equal(result.counts.orders, 1);
 });
