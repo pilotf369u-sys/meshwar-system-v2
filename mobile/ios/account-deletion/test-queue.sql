@@ -310,6 +310,22 @@ DO $$ DECLARE rid bigint := current_setting('fixture.notice_id')::bigint; v json
   RAISE EXCEPTION 'unsent confirmation accepted';
  EXCEPTION WHEN OTHERS THEN IF SQLERRM='unsent confirmation accepted' THEN RAISE; END IF;
  END;
+END $$;
+RESET ROLE;
+-- A record appearing after verification must still block confirmation.
+INSERT INTO public.messages VALUES ('55555555-5555-4555-8555-555555555555',null);
+SET ROLE anon;
+DO $$ DECLARE rid bigint := current_setting('fixture.notice_id')::bigint; BEGIN
+ BEGIN
+  PERFORM public.kinto_ios_ack_deletion_notice_v1('admin-session',rid,true);
+  RAISE EXCEPTION 'new residual data was ignored';
+ EXCEPTION WHEN OTHERS THEN IF SQLERRM='new residual data was ignored' THEN RAISE; END IF;
+ END;
+END $$;
+RESET ROLE;
+DELETE FROM public.messages WHERE customer_id='55555555-5555-4555-8555-555555555555';
+SET ROLE anon;
+DO $$ DECLARE rid bigint := current_setting('fixture.notice_id')::bigint; v jsonb; BEGIN
  v:=public.kinto_ios_ack_deletion_notice_v1('admin-session',rid,true);
  IF v->>'state'<>'sent' THEN RAISE EXCEPTION 'send acknowledgement failed'; END IF;
 END $$;
