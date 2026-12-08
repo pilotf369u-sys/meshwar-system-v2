@@ -67,8 +67,10 @@ test('notification actions require an admin session and explicit sent acknowledg
  let result = await noticeAction({ readAdminSession: () => null, getClient, action: 'ack', requestId: 1, confirmed: true });
  assert.equal(result.state, 'login_required'); assert.equal(calls.length, 0);
  result = await noticeAction({ readAdminSession, getClient, action: 'ack', requestId: 1, confirmed: false });
+ assert.equal(result.state, 'cancelled'); assert.equal(calls.length, 0);
+ result = await noticeAction({ readAdminSession, getClient, action: 'ack', requestId: 1, confirmed: true });
  assert.equal(calls[0].name, 'kinto_ios_ack_deletion_notice_v1');
- assert.equal(calls[0].args.p_sent, false);
+ assert.equal(calls[0].args.p_sent, true);
  result = await noticeAction({ readAdminSession, getClient, action: 'arbitrary', requestId: 1, confirmed: true });
  assert.equal(result.state, 'failed'); assert.equal(calls.length, 1);
 });
