@@ -89,7 +89,7 @@ CREATE TABLE private.product_review_upload_tickets_v150 (
 INSERT INTO public.product_reviews VALUES
  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','22222222-2222-4222-8222-222222222222');
 INSERT INTO public.product_review_images VALUES
- ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','reviews/real-storage-object.webp');
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','reviews/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee.webp');
 \i mobile/ios/account-deletion/candidate-review-cleanup.sql
 SET ROLE anon;
 DO $$ DECLARE request_id bigint; response jsonb; BEGIN
@@ -108,6 +108,32 @@ RESET ROLE;
 DO $$ BEGIN
  IF (SELECT count(*) FROM public.product_reviews) <> 2 THEN RAISE EXCEPTION 'reviews changed after blocked cleanup'; END IF;
 END $$;
+
+\i mobile/ios/account-deletion/candidate-review-media-manifest.sql
+SET ROLE anon;
+DO $ DECLARE request_id bigint; result jsonb; BEGIN
+ request_id := (public.kinto_ios_request_account_deletion_v1('session-a')->>'request_id')::bigint;
+ BEGIN
+  PERFORM public.kinto_ios_admin_review_media_manifest_v1('invalid',request_id);
+  RAISE EXCEPTION 'invalid admin accessed manifest';
+ EXCEPTION WHEN SQLSTATE '28000' THEN NULL;
+ END;
+ result:=public.kinto_ios_admin_review_media_manifest_v1('admin-session',request_id);
+ IF result->>'ok' <> 'true' OR result->>'bucket' <> 'product-review-images' OR
+    jsonb_array_length(result->'paths') <> 1 OR
+    result->'paths'->>0 <> 'reviews/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee.webp'
+ THEN RAISE EXCEPTION 'wrong authorized manifest'; END IF;
+END $;
+RESET ROLE;
+UPDATE public.product_review_images SET storage_path='reviews/another-review/unknown.webp'
+ WHERE id='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+SET ROLE anon;
+DO $ DECLARE request_id bigint; result jsonb; BEGIN
+ request_id := (public.kinto_ios_request_account_deletion_v1('session-a')->>'request_id')::bigint;
+ result:=public.kinto_ios_admin_review_media_manifest_v1('admin-session',request_id);
+ IF result->>'error' <> 'REVIEW_MEDIA_PATH_UNRECOGNIZED' THEN RAISE EXCEPTION 'unsafe path accepted'; END IF;
+END $;
+RESET ROLE;
 UPDATE public.product_review_images SET storage_path='database://synthetic/image' WHERE id='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 INSERT INTO private.product_review_upload_tickets_v150 VALUES
  ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','reviews/upload.webp');
@@ -116,6 +142,8 @@ DO $$ DECLARE request_id bigint; response jsonb; BEGIN
  request_id := (public.kinto_ios_request_account_deletion_v1('session-a')->>'request_id')::bigint;
  response:=public.kinto_ios_cleanup_db_only_reviews_v1('admin-session', request_id);
  IF response->>'error' <> 'REVIEW_STORAGE_REQUIRES_SAFE_CLEANUP' THEN RAISE EXCEPTION 'ticket was not blocked'; END IF;
+ response:=public.kinto_ios_admin_review_media_manifest_v1('admin-session', request_id);
+ IF response->>'error' <> 'REVIEW_UPLOAD_TICKET_PRESENT' THEN RAISE EXCEPTION 'manifest failed to block ticket'; END IF;
 END $$;
 RESET ROLE;
 DELETE FROM private.product_review_upload_tickets_v150 WHERE id='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
