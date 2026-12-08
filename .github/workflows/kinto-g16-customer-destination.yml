@@ -7,7 +7,7 @@ on:
       - 'js/kinto-g16-*.js'
       - 'js/kinto-card-image-prepare-v1.js'
       - 'supabase/functions/kinto-transfer-destination-v1/**'
-      - 'supabase/functions/kinto-card-images-v1/**'
+      - 'supabase/functions/kinto-g16-customer-card-images-v2/**'
       - 'supabase/functions/_shared/kinto-g16-*'
       - 'sql/kinto-g16-transfer-*.review.sql'
       - 'previews/g16-customer-destination/**'

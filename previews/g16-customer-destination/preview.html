@@ -11,7 +11,7 @@
 <script>
 const role='__ROLE__',token='__TOKEN__';
 const fixtures={functions:{async invoke(_name,{body}){
- const response=await fetch(_name==='kinto-card-images-v1'?'/api/image':'/api',{method:'POST',body:JSON.stringify(body)});
+ const response=await fetch(_name==='kinto-g16-customer-card-images-v2'?'/api/image':'/api',{method:'POST',body:JSON.stringify(body)});
  return response.ok?{data:await response.json()}:{error:{context:response}};
 }},async rpc(name){
  if(name!=='get_site_settings')throw Error('Unexpected');

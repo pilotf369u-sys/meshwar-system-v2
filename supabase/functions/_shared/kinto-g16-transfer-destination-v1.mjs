@@ -23,9 +23,9 @@ async function readInput(request){
  }finally{reader.releaseLock()}
 }
 
-async function hash(code,key){
+export async function hashOtp(code,key,purpose){
  const bytes=new Uint8Array(await crypto.subtle.sign('HMAC',await crypto.subtle.importKey(
-  'raw',encoder.encode(key),{name:'HMAC',hash:'SHA-256'},false,['sign']),encoder.encode('destination:'+code)));
+  'raw',encoder.encode(key),{name:'HMAC',hash:'SHA-256'},false,['sign']),encoder.encode(purpose+':'+code)));
  return Array.from(bytes,byte=>byte.toString(16).padStart(2,'0')).join('');
 }
 
@@ -33,6 +33,41 @@ function newCode(){
  const number=new Uint32Array(1);
  do crypto.getRandomValues(number);while(number[0]>=4294800000);
  return String(100000+number[0]%900000);
+}
+
+export async function sha256Hex(bytes){
+ const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+ return Array.from(digest,byte=>byte.toString(16).padStart(2,'0')).join('');
+}
+
+export function configuredMail({sender,email,key,send=fetch}){
+ if(typeof sender!=='string'||!/^[-a-z0-9._+]+@[-a-z0-9]+(?:\.[-a-z0-9]+)+$/i.test(sender)||
+  /@(?:[^@.]+\.)*resend\.dev$/i.test(sender)||!email||!key)return null;
+ return async(code,purpose)=>{
+  const subject=purpose==='image'?'KINTO — رمز حفظ صورة التحويل':'KINTO — رمز اعتماد وجهة التحويل';
+  const response=await send('https://api.resend.com/emails',{
+   method:'POST',signal:AbortSignal.timeout(10000),headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
+   body:JSON.stringify({from:'KINTO Security <'+sender+'>',to:[email],subject,
+    text:'رمز الحماية: '+code+'، صالح لعشر دقائق ولمرة واحدة.'})});
+  return response.ok;
+ };
+}
+
+export async function issueOtp(rpc,{method,purpose,key,mail}){
+ if(!key||!mail)return {status:503,error:'OTP_UNCONFIGURED'};
+ const {data,error}=await rpc('kinto_g16_customer_otp_reserve_v2',{p_method_id:method,p_purpose:purpose});
+ if(error||!data)return {status:503,error:'DESTINATION_UNAVAILABLE'};
+ if(data.ok!==true)return data.error==='OTP_RATE_LIMIT'?{status:429,error:'OTP_RATE_LIMIT'}:{status:409,error:'CARD_NOT_APPROVED'};
+ const id=data.challenge_id;
+ if(!uuid.test(id))return {status:503,error:'DESTINATION_UNAVAILABLE'};
+ const code=newCode();
+ let sent=false;
+ try{sent=await mail(code,purpose)===true}catch{}
+ const {data:final,error:finalError}=await rpc('kinto_g16_customer_otp_finalize_v2',{
+  p_challenge_id:id,p_code_hash:sent?await hashOtp(code,key,purpose):null});
+ if(!sent)return {status:502,error:'SECURITY_EMAIL_FAILED'};
+ if(finalError||final?.ok!==true)return {status:503,error:'OTP_UNCONFIRMED'};
+ return {status:200,challenge_id:id};
 }
 
 function encodeImage(bytes){
@@ -80,11 +115,13 @@ export function createDestinationHandler({origins,stop,approve,client,mail,otpKe
     if(budget)return reply(budget,budgetError(budget));
     const dest=data.destination;
     if(!dest||!uuid.test(dest.revision)||!imageKey.test(dest.image_object_key)||
+     typeof dest.image_sha256!=='string'||!/^[a-f0-9]{64}$/.test(dest.image_sha256)||
      !clean(dest.recipient_name,100)||!clean(dest.account_reference,150))return deny(404,'DESTINATION_UNAVAILABLE');
     const {data:blob,error:downloadError}=await sb.storage.from('kinto-g16-card-images-v1').download(dest.image_object_key);
     if(downloadError||!blob||blob.size>204800)return deny(404,'DESTINATION_UNAVAILABLE');
     const bytes=new Uint8Array(await blob.arrayBuffer());
     try{webpDimensions(bytes)}catch{return deny(404,'DESTINATION_UNAVAILABLE')}
+    if(await sha256Hex(bytes)!==dest.image_sha256)return deny(409,'DESTINATION_CHANGED');
     const current=await rpc('kinto_g16_destination_read_v1');
     const latest=current.data?.destination;
     if(current.error||current.data?.ok!==true||current.data.customer_id!==data.customer_id||
@@ -105,19 +142,13 @@ export function createDestinationHandler({origins,stop,approve,client,mail,otpKe
    if(action==='admin_issue'){
     if(typeof input.method_id!=='string'||!uuid.test(input.method_id)||input.image_attested!==true)
      return deny(400,'CARD_ATTESTATION_REQUIRED');
-    if(!mail)return deny(503,'OTP_UNCONFIGURED');
-    const code=newCode();
-    const {data,error}=await rpc('kinto_g16_destination_issue_v1',{
-     p_method_id:input.method_id,p_code_hash:await hash(code,otpKey)});
-    if(error||!data)return deny(503,'DESTINATION_UNAVAILABLE');
-    if(data.ok!==true)return deny(data.error==='OTP_RATE_LIMIT'?429:409,data.error==='OTP_RATE_LIMIT'?'OTP_RATE_LIMIT':'CARD_NOT_APPROVED');
-    if(!await mail(code))return deny(502,'SECURITY_EMAIL_FAILED');
-    return reply(200,{ok:true,challenge_id:data.challenge_id});
+    const result=await issueOtp(rpc,{method:input.method_id,purpose:'destination',key:otpKey,mail});
+    return result.error?deny(result.status,result.error):reply(200,{ok:true,challenge_id:result.challenge_id});
    }
    if(typeof input.challenge_id!=='string'||!uuid.test(input.challenge_id)||typeof input.code!=='string'||!/^[0-9]{6}$/.test(input.code))
     return deny(400,'CHALLENGE_INVALID');
    const {data,error}=await rpc('kinto_g16_destination_activate_v1',{
-    p_challenge_id:input.challenge_id,p_code_hash:await hash(input.code,otpKey)});
+    p_challenge_id:input.challenge_id,p_code_hash:await hashOtp(input.code,otpKey,'destination')});
    if(error||!data)return deny(503,'DESTINATION_UNAVAILABLE');
    if(data.ok!==true)return deny(409,['OTP_INVALID','CARD_CHANGED'].includes(data.error)?data.error:'CHALLENGE_INVALID');
    return reply(200,{ok:true});

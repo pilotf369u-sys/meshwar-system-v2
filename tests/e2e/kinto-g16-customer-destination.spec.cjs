@@ -58,7 +58,18 @@ test('admin add-on compresses a selected image and sends it through the OTP form
   return canvas.toDataURL('image/png').split(',')[1];
  });
  await page.getByLabel('اختر صورة البطاقة').setInputFiles({name:'sample.png',mimeType:'image/png',buffer:Buffer.from(source,'base64')});
- await expect(page.getByAltText('معاينة الصورة قبل حفظها')).toHaveJSProperty('naturalWidth',1200);
+ await expect(page.getByRole('button',{name:'حفظ الصورة — طلب رمز الحماية'})).toBeDisabled();
+ await page.getByRole('button',{name:'أضف حجبًا وأنشئ المعاينة النهائية'}).click();
+ const sanitized=page.getByAltText('المعاينة النهائية بعد الحجب');
+ await expect(sanitized).toHaveJSProperty('naturalWidth',1200);
+ await expect(page.getByRole('button',{name:'حفظ الصورة — طلب رمز الحماية'})).toBeDisabled();
+ const pixels=await sanitized.evaluate(img=>{
+  const can=document.createElement('canvas');can.width=img.naturalWidth;can.height=img.naturalHeight;
+  const ctx=can.getContext('2d');ctx.drawImage(img,0,0);
+  return [ctx.getImageData(20,20,1,1).data[1],ctx.getImageData(600,300,1,1).data[1]];
+ });
+ expect(pixels[0]).toBeLessThan(12);expect(pixels[1]).toBeGreaterThan(75);
+ await page.getByLabel(/راجعت الصورة النهائية/).check();
  await page.getByRole('button',{name:'حفظ الصورة — طلب رمز الحماية'}).click();
  const field=page.locator('#g16ImageCode');
  await expect(field).toBeVisible();

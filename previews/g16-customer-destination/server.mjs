@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {webpDimensions} from '../../supabase/functions/_shared/kinto-g16-static-webp-v1.mjs';
-import {createDestinationHandler} from '../../supabase/functions/_shared/kinto-g16-transfer-destination-v1.mjs';
+import {createDestinationHandler,sha256Hex} from '../../supabase/functions/_shared/kinto-g16-transfer-destination-v1.mjs';
 
 export const customer='fixture-customer-session-only';
 export const admin='fixture-admin-session-only';
@@ -27,30 +27,37 @@ export function fixture(){
   async rpc(name,args){
    const token=args.p_session_token;
    state.log.push(name);
-   if(name==='kinto_g16_take_edge_budget_v1')return {data:state.deniedScope!==args.p_scope};
+   if(name==='kinto_g16_customer_take_budget_v1')return {data:state.deniedScope!==args.p_scope};
    if(name==='kinto_g16_destination_read_v1'){
     state.reads++;
     if(token!==customer)return {error:{}};
     const c=state.active;
     return {data:{ok:true,customer_id:customerId,destination:c?.is_enabled&&c?.image_ready?{
-     revision:state.revision,recipient_name:c.recipient_name,account_reference:c.account_reference,image_object_key:c.image_object_key
+     revision:state.revision,recipient_name:c.recipient_name,account_reference:c.account_reference,image_object_key:c.image_object_key,image_sha256:await sha256Hex(Buffer.from(c.image,'base64'))
     }:null}};
    }
    if(token!==admin)return {error:{}};
    if(name==='admin_session_identity_v147')return {data:{ok:true,admin:{id:adminId}}};
    if(name==='kinto_g16_destination_admin_list_v1')
     return {data:{ok:true,cards:cards.map(({image,image_object_key,...c})=>({...c,active:c.id===state.active?.id}))}};
-   if(name==='kinto_g16_destination_issue_v1'){
+   if(name==='kinto_g16_customer_otp_reserve_v2'){
     const c=cards.find(c=>c.id===args.p_method_id);
     if(!c?.image_ready||!c.is_enabled)return {data:{ok:false}};
     if(pending.length>=3)return {data:{ok:false,error:'OTP_RATE_LIMIT'}};
     const id=randomUUID();pending.push(id);
-    challenges.set(id,{c,hash:args.p_code_hash,key:c.image_object_key,reference:c.account_reference,attempts:0});
+    challenges.set(id,{c,hash:null,key:c.image_object_key,reference:c.account_reference,attempts:0});
     return {data:{ok:true,challenge_id:id}};
+   }
+   if(name==='kinto_g16_customer_otp_finalize_v2'){
+    const ch=challenges.get(args.p_challenge_id);
+    if(!ch||ch.hash)return {data:{ok:false}};
+    if(args.p_code_hash===null){challenges.delete(args.p_challenge_id);pending.splice(pending.indexOf(args.p_challenge_id),1)}
+    else ch.hash=args.p_code_hash;
+    return {data:{ok:true}};
    }
    if(name==='kinto_g16_destination_activate_v1'){
     const ch=challenges.get(args.p_challenge_id);
-    if(!ch||ch.used||ch.attempts>=5)return {data:{ok:false,error:'CHALLENGE_INVALID'}};
+    if(!ch||!ch.hash||ch.used||ch.attempts>=5)return {data:{ok:false,error:'CHALLENGE_INVALID'}};
     if(ch.hash!==args.p_code_hash){ch.attempts++;return {data:{ok:false,error:'OTP_INVALID'}}}
     if(ch.key!==ch.c.image_object_key||ch.reference!==ch.c.account_reference)return {data:{ok:false,error:'CARD_CHANGED'}};
     ch.used=true;state.active=ch.c;state.revision=randomUUID();return {data:{ok:true}};
@@ -92,7 +99,7 @@ export async function startPreview(port=0){
       const id=randomUUID();state.mail='456321';imageChallenges.set(id,card.id);
       result={ok:true,challenge_id:id};
      }
-     if(body.action==='admin_commit_image'&&imageChallenges.get(body.challenge_id)===card.id&&body.code==='456321'){
+     if(body.action==='admin_commit_image'&&body.image_reviewed===true&&imageChallenges.get(body.challenge_id)===card.id&&body.code==='456321'){
       const data=Buffer.from(body.webp_base64,'base64');
       if(data.length>204800)throw Error('Uncompressed fixture image');
       webpDimensions(data);imageChallenges.delete(body.challenge_id);

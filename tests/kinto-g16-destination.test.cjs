@@ -59,3 +59,45 @@ test('emergency switch, rate guard and invalid approved image fail closed',async
  state.active.image=Buffer.from('not WebP').toString('base64');
  assert.equal((await call('customer_read',api.customer)).status,404);
 });
+
+test('official sender is required, and rejected or failed mail releases an unusable reservation',async()=>{
+ const api=await load();
+ const {configuredMail}=await import('../supabase/functions/_shared/kinto-g16-transfer-destination-v1.mjs');
+ const send=async(_url,request)=>{
+  assert.equal(JSON.parse(request.body).from,'KINTO Security <security@example.test>');
+  return {ok:true};
+ };
+ for(const sender of ['', 'onboarding@resend.dev','security@preview.resend.dev','Other <security@example.test>'])
+  assert.equal(configuredMail({sender,email:'recipient@example.test',key:'fixture',send}),null);
+ assert.equal(await configuredMail({sender:'security@example.test',email:'recipient@example.test',key:'fixture',send})('111111','image'),true);
+ for(const mail of [async()=>false,async()=>{throw Error('timeout')}]) {
+  const {call,state}=harness(api,{mail});
+  for(let i=0;i<4;i++){
+   const res=await call('admin_issue',api.admin,{method_id:state.cards[0].id,image_attested:true});
+   assert.equal(res.status,502);
+   assert.equal((await res.json()).challenge_id,undefined);
+  }
+ }
+});
+
+test('valid WebP bytes substituted under the existing key are withheld',async()=>{
+ const api=await load(),{call,state,sb}=harness(api);
+ sb.storage.from=()=>({download:async()=>({data:new Blob([Buffer.from(state.cards[1].image,'base64')])})});
+ const result=await call('customer_read',api.customer);
+ assert.equal(result.status,409);
+ assert.equal((await result.json()).destination,undefined);
+});
+
+test('old image-read and OTP RPC contracts do not fall back to weaker behavior',async()=>{
+ const api=await load(),{call,state,sb}=harness(api,{mail:async()=>assert.fail('Old reservation triggered email')});
+ const rpc=sb.rpc;
+ sb.rpc=async(name,args)=>{
+  if(name==='kinto_g16_customer_otp_reserve_v2')return {error:{code:'PGRST202'}};
+  const response=await rpc(name,args);
+  if(name==='kinto_g16_destination_read_v1')delete response.data.destination.image_sha256;
+  return response;
+ };
+ sb.storage.from=()=>assert.fail('Old destination triggered an image read');
+ assert.equal((await call('customer_read',api.customer)).status,404);
+ assert.equal((await call('admin_issue',api.admin,{method_id:state.cards[0].id,image_attested:true})).status,503);
+});

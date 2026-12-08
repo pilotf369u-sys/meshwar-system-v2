@@ -7,7 +7,7 @@
  if(root)root.KintoG16CardApiV1=api;
 })(typeof globalThis!=='undefined'?globalThis:null,function(){
 'use strict';
-const endpoint='kinto-card-images-v1';
+const endpoint='kinto-g16-customer-card-images-v2';
 function token(value){const t=String(value||'');if(t.length<20||t.length>512)throw Error('SESSION_TOKEN_REQUIRED');return t}
 function method(value){const id=String(value||'');if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))throw Error('INVALID_METHOD_ID');return id}
 function api(invoke){
@@ -40,7 +40,7 @@ function api(invoke){
     binary+=String.fromCharCode(...bytes.subarray(offset,offset+8192));
    }
    return call('admin_commit_image',session,{
-    method_id:methodId,challenge_id:String(challengeId),code:String(code),webp_base64:btoa(binary)
+    method_id:methodId,challenge_id:String(challengeId),code:String(code),image_reviewed:true,webp_base64:btoa(binary)
    });
   }
  });

@@ -36,7 +36,11 @@ async function stripWebpMetadata(blob){
  new DataView(riff.buffer).setUint32(4,image.length+4,true);
  return new Blob([riff,image],{type:'image/webp'});
 }
-async function prepare(file,win){
+async function prepare(file,win,masks){
+ if(!Array.isArray(masks)||masks.length<1||masks.length>12||masks.some(mask=>
+  ![mask.x,mask.y,mask.width,mask.height].every(Number.isInteger)||
+  mask.x<0||mask.y<0||mask.width<1||mask.height<1||
+  mask.x+mask.width>100||mask.y+mask.height>100))throw Error('CARD_IMAGE_REDACTION_REQUIRED');
  validate(file);
  if(!win?.createImageBitmap||!win.document?.createElement)throw Error('IMAGE_PREPARE_UNSUPPORTED');
  const bitmap=await win.createImageBitmap(file);let canvas;
@@ -45,6 +49,12 @@ async function prepare(file,win){
   canvas=win.document.createElement('canvas');canvas.width=width;canvas.height=height;
   const context=canvas.getContext('2d',{alpha:false});if(!context)throw Error('CANVAS_UNAVAILABLE');
   context.fillStyle='#fff';context.fillRect(0,0,width,height);context.drawImage(bitmap,0,0,width,height);
+  context.fillStyle='#000';
+  for(const mask of masks){
+   const left=Math.floor(width*mask.x/100),top=Math.floor(height*mask.y/100);
+   const right=Math.ceil(width*(mask.x+mask.width)/100),bottom=Math.ceil(height*(mask.y+mask.height)/100);
+   context.fillRect(left,top,right-left,bottom-top);
+  }
   let blob=null;
   for(const quality of [0.82,0.7,0.58,0.46]){
    blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',quality));

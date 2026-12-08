@@ -4,16 +4,14 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import {webpDimensions} from '../_shared/kinto-g16-static-webp-v1.mjs';
 import {budgetError,edgeBudgetStatus} from '../_shared/kinto-g16-request-guards-v1.mjs';
+import {configuredMail,hashOtp,issueOtp,sha256Hex} from '../_shared/kinto-g16-transfer-destination-v1.mjs';
 const bucket = 'kinto-g16-card-images-v1';
 const maxBytes = 204800;
 const maxRequestBytes = 280000;
-const text = new TextEncoder();
 const allowedOrigins = (Deno.env.get('PAYMENT_SECURITY_ALLOWED_ORIGINS') || 'https://pilotf369u-sys.github.io')
   .split(',').map(v => v.trim()).filter(Boolean);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function hex(b: Uint8Array){return [...b].map(v=>v.toString(16).padStart(2,'0')).join('')}
-async function digest(v:string){return hex(new Uint8Array(await crypto.subtle.digest('SHA-256',text.encode(v))))}
-function newCode(){const data=new Uint32Array(1);crypto.getRandomValues(data);return String(100000+data[0]%900000)}
 function decodeBase64(value:unknown){
  if(typeof value!=='string'||value.length>275000||value.length<40
    ||value.length%4!==0||!/^[a-zA-Z0-9+/]+={0,2}$/.test(value))throw Error('INVALID_IMAGE_DATA');
@@ -87,61 +85,36 @@ Deno.serve(async request=>{
    if(se||!signed?.signedUrl)return reply(503,{ok:false,error:'IMAGE_LINK_FAILED'});
    return reply(200,{ok:true,signed_url:signed.signedUrl,expires_in_seconds:120});
   }
+  const rpc=(name:string,args:Record<string,unknown>)=>sb.rpc(name,{p_session_token:session,...args});
   if(action==='admin_request_image_otp'){
-   const resend=Deno.env.get('RESEND_API_KEY'),email=Deno.env.get('KINTO_SECURITY_EMAIL');
-   if(!resend||!email)return reply(503,{ok:false,error:'SECURITY_MAIL_UNCONFIGURED'});
-   const code=newCode();
-   const {data:challenge,error:reservationError}=await sb.rpc('kinto_g16_reserve_image_otp_v1',{
-    p_admin_session_token:session,p_method_id:methodId,p_code_hash:await digest(code+key)
-   });
-   if(reservationError||!challenge)return reply(503,{ok:false,error:'CHALLENGE_BACKEND_UNAVAILABLE'});
-   if(challenge.ok!==true){
-    if(challenge.error==='OTP_RATE_LIMIT')return reply(429,{ok:false,error:'OTP_RATE_LIMIT'});
-    return reply(403,{ok:false,error:'CHALLENGE_CREATE_DENIED'});
-   }
-   const challengeId=challenge.challenge_id;
-   if(typeof challengeId!=='string'||!uuid.test(challengeId))
-    return reply(503,{ok:false,error:'CHALLENGE_BACKEND_UNAVAILABLE'});
-   const mail=await fetch('https://api.resend.com/emails',{method:'POST',
-    headers:{Authorization:'Bearer '+resend,'Content-Type':'application/json'},
-    body:JSON.stringify({from:'KINTO Security <onboarding@resend.dev>',to:[email],
-      subject:'KINTO — رمز تأكيد صورة بطاقة التحويل',
-      html:'<div dir="rtl" style="font-family:Arial"><h2>KINTO</h2><p>رمز تغيير صورة بطاقة التحويل/اختيار البطاقة الافتراضية:</p><h1>'+code+'</h1><p>صالح لمدة 10 دقائق ولمرة واحدة.</p></div>'})});
-   if(!mail.ok){
-    await sb.from('kinto_g16_card_image_challenges_v1')
-     .update({consumed_at:new Date().toISOString()}).eq('id',challengeId);
-    return reply(502,{ok:false,error:'SECURITY_EMAIL_FAILED'});
-   }
-   return reply(200,{ok:true,challenge_id:challengeId,expires_in_seconds:600});
+   const mail=configuredMail({sender:Deno.env.get('KINTO_G16_SECURITY_FROM'),
+    email:Deno.env.get('KINTO_SECURITY_EMAIL'),key:Deno.env.get('RESEND_API_KEY')});
+   const result=await issueOtp(rpc,{method:methodId,purpose:'image',key,mail});
+   return result.error?reply(result.status,{ok:false,error:result.error}):
+    reply(200,{ok:true,challenge_id:result.challenge_id,expires_in_seconds:600});
   }
   const challengeId=String(body.challenge_id||''),otp=String(body.code||'');
   if(!uuid.test(challengeId)||!/^[0-9]{6}$/.test(otp))return reply(400,{ok:false,error:'INVALID_CHALLENGE_INPUT'});
-  // Reject a wrong/expired OTP BEFORE writing any storage object.
-  const otpHash=await digest(otp+key);
-  const {data:pre,error:preError}=await sb.rpc('kinto_g16_card_image_code_valid_v1',{
-   p_admin_session_token:session,p_challenge_id:challengeId,
-   p_otp_hash:otpHash,p_method_id:methodId});
-  if(preError||pre?.ok!==true)return reply(403,{ok:false,error:pre?.error||'OTP_PREFLIGHT_DENIED'});
+  if(body.image_reviewed!==true)return reply(400,{ok:false,error:'IMAGE_REVIEW_REQUIRED'});
   const bytes=decodeBase64(body.webp_base64);
+  const otpArgs={p_challenge_id:challengeId,p_method_id:methodId,p_code_hash:await hashOtp(otp,key,'image')};
+  const {data:pre,error:preError}=await rpc('kinto_g16_customer_image_commit_v2',{
+   ...otpArgs,p_image_object_key:null,p_sha256:null});
+  if(preError||pre?.ok!==true)return reply(403,{ok:false,error:pre?.error||'OTP_PREFLIGHT_DENIED'});
   const objectName=hex(crypto.getRandomValues(new Uint8Array(16)))+'.webp';
   const objectPath='g16-cards/'+methodId+'/'+objectName;
-  const {data:previous}=await sb.from('kinto_g16_card_assets_v1')
-    .select('image_object_key').eq('method_id',methodId).maybeSingle();
   const {error:ue}=await sb.storage.from(bucket).upload(objectPath,new Blob([bytes],{type:'image/webp'}),{
    contentType:'image/webp',cacheControl:'3600',upsert:false});
   if(ue)return reply(500,{ok:false,error:'PRIVATE_IMAGE_UPLOAD_FAILED'});
-  const {data:committed,error:de}=await sb.rpc('kinto_g16_card_asset_commit_v1',{
-   p_admin_session_token:session,p_challenge_id:challengeId,
-   p_otp_hash:otpHash,p_method_id:methodId,p_image_object_key:objectPath});
+  const {data:committed,error:de}=await rpc('kinto_g16_customer_image_commit_v2',{
+   ...otpArgs,p_image_object_key:objectPath,p_sha256:await sha256Hex(bytes)});
   // A transport failure can occur after commit. Keep the object when the outcome is unknown.
   if(de||!committed)return reply(503,{ok:false,error:'CARD_IMAGE_COMMIT_UNCONFIRMED'});
   if(committed.ok!==true){
    await sb.storage.from(bucket).remove([objectPath]);
    return reply(400,{ok:false,error:committed.error||'CARD_IMAGE_COMMIT_DENIED'});
   }
-  // Clean up the previous object only after the new reference is committed.
-  if(previous?.image_object_key?.startsWith('g16-cards/'+methodId+'/')&&previous.image_object_key!==objectPath)
-   await sb.storage.from(bucket).remove([previous.image_object_key]);
+  // Old private assets are retained for explicit retention and rollback review.
   return reply(200,{ok:true,method_id:methodId});
  }catch(e){
   const message=String(e instanceof Error?e.message:'REQUEST_INVALID');
