@@ -29,6 +29,7 @@
       if (typeof token !== 'string' || !token.trim()) return { state: 'login_required' };
       const names = { prepare: 'kinto_ios_prepare_deletion_notice_v1', verify: 'kinto_ios_verify_deletion_notice_v1', ack: 'kinto_ios_ack_deletion_notice_v1', list: 'kinto_ios_pending_deletion_notices_v1' };
       if (!Object.prototype.hasOwnProperty.call(names, action)) return { state: 'failed' };
+      if ((action === 'verify' || action === 'ack') && confirmed !== true) return { state: 'cancelled' };
       const params = { p_admin_session_token: token };
       if (action !== 'list') {
         if (!Number.isSafeInteger(requestId) || requestId < 1) return { state: 'failed' };
