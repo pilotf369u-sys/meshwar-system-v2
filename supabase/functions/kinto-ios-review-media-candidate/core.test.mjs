@@ -31,6 +31,7 @@ test('disabled, wrong origin and caller-supplied paths cannot reach storage', as
   handle = createHandler({ env: k => envs[k], createClient: f.createClient });
   assert.equal((await handle(request(undefined, 'https://other.invalid'))).status, 403);
   assert.equal((await handle(request({ session_token: token, request_id: 1, paths: [path] }))).status, 400);
+  assert.equal((await handle(request({ session_token: 'x'.repeat(5000), request_id: 1 }))).status, 413);
   assert.equal(f.calls.length, 0);
 });
 test('only verified administrator and server manifest can trigger storage and finalize', async () => {
