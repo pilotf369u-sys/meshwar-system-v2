@@ -43,7 +43,7 @@ test('admin interface renders the customer identity as text', async () => {
   await refresh.click();
   assert.match(status.textContent, /بحاجة إلى مراجعة/);
   assert.match(list.children[0].textContent, /<img src=x onerror=alert\(1\)>/);
-  assert.equal(list.children[0].children.length, 2);
+  assert.equal(list.children[0].children.length, 4);
 });
 
 test('dependency assessment requires admin and never treats unverified inventory as complete', async () => {
@@ -57,4 +57,18 @@ test('dependency assessment requires admin and never treats unverified inventory
   } });
   result = await assess({ readAdminSession: () => ({ token: 'admin' }), getClient, requestId: 2 });
   assert.equal(result.state, 'loaded'); assert.equal(result.counts.orders, 1);
+});
+
+test('notification actions require an admin session and explicit sent acknowledgement', async () => {
+ const { noticeAction } = globalThis.KintoDeletionAdminCandidate;
+ let calls = [];
+ const readAdminSession = () => ({ token: 'test-admin' });
+ const getClient = async () => ({ rpc: async (name, args) => { calls.push({ name, args }); return { data: { ok: true, state: 'sent' } }; } });
+ let result = await noticeAction({ readAdminSession: () => null, getClient, action: 'ack', requestId: 1, confirmed: true });
+ assert.equal(result.state, 'login_required'); assert.equal(calls.length, 0);
+ result = await noticeAction({ readAdminSession, getClient, action: 'ack', requestId: 1, confirmed: false });
+ assert.equal(calls[0].name, 'kinto_ios_ack_deletion_notice_v1');
+ assert.equal(calls[0].args.p_sent, false);
+ result = await noticeAction({ readAdminSession, getClient, action: 'arbitrary', requestId: 1, confirmed: true });
+ assert.equal(result.state, 'failed'); assert.equal(calls.length, 1);
 });
