@@ -56,7 +56,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION public.kinto_ios_pending_deletion_notices_v1(p_admin_session_token text)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,private,public,pg_temp AS $
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,private,public,pg_temp AS $$
 DECLARE v_admin text; v_items jsonb;
 BEGIN
  v_admin := private.require_admin_session_v147(p_admin_session_token);
@@ -66,7 +66,7 @@ BEGIN
  FROM (SELECT request_id,contact_phone,verified_at FROM private.kinto_ios_deletion_confirmation_v1
    WHERE state='ready' ORDER BY verified_at,request_id LIMIT 100) n;
  RETURN jsonb_build_object('ok',true,'items',v_items);
-END $;
+END $$;
 
 CREATE FUNCTION public.kinto_ios_ack_deletion_notice_v1(p_admin_session_token text,p_request_id bigint,p_sent boolean)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,private,public,pg_temp AS $$
