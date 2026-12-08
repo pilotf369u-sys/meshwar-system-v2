@@ -175,9 +175,10 @@ DO $$ BEGIN
    RAISE EXCEPTION 'anon can finalize reviews';
  END IF;
 END $$;
+SELECT set_config('fixture.request_id', public.kinto_ios_request_account_deletion_v1('session-b')->>'request_id', false);
 SET ROLE service_role;
 DO $$ DECLARE response jsonb; request_id bigint; BEGIN
- SELECT (public.kinto_ios_request_account_deletion_v1('session-b')->>'request_id')::bigint INTO request_id;
+ SELECT current_setting('fixture.request_id')::bigint INTO request_id;
  response := public.kinto_ios_finalize_review_media_v1('admin-session', request_id);
  IF response->>'error' <> 'REVIEW_STORAGE_OBJECT_PRESENT' THEN RAISE EXCEPTION 'existing storage object was not blocked'; END IF;
 END $$;
@@ -186,7 +187,7 @@ RESET ROLE;
 DELETE FROM storage.objects WHERE bucket_id='product-review-images';
 SET ROLE service_role;
 DO $$ DECLARE response jsonb; request_id bigint; BEGIN
- SELECT (public.kinto_ios_request_account_deletion_v1('session-b')->>'request_id')::bigint INTO request_id;
+ SELECT current_setting('fixture.request_id')::bigint INTO request_id;
  response := public.kinto_ios_finalize_review_media_v1('admin-session', request_id);
  IF response->>'ok' <> 'true' OR response->>'removed_reviews' <> '1' OR response->>'account_deleted' <> 'false' THEN
   RAISE EXCEPTION 'invalid finalize result';
