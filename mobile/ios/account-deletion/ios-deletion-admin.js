@@ -112,7 +112,14 @@
               resultText.textContent = 'طلبات محلية: ' + num('orders') + '، طلبات عالمية: ' + num('world_orders') +
                 '، محادثات: ' + num('messages') + '، مرفقات: ' + num('message_attachments') +
                 '، تقييمات: ' + num('reviews') + '، معاملات حملات: ' + num('campaign_redemptions') +
-                '. هذا فحص أولي؛ يتطلب مراجعة بقية البيانات قبل تأكيد الحذف.';
+                '، نسخ بيانات ضمن الطلبات: ' + num('order_customer_snapshots') +
+                '، طلبات محلية تطابق الهاتف وتحتاج تحققاً: ' + num('local_orders_phone_matches') +
+                '، سجلات دفع: ' + num('payments') + '، حجوزات دفع: ' + num('payment_holds') +
+                '، تصاريح دفع: ' + num('payment_finalize_permits') + '، إيصالات: ' + num('order_receipts') +
+                '، سلال: ' + num('local_carts') + '، قوائم مفضلة: ' + num('favorite_lists') +
+                '، عناصر مفضلة: ' + num('favorite_items') + '، قراءات إشعارات: ' + num('notification_reads') +
+                '، محاولات تغيير كلمة المرور: ' + num('password_change_attempts') +
+                '. تطابق الهاتف لا يثبت ملكية الطلب. هذا فحص أولي غير شامل، وتلزم مراجعة بقية البيانات قبل تأكيد الحذف.';
             }
             review.disabled = false;
           });
