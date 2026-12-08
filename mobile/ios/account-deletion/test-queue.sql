@@ -225,7 +225,18 @@ INSERT INTO storage.objects VALUES
 CREATE TABLE public.messages(customer_id uuid, file_url text);
 CREATE TABLE public.customer_portal_sessions(customer_id uuid);
 CREATE TABLE public.customer_review_sessions(customer_id uuid);
-CREATE TABLE public.orders(customer_id text);
+CREATE TABLE public.orders(customer_id text, id uuid DEFAULT gen_random_uuid());
+CREATE TABLE public.order_store_segments(order_id uuid, customer_snapshot jsonb);
+CREATE TABLE public.local_orders(customer_phone text);
+CREATE TABLE private.customer_password_change_attempts_v1(customer_id uuid);
+CREATE TABLE public.customer_local_carts(customer_id uuid);
+CREATE TABLE public.customer_favorite_lists(customer_id uuid);
+CREATE TABLE public.customer_favorite_items(customer_id uuid);
+CREATE TABLE public.customer_notification_reads_v155(customer_id uuid);
+CREATE TABLE private.kinto_payments_p5(customer_id text);
+CREATE TABLE private.kinto_payment_campaign_holds_p5(customer_id text);
+CREATE TABLE private.kinto_payment_finalize_permits_p5(customer_id text);
+CREATE TABLE public.order_customer_receipts_v60(customer_id text);
 CREATE TABLE private.kinto_world_orders_v1(customer_id uuid);
 CREATE TABLE public.kinto_deals_v1_redemptions(customer_id uuid);
 CREATE TABLE private.kinto_deals_v1_checkout_requests_g5d(customer_id uuid);
@@ -237,6 +248,10 @@ INSERT INTO public.messages VALUES
  ('33333333-3333-4333-8333-333333333333','https://fixture.invalid/file'),
  ('44444444-4444-4444-8444-444444444444',null);
 INSERT INTO public.orders VALUES ('33333333-3333-4333-8333-333333333333');
+INSERT INTO public.order_store_segments SELECT id, '{"name":"synthetic"}'::jsonb FROM public.orders;
+INSERT INTO public.local_orders VALUES ('1003'),('1004');
+INSERT INTO public.customer_local_carts VALUES ('33333333-3333-4333-8333-333333333333');
+INSERT INTO private.kinto_payments_p5 VALUES ('33333333-3333-4333-8333-333333333333');
 INSERT INTO private.kinto_world_orders_v1 VALUES ('33333333-3333-4333-8333-333333333333');
 INSERT INTO public.kinto_deals_v1_redemptions VALUES ('33333333-3333-4333-8333-333333333333');
 INSERT INTO public.customer_portal_sessions VALUES ('33333333-3333-4333-8333-333333333333');
@@ -255,6 +270,10 @@ DO $$ DECLARE request_id bigint; response jsonb; BEGIN
     OR response->'counts'->>'messages' <> '1'
     OR response->'counts'->>'message_attachments' <> '1'
     OR response->'counts'->>'orders' <> '1'
+    OR response->'counts'->>'order_customer_snapshots' <> '1'
+    OR response->'counts'->>'local_orders_phone_matches' <> '1'
+    OR response->'counts'->>'local_carts' <> '1'
+    OR response->'counts'->>'payments' <> '1'
     OR response->'counts'->>'world_orders' <> '1'
     OR response->'counts'->>'campaign_redemptions' <> '1'
     OR response->'counts'->>'portal_sessions' <> '1'
