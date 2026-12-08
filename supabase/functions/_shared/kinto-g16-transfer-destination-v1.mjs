@@ -41,8 +41,9 @@ export async function sha256Hex(bytes){
 }
 
 export function configuredMail({sender,email,key,send=fetch}){
+ sender=sender||'onboarding@resend.dev';
  if(typeof sender!=='string'||!/^[-a-z0-9._+]+@[-a-z0-9]+(?:\.[-a-z0-9]+)+$/i.test(sender)||
-  /@(?:[^@.]+\.)*resend\.dev$/i.test(sender)||!email||!key)return null;
+  (/@(?:[^@.]+\.)*resend\.dev$/i.test(sender)&&sender!=='onboarding@resend.dev')||!email||!key)return null;
  return async(code,purpose)=>{
   const subject=purpose==='image'?'KINTO — رمز حفظ صورة التحويل':'KINTO — رمز اعتماد وجهة التحويل';
   const response=await send('https://api.resend.com/emails',{
