@@ -111,7 +111,7 @@ END $$;
 
 \i mobile/ios/account-deletion/candidate-review-media-manifest.sql
 SET ROLE anon;
-DO $ DECLARE request_id bigint; result jsonb; BEGIN
+DO $$ DECLARE request_id bigint; result jsonb; BEGIN
  request_id := (public.kinto_ios_request_account_deletion_v1('session-a')->>'request_id')::bigint;
  BEGIN
   PERFORM public.kinto_ios_admin_review_media_manifest_v1('invalid',request_id);
@@ -123,16 +123,16 @@ DO $ DECLARE request_id bigint; result jsonb; BEGIN
     jsonb_array_length(result->'paths') <> 1 OR
     result->'paths'->>0 <> 'reviews/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee.webp'
  THEN RAISE EXCEPTION 'wrong authorized manifest'; END IF;
-END $;
+END $$;
 RESET ROLE;
 UPDATE public.product_review_images SET storage_path='reviews/another-review/unknown.webp'
  WHERE id='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 SET ROLE anon;
-DO $ DECLARE request_id bigint; result jsonb; BEGIN
+DO $$ DECLARE request_id bigint; result jsonb; BEGIN
  request_id := (public.kinto_ios_request_account_deletion_v1('session-a')->>'request_id')::bigint;
  result:=public.kinto_ios_admin_review_media_manifest_v1('admin-session',request_id);
  IF result->>'error' <> 'REVIEW_MEDIA_PATH_UNRECOGNIZED' THEN RAISE EXCEPTION 'unsafe path accepted'; END IF;
-END $;
+END $$;
 RESET ROLE;
 UPDATE public.product_review_images SET storage_path='database://synthetic/image' WHERE id='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 INSERT INTO private.product_review_upload_tickets_v150 VALUES
