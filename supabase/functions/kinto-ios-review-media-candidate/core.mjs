@@ -22,9 +22,19 @@ export function createHandler({ env, createClient }) {
     if (!url || !publicKey || !serviceKey) return send(503, { ok: false, error: 'UNCONFIGURED' });
     let payload;
     try {
-      const body = await request.text();
-      if (body.length > 4096) return send(413, { ok: false, error: 'TOO_LARGE' });
-      payload = JSON.parse(body);
+      const reader = request.body?.getReader();
+      if (!reader) return send(400, { ok: false, error: 'INVALID_INPUT' });
+      const chunks = []; let total = 0;
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > 4096) { await reader.cancel(); return send(413, { ok: false, error: 'TOO_LARGE' }); }
+        chunks.push(value);
+      }
+      const bytes = new Uint8Array(total); let offset = 0;
+      for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+      payload = JSON.parse(new TextDecoder().decode(bytes));
     } catch (_) { return send(400, { ok: false, error: 'INVALID_INPUT' }); }
     if (!payload || typeof payload !== 'object' || Array.isArray(payload) ||
         Object.keys(payload).some(k => !['session_token', 'request_id'].includes(k)) ||
