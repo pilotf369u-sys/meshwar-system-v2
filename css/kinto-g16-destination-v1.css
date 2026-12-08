@@ -1,0 +1,12 @@
+.g16-destination-entry,.g16-destination-dialog button,#g16DestinationAdmin button{padding:.55rem .8rem;margin:.25rem;min-height:42px;cursor:pointer}
+.g16-destination-dialog{box-sizing:border-box;width:min(42rem,calc(100% - 1.5rem));max-height:88dvh;overflow:auto;border:1px solid #bdab70;border-radius:1rem;padding:1rem;color:#163729;background:#fff;font:1rem/1.65 system-ui,sans-serif}
+.g16-destination-dialog::backdrop{background:#13251dbb}
+.g16-destination-logo,.g16-destination-photo{display:block;max-width:100%;object-fit:contain;margin:.75rem auto}
+.g16-destination-logo{max-height:76px}
+.g16-destination-photo{max-height:220px}
+.g16-destination-warning{background:#fff6d9;padding:.75rem;border-radius:.55rem;color:#493710}
+.g16-destination-value{display:flex;flex-wrap:wrap;align-items:end;gap:.5rem;margin:.5rem 0}
+.g16-destination-value label{flex:1 1 12rem}
+.g16-destination-value input{display:block;box-sizing:border-box;width:100%;padding:.5rem}
+#g16DestinationAdmin article{border-block-start:1px solid #bcab76;padding:.5rem 0}
+#g16DestinationAdmin label{display:block}
