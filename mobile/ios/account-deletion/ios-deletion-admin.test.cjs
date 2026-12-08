@@ -74,3 +74,33 @@ test('notification actions require an admin session and explicit sent acknowledg
  result = await noticeAction({ readAdminSession, getClient, action: 'arbitrary', requestId: 1, confirmed: true });
  assert.equal(result.state, 'failed'); assert.equal(calls.length, 1);
 });
+
+test('prepared notification needs a deliberate admin acknowledgement', async () => {
+ class Element {
+  constructor(){this.children=[];this.attrs={};this.textContent='';this.disabled=false;}
+  setAttribute(k,v){this.attrs[k]=v;}
+  append(...x){this.children.push(...x);}
+  replaceChildren(...x){this.children=x;}
+  querySelector(){return null;}
+  addEventListener(_,fn){this.click=fn;}
+ }
+ const document={createElement:()=>new Element()},container=new Element(),calls=[];
+ const getClient=async()=>({rpc:async(name,args)=>{
+  calls.push({name,args});
+  if(name==='kinto_ios_pending_deletion_notices_v1') return {data:{ok:true,items:[{request_id:3,contact_phone:'905551234567'}]}};
+  if(name==='kinto_ios_ack_deletion_notice_v1') return {data:{ok:true,state:'sent'}};
+  throw Error('unexpected');
+ }});
+ const oldConfirm=globalThis.confirm;
+ try {
+  globalThis.KintoDeletionAdminCandidate.mount({document,container,readAdminSession:()=>({token:'admin'}),getClient});
+  const [, , , , refreshNotices, noticeStatus, list]=container.children[0].children;
+  await refreshNotices.click(); const row=list.children[0];
+  assert.match(row.children[1].href,/^https:\/\/wa[.]me\/905551234567/);
+  globalThis.confirm=()=>false; await row.children[2].click();
+  assert.equal(calls.length,1);
+  globalThis.confirm=()=>true; await row.children[2].click();
+  assert.equal(calls.length,2); assert.equal(calls[1].args.p_sent,true);
+  assert.match(noticeStatus.textContent,/تأكيد الإرسال/);
+ } finally { globalThis.confirm=oldConfirm; }
+});
