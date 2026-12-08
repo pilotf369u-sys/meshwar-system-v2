@@ -78,7 +78,13 @@ BEGIN
  SELECT customer_id INTO v_customer FROM private.kinto_ios_deletion_requests_v1 WHERE id=p_request_id AND status='pending' FOR UPDATE;
  IF v_customer IS NULL THEN RAISE EXCEPTION 'DELETION_REQUEST_NOT_FOUND'; END IF;
  SELECT state INTO v_state FROM private.kinto_ios_deletion_confirmation_v1 WHERE request_id=p_request_id FOR UPDATE;
- IF v_state IS DISTINCT FROM 'ready' OR EXISTS(SELECT 1 FROM public.customers WHERE id=v_customer) THEN RAISE EXCEPTION 'NOTICE_NOT_READY'; END IF;
+ IF v_state IS DISTINCT FROM 'ready'
+ OR EXISTS(SELECT 1 FROM public.customers WHERE id=v_customer)
+ OR EXISTS(SELECT 1 FROM public.product_reviews WHERE customer_id=v_customer)
+ OR EXISTS(SELECT 1 FROM public.messages WHERE customer_id=v_customer)
+ OR EXISTS(SELECT 1 FROM public.customer_portal_sessions WHERE customer_id=v_customer)
+ OR EXISTS(SELECT 1 FROM public.customer_review_sessions WHERE customer_id=v_customer)
+ THEN RAISE EXCEPTION 'NOTICE_NOT_READY'; END IF;
  UPDATE private.kinto_ios_deletion_confirmation_v1 SET state='sent',contact_phone=NULL,sent_at=now(),sent_by=v_admin WHERE request_id=p_request_id;
  UPDATE private.kinto_ios_deletion_requests_v1 SET status='completed',completed_at=now(),completed_by=v_admin WHERE id=p_request_id;
  RETURN jsonb_build_object('ok',true,'state','sent');
