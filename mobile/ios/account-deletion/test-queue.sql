@@ -49,3 +49,28 @@ DO $$ BEGIN
   RAISE EXCEPTION 'customer binding failed';
  END IF;
 END $$;
+
+-- Model the repository's V131 review foreign key and V307 customer deletion.
+-- This is an isolated database and proves why deleting only the customer row
+-- must not be advertised as a complete privacy deletion.
+CREATE TABLE public.product_reviews (
+  id uuid PRIMARY KEY,
+  customer_id uuid NOT NULL REFERENCES public.customers(id) ON DELETE RESTRICT
+);
+INSERT INTO public.product_reviews VALUES
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '11111111-1111-4111-8111-111111111111');
+\i supabase/migrations/20260928_v307_admin_secure_account_delete.sql
+SET ROLE anon;
+DO $$ BEGIN
+ BEGIN
+  PERFORM public.admin_delete_account_v307('admin-session','customer','11111111-1111-4111-8111-111111111111');
+  RAISE EXCEPTION 'customer with review unexpectedly deleted';
+ EXCEPTION WHEN foreign_key_violation THEN NULL;
+ END;
+END $$;
+RESET ROLE;
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM public.customers WHERE id='11111111-1111-4111-8111-111111111111') THEN
+  RAISE EXCEPTION 'customer row disappeared despite blocked deletion';
+ END IF;
+END $$;
