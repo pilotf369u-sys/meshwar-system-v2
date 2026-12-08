@@ -12,14 +12,27 @@ test('disabled or unverified versioning cannot call database or storage', async 
   assert.equal((await removeReviewMedia({ ...defaults, ...callbacks, versioningDisabled: false })).state, 'disabled');
   assert.equal(calls, 0);
 });
-test('only server-generated recognized paths reach the fixed bucket', async () => {
+test('only server-generated recognized paths reach the fixed bucket and finalizer', async () => {
   let request;
   const result = await removeReviewMedia({ ...defaults,
     getManifest: async (token, id) => { assert.equal(token, 'test-admin'); assert.equal(id, 1); return { ok: true, bucket: 'product-review-images', paths: [path] }; },
-    storage: { from: bucket => { assert.equal(bucket, 'product-review-images'); return { remove: async paths => { request = paths; return { data: [{ name: path }], error: null }; } }; } }
+    storage: { from: bucket => { assert.equal(bucket, 'product-review-images'); return { remove: async paths => { request = paths; return { data: [{ name: path }], error: null }; } }; } },
+    finalize: async (token, id) => { assert.equal(token, 'test-admin'); assert.equal(id, 1); return { ok: true, account_deleted: false }; }
   });
   assert.deepEqual(request, [path]);
-  assert.equal(result.state, 'verification_required');
+  assert.equal(result.state, 'reviews_removed');
+  assert.equal(result.accountDeleted, false);
+});
+test('partial storage receipts or finalization failure never report reviews removed', async () => {
+  let finalizations = 0;
+  const getManifest = async () => ({ ok: true, bucket: 'product-review-images', paths: [path] });
+  const finalize = async () => { finalizations++; return { ok: false }; };
+  let storage = { from: () => ({ remove: async () => ({ data: [], error: null }) }) };
+  assert.equal((await removeReviewMedia({ ...defaults, getManifest, storage, finalize })).state, 'verification_required');
+  assert.equal(finalizations, 0);
+  storage = { from: () => ({ remove: async () => ({ data: [{ name: path }], error: null }) }) };
+  assert.equal((await removeReviewMedia({ ...defaults, getManifest, storage, finalize })).state, 'verification_required');
+  assert.equal(finalizations, 1);
 });
 test('bad paths, bad manifests, failed authorization and network errors never report completion', async () => {
   let calls = 0;
