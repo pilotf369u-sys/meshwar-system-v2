@@ -55,6 +55,19 @@ BEGIN
  RETURN jsonb_build_object('ok',true,'state','ready','contact_phone',v_phone);
 END $$;
 
+CREATE FUNCTION public.kinto_ios_pending_deletion_notices_v1(p_admin_session_token text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,private,public,pg_temp AS $
+DECLARE v_admin text; v_items jsonb;
+BEGIN
+ v_admin := private.require_admin_session_v147(p_admin_session_token);
+ IF coalesce(v_admin,'')='' THEN RAISE EXCEPTION 'INVALID_ADMIN_SESSION' USING ERRCODE='28000'; END IF;
+ SELECT coalesce(jsonb_agg(jsonb_build_object('request_id',n.request_id,'contact_phone',n.contact_phone)
+   ORDER BY n.verified_at,n.request_id),'[]'::jsonb) INTO v_items
+ FROM (SELECT request_id,contact_phone,verified_at FROM private.kinto_ios_deletion_confirmation_v1
+   WHERE state='ready' ORDER BY verified_at,request_id LIMIT 100) n;
+ RETURN jsonb_build_object('ok',true,'items',v_items);
+END $;
+
 CREATE FUNCTION public.kinto_ios_ack_deletion_notice_v1(p_admin_session_token text,p_request_id bigint,p_sent boolean)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,private,public,pg_temp AS $$
 DECLARE v_admin text; v_customer uuid; v_state text;
@@ -73,7 +86,9 @@ END $$;
 REVOKE ALL ON FUNCTION public.kinto_ios_prepare_deletion_notice_v1(text,bigint) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.kinto_ios_verify_deletion_notice_v1(text,bigint,boolean) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.kinto_ios_ack_deletion_notice_v1(text,bigint,boolean) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.kinto_ios_pending_deletion_notices_v1(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.kinto_ios_prepare_deletion_notice_v1(text,bigint) TO anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.kinto_ios_verify_deletion_notice_v1(text,bigint,boolean) TO anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.kinto_ios_ack_deletion_notice_v1(text,bigint,boolean) TO anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.kinto_ios_pending_deletion_notices_v1(text) TO anon,authenticated;
 COMMIT;
