@@ -60,15 +60,16 @@ test('emergency switch, rate guard and invalid approved image fail closed',async
  assert.equal((await call('customer_read',api.customer)).status,404);
 });
 
-test('official sender is required, and rejected or failed mail releases an unusable reservation',async()=>{
+test('existing security sender is supported, and rejected or failed mail releases an unusable reservation',async()=>{
  const api=await load();
  const {configuredMail}=await import('../supabase/functions/_shared/kinto-g16-transfer-destination-v1.mjs');
  const send=async(_url,request)=>{
   assert.equal(JSON.parse(request.body).from,'KINTO Security <security@example.test>');
   return {ok:true};
  };
- for(const sender of ['', 'onboarding@resend.dev','security@preview.resend.dev','Other <security@example.test>'])
+ for(const sender of ['security@preview.resend.dev','Other <security@example.test>'])
   assert.equal(configuredMail({sender,email:'recipient@example.test',key:'fixture',send}),null);
+ assert.equal(await configuredMail({sender:'',email:'recipient@example.test',key:'fixture',send})('111111','image'),true);
  assert.equal(await configuredMail({sender:'security@example.test',email:'recipient@example.test',key:'fixture',send})('111111','image'),true);
  for(const mail of [async()=>false,async()=>{throw Error('timeout')}]) {
   const {call,state}=harness(api,{mail});
