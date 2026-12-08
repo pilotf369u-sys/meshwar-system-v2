@@ -247,7 +247,7 @@ CREATE TABLE public.kinto_loyalty_ledger(customer_id text);
 INSERT INTO public.messages VALUES
  ('33333333-3333-4333-8333-333333333333','https://fixture.invalid/file'),
  ('44444444-4444-4444-8444-444444444444',null);
-INSERT INTO public.orders VALUES ('33333333-3333-4333-8333-333333333333');
+INSERT INTO public.orders(customer_id) VALUES ('33333333-3333-4333-8333-333333333333');
 INSERT INTO public.order_store_segments SELECT id, '{"name":"synthetic"}'::jsonb FROM public.orders;
 INSERT INTO public.local_orders VALUES ('1003'),('1004');
 INSERT INTO public.customer_local_carts VALUES ('33333333-3333-4333-8333-333333333333');
