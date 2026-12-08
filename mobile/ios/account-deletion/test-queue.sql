@@ -74,3 +74,62 @@ DO $$ BEGIN
   RAISE EXCEPTION 'customer row disappeared despite blocked deletion';
  END IF;
 END $$;
+
+-- TEST-ONLY review cleanup with synthetic assets and requests.
+CREATE TABLE public.product_review_images (
+ id uuid PRIMARY KEY,
+ review_id uuid NOT NULL REFERENCES public.product_reviews(id) ON DELETE CASCADE,
+ storage_path text NOT NULL
+);
+CREATE TABLE private.product_review_upload_tickets_v150 (
+ id uuid PRIMARY KEY,
+ review_id uuid NOT NULL REFERENCES public.product_reviews(id) ON DELETE CASCADE,
+ storage_path text
+);
+INSERT INTO public.product_reviews VALUES
+ ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','22222222-2222-4222-8222-222222222222');
+INSERT INTO public.product_review_images VALUES
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','reviews/real-storage-object.webp');
+\i mobile/ios/account-deletion/candidate-review-cleanup.sql
+SET ROLE anon;
+DO $$ DECLARE request_id bigint; response jsonb; BEGIN
+ request_id := (public.kinto_ios_request_account_deletion_v1('session-a')->>'request_id')::bigint;
+ BEGIN
+  PERFORM public.kinto_ios_cleanup_db_only_reviews_v1('invalid',request_id);
+  RAISE EXCEPTION 'invalid admin accepted';
+ EXCEPTION WHEN SQLSTATE '28000' THEN NULL;
+ END;
+ response:=public.kinto_ios_cleanup_db_only_reviews_v1('admin-session', request_id);
+ IF response->>'error' <> 'REVIEW_STORAGE_REQUIRES_SAFE_CLEANUP' THEN
+  RAISE EXCEPTION 'external object was not blocked';
+ END IF;
+END $$;
+RESET ROLE;
+DO $$ BEGIN
+ IF (SELECT count(*) FROM public.product_reviews) <> 2 THEN RAISE EXCEPTION 'reviews changed after blocked cleanup'; END IF;
+END $$;
+UPDATE public.product_review_images SET storage_path='database://synthetic/image' WHERE id='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+INSERT INTO private.product_review_upload_tickets_v150 VALUES
+ ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','reviews/upload.webp');
+SET ROLE anon;
+DO $$ DECLARE request_id bigint; response jsonb; BEGIN
+ request_id := (public.kinto_ios_request_account_deletion_v1('session-a')->>'request_id')::bigint;
+ response:=public.kinto_ios_cleanup_db_only_reviews_v1('admin-session', request_id);
+ IF response->>'error' <> 'REVIEW_STORAGE_REQUIRES_SAFE_CLEANUP' THEN RAISE EXCEPTION 'ticket was not blocked'; END IF;
+END $$;
+RESET ROLE;
+DELETE FROM private.product_review_upload_tickets_v150 WHERE id='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+SET ROLE anon;
+DO $$ DECLARE request_id bigint; response jsonb; BEGIN
+ request_id := (public.kinto_ios_request_account_deletion_v1('session-a')->>'request_id')::bigint;
+ response:=public.kinto_ios_cleanup_db_only_reviews_v1('admin-session', request_id);
+ IF response->>'ok' <> 'true' OR response->>'removed_reviews' <> '1' OR response->>'account_deleted' <> 'false' THEN
+  RAISE EXCEPTION 'invalid cleanup result';
+ END IF;
+END $$;
+RESET ROLE;
+DO $$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM public.customers WHERE id='11111111-1111-4111-8111-111111111111') THEN RAISE EXCEPTION 'account unexpectedly deleted'; END IF;
+ IF EXISTS(SELECT 1 FROM public.product_reviews WHERE customer_id='11111111-1111-4111-8111-111111111111') THEN RAISE EXCEPTION 'review remains'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.product_reviews WHERE customer_id='22222222-2222-4222-8222-222222222222') THEN RAISE EXCEPTION 'another customer was affected'; END IF;
+END $$;
