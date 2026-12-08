@@ -15,6 +15,7 @@ BEGIN
  IF $1='session-b' THEN RETURN '22222222-2222-4222-8222-222222222222'; END IF;
  IF $1='session-c' THEN RETURN '33333333-3333-4333-8333-333333333333'; END IF;
  IF $1='session-d' THEN RETURN '44444444-4444-4444-8444-444444444444'; END IF;
+ IF $1='session-e' THEN RETURN '55555555-5555-4555-8555-555555555555'; END IF;
  RAISE EXCEPTION 'CUSTOMER_SESSION_INVALID';
 END $$;
 CREATE FUNCTION private.require_admin_session_v147(text) RETURNS text LANGUAGE sql AS $$
@@ -263,5 +264,58 @@ RESET ROLE;
 DO $$ BEGIN
  IF (SELECT count(*) FROM public.orders) <> 1 OR (SELECT count(*) FROM public.messages) <> 2 THEN
   RAISE EXCEPTION 'assessment changed business data';
+ END IF;
+END $$;
+
+-- Synthetic notification workflow; no message is sent by this test.
+INSERT INTO public.customers VALUES ('55555555-5555-4555-8555-555555555555','Test Five','905551234567','C5');
+\i mobile/ios/account-deletion/candidate-notification.sql
+SELECT set_config('fixture.notice_id',public.kinto_ios_request_account_deletion_v1('session-e')->>'request_id',false);
+SET ROLE anon;
+DO $$ DECLARE rid bigint := current_setting('fixture.notice_id')::bigint; v jsonb; BEGIN
+ BEGIN
+  PERFORM public.kinto_ios_prepare_deletion_notice_v1('invalid',rid);
+  RAISE EXCEPTION 'invalid admin allowed';
+ EXCEPTION WHEN SQLSTATE '28000' THEN NULL;
+ END;
+ v:=public.kinto_ios_prepare_deletion_notice_v1('admin-session',rid);
+ IF v->>'state'<>'prepared' OR v->>'account_deleted'<>'false' THEN RAISE EXCEPTION 'bad prepare'; END IF;
+ v:=public.kinto_ios_verify_deletion_notice_v1('admin-session',rid,true);
+ IF v->>'error'<>'ACCOUNT_DATA_REMAINS' THEN RAISE EXCEPTION 'live account incorrectly verified'; END IF;
+ BEGIN
+  PERFORM public.kinto_ios_ack_deletion_notice_v1('admin-session',rid,true);
+  RAISE EXCEPTION 'early acknowledgement allowed';
+ EXCEPTION WHEN OTHERS THEN IF SQLERRM='early acknowledgement allowed' THEN RAISE; END IF;
+ END;
+END $$;
+RESET ROLE;
+-- Simulate already-performed account deletion in this disposable database.
+DELETE FROM public.customers WHERE id='55555555-5555-4555-8555-555555555555';
+INSERT INTO public.messages VALUES ('55555555-5555-4555-8555-555555555555',null);
+SET ROLE anon;
+DO $$ DECLARE rid bigint := current_setting('fixture.notice_id')::bigint; v jsonb; BEGIN
+ v:=public.kinto_ios_verify_deletion_notice_v1('admin-session',rid,true);
+ IF v->>'error'<>'ACCOUNT_DATA_REMAINS' THEN RAISE EXCEPTION 'residual messages were ignored'; END IF;
+END $$;
+RESET ROLE;
+DELETE FROM public.messages WHERE customer_id='55555555-5555-4555-8555-555555555555';
+SET ROLE anon;
+DO $$ DECLARE rid bigint := current_setting('fixture.notice_id')::bigint; v jsonb; BEGIN
+ v:=public.kinto_ios_verify_deletion_notice_v1('admin-session',rid,true);
+ IF v->>'state'<>'ready' OR v->>'contact_phone'<>'905551234567' THEN RAISE EXCEPTION 'bad ready notice'; END IF;
+ v:=public.kinto_ios_pending_deletion_notices_v1('admin-session');
+ IF jsonb_array_length(v->'items')<>1 THEN RAISE EXCEPTION 'notice cannot recover'; END IF;
+ BEGIN
+  PERFORM public.kinto_ios_ack_deletion_notice_v1('admin-session',rid,false);
+  RAISE EXCEPTION 'unsent confirmation accepted';
+ EXCEPTION WHEN OTHERS THEN IF SQLERRM='unsent confirmation accepted' THEN RAISE; END IF;
+ END;
+ v:=public.kinto_ios_ack_deletion_notice_v1('admin-session',rid,true);
+ IF v->>'state'<>'sent' THEN RAISE EXCEPTION 'send acknowledgement failed'; END IF;
+END $$;
+RESET ROLE;
+DO $$ BEGIN
+ IF EXISTS(SELECT 1 FROM private.kinto_ios_deletion_confirmation_v1 WHERE state='sent' AND contact_phone IS NOT NULL) THEN
+   RAISE EXCEPTION 'contact was not erased';
  END IF;
 END $$;
