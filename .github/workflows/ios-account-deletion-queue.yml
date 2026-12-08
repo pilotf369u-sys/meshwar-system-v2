@@ -44,3 +44,8 @@ jobs:
         env:
           PGPASSWORD: test-only
         run: node supabase/functions/kinto-ios-review-media-candidate/integration.test.mjs
+
+      - name: Test synthetic retention experiment
+        env:
+          PGPASSWORD: test-only
+        run: psql -h 127.0.0.1 -U postgres -d kinto_deletion_test -f mobile/ios/account-deletion/retention-lab.sql
