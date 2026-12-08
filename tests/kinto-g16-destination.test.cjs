@@ -63,13 +63,14 @@ test('emergency switch, rate guard and invalid approved image fail closed',async
 test('existing security sender is supported, and rejected or failed mail releases an unusable reservation',async()=>{
  const api=await load();
  const {configuredMail}=await import('../supabase/functions/_shared/kinto-g16-transfer-destination-v1.mjs');
- const send=async(_url,request)=>{
-  assert.equal(JSON.parse(request.body).from,'KINTO Security <security@example.test>');
+ const sendFor=expected=>async(_url,request)=>{
+  assert.equal(JSON.parse(request.body).from,expected);
   return {ok:true};
  };
+ const send=sendFor('KINTO Security <security@example.test>');
  for(const sender of ['security@preview.resend.dev','Other <security@example.test>'])
   assert.equal(configuredMail({sender,email:'recipient@example.test',key:'fixture',send}),null);
- assert.equal(await configuredMail({sender:'',email:'recipient@example.test',key:'fixture',send})('111111','image'),true);
+ assert.equal(await configuredMail({sender:'',email:'recipient@example.test',key:'fixture',send:sendFor('KINTO Security <onboarding@resend.dev>')})('111111','image'),true);
  assert.equal(await configuredMail({sender:'security@example.test',email:'recipient@example.test',key:'fixture',send})('111111','image'),true);
  for(const mail of [async()=>false,async()=>{throw Error('timeout')}]) {
   const {call,state}=harness(api,{mail});
