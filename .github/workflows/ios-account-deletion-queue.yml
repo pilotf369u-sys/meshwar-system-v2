@@ -28,3 +28,6 @@ jobs:
         run: psql -h 127.0.0.1 -U postgres -d kinto_deletion_test -f mobile/ios/account-deletion/test-queue.sql
 
 # Retry after the first run failed to start.
+
+      - name: Test isolated media removal logic
+        run: node --test mobile/ios/account-deletion/review-media-worker.test.cjs
