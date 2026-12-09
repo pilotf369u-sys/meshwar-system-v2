@@ -30,16 +30,16 @@ export function directClient<Storage>(url: string, storage: Storage) {
     const rows = await sql.begin(async tx => {
      await tx`set local statement_timeout = '4500ms'`;
      switch (name) {
-      case 'admin_session_identity_v147': return tx`select public.admin_session_identity_v147(${args.p_session_token}::text) as data`;
-      case 'kinto_g16_customer_take_budget_v1': return tx`select public.kinto_g16_customer_take_budget_v1(${args.p_scope}::text,${args.p_actor}::text) as data`;
-      case 'kinto_g16_destination_read_v1': return tx`select public.kinto_g16_destination_read_v1(${args.p_session_token}::text) as data`;
-      case 'kinto_g16_destination_admin_list_v1': return tx`select public.kinto_g16_destination_admin_list_v1(${args.p_session_token}::text) as data`;
-      case 'kinto_g16_customer_otp_reserve_v2': return tx`select public.kinto_g16_customer_otp_reserve_v2(${args.p_session_token}::text,${args.p_method_id}::uuid,${args.p_purpose}::text) as data`;
-      case 'kinto_g16_customer_otp_finalize_v2': return tx`select public.kinto_g16_customer_otp_finalize_v2(${args.p_session_token}::text,${args.p_challenge_id}::uuid,${args.p_code_hash}::text) as data`;
-      case 'kinto_g16_destination_activate_v1': return tx`select public.kinto_g16_destination_activate_v1(${args.p_session_token}::text,${args.p_challenge_id}::uuid,${args.p_code_hash}::text) as data`;
-      case 'kinto_g16_customer_image_preview_v1': return tx`select public.kinto_g16_customer_image_preview_v1(${args.p_session_token}::text,${args.p_method_id}::uuid) as data`;
-      case 'kinto_g16_customer_image_commit_v3': return tx`select public.kinto_g16_customer_image_commit_v3(${args.p_session_token}::text,${args.p_challenge_id}::uuid,${args.p_method_id}::uuid,${args.p_code_hash}::text,${args.p_image_object_key}::text,${args.p_sha256}::text) as data`;
-      case 'kinto_g16_customer_image_method_allowed_v1': return tx`select public.kinto_g16_customer_image_method_allowed_v1(${args.p_session_token}::text,${args.p_method_id}::uuid) as data`;
+      case 'admin_session_identity_v147': return tx`select kinto_g16_transfer_api_v1.admin_session_identity_v147(${args.p_session_token}::text) as data`;
+      case 'kinto_g16_customer_take_budget_v1': return tx`select kinto_g16_transfer_api_v1.kinto_g16_customer_take_budget_v1(${args.p_scope}::text,${args.p_actor}::text) as data`;
+      case 'kinto_g16_destination_read_v1': return tx`select kinto_g16_transfer_api_v1.kinto_g16_destination_read_v1(${args.p_session_token}::text) as data`;
+      case 'kinto_g16_destination_admin_list_v1': return tx`select kinto_g16_transfer_api_v1.kinto_g16_destination_admin_list_v1(${args.p_session_token}::text) as data`;
+      case 'kinto_g16_customer_otp_reserve_v2': return tx`select kinto_g16_transfer_api_v1.kinto_g16_customer_otp_reserve_v2(${args.p_session_token}::text,${args.p_method_id}::uuid,${args.p_purpose}::text) as data`;
+      case 'kinto_g16_customer_otp_finalize_v2': return tx`select kinto_g16_transfer_api_v1.kinto_g16_customer_otp_finalize_v2(${args.p_session_token}::text,${args.p_challenge_id}::uuid,${args.p_code_hash}::text) as data`;
+      case 'kinto_g16_destination_activate_v1': return tx`select kinto_g16_transfer_api_v1.kinto_g16_destination_activate_v1(${args.p_session_token}::text,${args.p_challenge_id}::uuid,${args.p_code_hash}::text) as data`;
+      case 'kinto_g16_customer_image_preview_v1': return tx`select kinto_g16_transfer_api_v1.kinto_g16_customer_image_preview_v1(${args.p_session_token}::text,${args.p_method_id}::uuid) as data`;
+      case 'kinto_g16_customer_image_commit_v3': return tx`select kinto_g16_transfer_api_v1.kinto_g16_customer_image_commit_v3(${args.p_session_token}::text,${args.p_challenge_id}::uuid,${args.p_method_id}::uuid,${args.p_code_hash}::text,${args.p_image_object_key}::text,${args.p_sha256}::text) as data`;
+      case 'kinto_g16_customer_image_method_allowed_v1': return tx`select kinto_g16_transfer_api_v1.kinto_g16_customer_image_method_allowed_v1(${args.p_session_token}::text,${args.p_method_id}::uuid) as data`;
       default: throw Error('RPC_DENIED');
      }
     });

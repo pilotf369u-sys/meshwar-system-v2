@@ -16,7 +16,11 @@ test('local PG proves atomic activation, OTP limits, auditing, authorization, an
  const pool=new Pool({connectionString:url,max:15});
  t.after(()=>pool.end());
  await pool.query([
-  'create role anon; create role authenticated; create role service_role;',
+  'create role anon; create role authenticated; create role service_role; create role legacy_public_only;',
+  'grant usage on schema public to anon, authenticated, service_role;',
+  "create function public.customer_password_login(text,text) returns text language sql as $$ select 'legacy fixture'::text $$;",
+  "create function public.customer_password_login_v2(text,text) returns text language sql as $$ select 'legacy fixture v2'::text $$;",
+
   'create schema private; create schema storage;',
   'create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);',
   'create table storage.objects(bucket_id text,name text);',
@@ -99,30 +103,58 @@ test('local PG proves atomic activation, OTP limits, auditing, authorization, an
  await pool.query(sql('image-isolation-v1.additive'));
  await pool.query(sql('direct-db-v1.additive'));
  const role='kinto_g16_transfer_edge_v1';
+ const api='kinto_g16_transfer_api_v1';
+ const publicAcl=()=>value("select array(select acl::text from unnest(nspacl) acl order by acl::text) result from pg_namespace where nspname='public'");
+ const effectiveUsage=()=>value(`select jsonb_object_agg(rolname, has_schema_privilege(oid,'public','USAGE')) result
+  from pg_roles where rolname <> 'kinto_g16_transfer_edge_v1'`);
+ const legacyLogins=()=>value(`select jsonb_agg(jsonb_build_array(oid,pg_get_functiondef(oid),proacl) order by oid) result
+  from pg_proc where pronamespace='public'::regnamespace and proname in ('customer_password_login','customer_password_login_v2')`);
+ const beforeIsolation={acl:await publicAcl(),usage:await effectiveUsage(),logins:await legacyLogins()};
+ // Reproduce PUBLIC usage and EXECUTE before applying the correction.
+ assert.equal(await value("select has_function_privilege($1,'public.customer_password_login(text,text)','execute') result",[role]),true);
+ await pool.query(sql('schema-isolation-v1.additive'));
+ assert.deepEqual(await effectiveUsage(),beforeIsolation.usage);
+ assert.deepEqual(await legacyLogins(),beforeIsolation.logins);
+ assert.equal(await value("select has_schema_privilege($1,'public','usage') result",[role]),false);
+ assert.equal(await value("select has_schema_privilege('legacy_public_only',$1,'usage') result",[api]),false);
+ const callable=await value(`select count(*)::int result from pg_proc
+  where pronamespace=$1::regnamespace and has_function_privilege($2,oid,'execute')`,[api,role]);
+ assert.equal(callable,10);
+
  const isolated=await pool.connect();
  try{
   await isolated.query('set session authorization '+role);
   const query=async(sql,args)=>(await isolated.query(sql,args)).rows[0]?.result;
   assert.equal(await query('select current_user result'),role);
-  assert.equal((await query('select public.admin_session_identity_v147($1) result',['admin-a'])).admin.id,'admin-a');
-  assert.equal((await query('select public.kinto_g16_destination_read_v1($1) result',['customer'])).ok,true);
-  assert.equal(await query('select public.kinto_g16_customer_image_method_allowed_v1($1,$2) result',['admin-a',first]),true);
+  assert.equal((await query('select kinto_g16_transfer_api_v1.admin_session_identity_v147($1) result',['admin-a'])).admin.id,'admin-a');
+  assert.equal((await query('select kinto_g16_transfer_api_v1.kinto_g16_destination_read_v1($1) result',['customer'])).ok,true);
+  assert.equal(await query('select kinto_g16_transfer_api_v1.kinto_g16_customer_image_method_allowed_v1($1,$2) result',['admin-a',first]),true);
   for(const actor of ['employee','admin-a','invalid']){
-   await assert.rejects(()=>query('select public.kinto_g16_destination_read_v1($1) result',[actor]),/denied/);
+   await assert.rejects(()=>query('select kinto_g16_transfer_api_v1.kinto_g16_destination_read_v1($1) result',[actor]),/denied/);
   }
   for(const actor of ['employee','customer','invalid']){
-   await assert.rejects(()=>query('select public.admin_session_identity_v147($1) result',[actor]),/denied/);
-   await assert.rejects(()=>query('select public.kinto_g16_customer_image_method_allowed_v1($1,$2) result',[actor,first]),/denied/);
+   await assert.rejects(()=>query('select kinto_g16_transfer_api_v1.admin_session_identity_v147($1) result',[actor]),/denied/);
+   await assert.rejects(()=>query('select kinto_g16_transfer_api_v1.kinto_g16_customer_image_method_allowed_v1($1,$2) result',[actor,first]),/denied/);
   }
   await assert.rejects(()=>query('select id from public.kinto_payment_methods_g16'),/permission denied/);
   await assert.rejects(()=>query('select * from public.customers'),/permission denied/);
   await assert.rejects(()=>query('select * from storage.objects'),/permission denied/);
   await assert.rejects(()=>query('set role service_role'),/permission denied/);
+  await assert.rejects(()=>query('select * from kinto_g16_transfer_api_v1.public_usage_grants'),/permission denied/);
+  for(const name of ['customer_password_login','customer_password_login_v2']){
+   await assert.rejects(()=>query(`select public.${name}($1,$2)`,['fixture','fixture']),/permission denied for schema public/);
+  }
+  await assert.rejects(()=>query('select public.admin_session_identity_v147($1)',['admin-a']),/permission denied for schema public/);
   await assert.rejects(()=>query('select public.kinto_g16_card_image_code_valid_v1($1,$2,$3,$4)',['admin-a',first,hash,first]),/permission denied/);
-  const budget=()=>query("select public.kinto_g16_customer_take_budget_v1('images','actor-test') result");
+  const budget=()=>query("select kinto_g16_transfer_api_v1.kinto_g16_customer_take_budget_v1('images','actor-test') result");
   assert.deepEqual(await Promise.all(Array.from({length:32},budget)),[...Array(30).fill(true),false,false]);
-  const global=()=>query("select public.kinto_g16_customer_take_budget_v1('images',null) result");
+  const global=()=>query("select kinto_g16_transfer_api_v1.kinto_g16_customer_take_budget_v1('images',null) result");
   assert.deepEqual(await Promise.all(Array.from({length:182},global)),[...Array(180).fill(true),false,false]);
+  await isolated.query('reset session authorization');
+  await isolated.query('set session authorization legacy_public_only');
+  assert.equal(await query('select public.customer_password_login($1,$2) result',['fixture','fixture']),'legacy fixture');
+  assert.equal(await query('select public.customer_password_login_v2($1,$2) result',['fixture','fixture']),'legacy fixture v2');
+  await assert.rejects(()=>query('select kinto_g16_transfer_api_v1.admin_session_identity_v147($1)',['admin-a']),/permission denied/);
  }finally{
   await isolated.query('reset session authorization');
   isolated.release();
@@ -200,6 +232,12 @@ test('local PG proves atomic activation, OTP limits, auditing, authorization, an
  await assert.rejects(()=>value("select public.kinto_g16_destination_read_v1('admin-a') result"),/denied/);
  assert.equal(await value("select has_function_privilege('anon','public.kinto_g16_destination_read_v1(text)','execute') result"),false);
  assert.equal(await value("select has_table_privilege('service_role','public.kinto_g16_destination_active_v1','update') result"),false);
+ await pool.query(sql('schema-isolation-v1.rollback'));
+ assert.deepEqual(await publicAcl(),beforeIsolation.acl);
+ assert.deepEqual(await effectiveUsage(),beforeIsolation.usage);
+ assert.deepEqual(await legacyLogins(),beforeIsolation.logins);
+ assert.equal(await value("select to_regnamespace($1) result",[api]),null);
+ assert.equal(await value("select has_function_privilege($1,'public.kinto_g16_customer_take_budget_v1(text,text)','execute') result",[role]),true);
  await pool.query(sql('direct-db-v1.rollback'));
  assert.equal(await value("select count(*)::int result from pg_roles where rolname='kinto_g16_transfer_edge_v1'"),0);
  assert.equal(await value("select to_regprocedure('public.kinto_g16_customer_image_method_allowed_v1(text,uuid)') result"),null);
