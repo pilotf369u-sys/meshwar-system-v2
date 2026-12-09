@@ -14,6 +14,11 @@
     .kinto-product-share span{display:none!important}
     .kinto-product-share i{font-size:16px;line-height:1}
     .kinto-product-share:hover{transform:none;background:transparent!important;border:0!important;box-shadow:none!important}
+    .kinto-share-dialog{width:min(320px,calc(100% - 32px));box-sizing:border-box;border:1px solid #dcb44e;border-radius:14px;padding:18px;background:#063b32;color:#fff0b5;font:700 15px Arial,sans-serif}
+    .kinto-share-dialog::backdrop{background:rgba(0,0,0,.56)}
+    .kinto-share-dialog h2{margin:0 0 14px;font-size:18px}
+    .kinto-share-dialog a,.kinto-share-dialog button{display:block;box-sizing:border-box;width:100%;margin-top:8px;padding:10px;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;font:inherit;text-align:center;text-decoration:none;cursor:pointer}
+    .kinto-share-dialog input{box-sizing:border-box;width:100%;margin-top:8px}
     .kinto-share-toast{position:fixed;z-index:2147483647;left:50%;bottom:24px;transform:translateX(-50%);padding:10px 15px;border:1px solid rgba(229,185,63,.55);border-radius:12px;background:#063b32;color:#fff0b5;font:800 13px Arial,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.28)}
     @media(max-width:640px){.kinto-share-trigger{font-size:11px}.kinto-product-share{top:8px;right:8px;left:auto}}
   `;
@@ -24,9 +29,43 @@
     const payload={title:String(title||'KINTO'),text:'شاهد هذا على KINTO 💚',url};
     try{if(typeof navigator.share==='function'){await navigator.share(payload);return}}
     catch(error){if(error?.name==='AbortError')return}
-    try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(url);toast('تم نسخ الرابط للمشاركة');return}}catch{}
-    const field=document.createElement('textarea');field.value=url;field.setAttribute('readonly','');field.style.position='fixed';field.style.opacity='0';document.body.appendChild(field);field.select();
-    try{const ok=document.execCommand('copy');toast(ok?'تم نسخ الرابط للمشاركة':'تعذر نسخ الرابط تلقائياً')}catch{toast('تعذر نسخ الرابط تلقائياً')}finally{field.remove()}
+    showShareOptions(payload.title, url);
+  }
+  function showShareOptions(title, url){
+    const dialog=document.createElement('dialog');
+    dialog.className='kinto-share-dialog';
+    dialog.dir='rtl';
+    dialog.setAttribute('aria-labelledby','kintoShareDialogTitle');
+    dialog.innerHTML='<h2 id="kintoShareDialogTitle">مشاركة الرابط</h2><a>واتساب</a><a>تيليغرام</a><button type="button">نسخ الرابط</button><input type="url" aria-label="رابط المشاركة" dir="ltr" readonly hidden><form method="dialog"><button>إغلاق</button></form>';
+    const [whatsapp,telegram]=dialog.querySelectorAll('a');
+    const message=title+'\n'+url;
+    whatsapp.href='https://wa.me/?'+new URLSearchParams({text:message});
+    telegram.href='https://t.me/share/url?'+new URLSearchParams({url,text:title});
+    const field=dialog.querySelector('input');
+    field.value=url;
+    dialog.querySelector('button').addEventListener('click',async()=>{
+      try{
+        if(navigator.clipboard?.writeText){
+          await navigator.clipboard.writeText(url);
+          dialog.close();
+          toast('تم نسخ الرابط للمشاركة');
+          return;
+        }
+      }catch{}
+      if(!dialog.open)return;
+      field.hidden=false;
+      field.focus();
+      field.select();
+      try{
+        if(document.execCommand('copy')){
+          dialog.close();
+          toast('تم نسخ الرابط للمشاركة');
+        }
+      }catch{}
+    });
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    document.body.appendChild(dialog);
+    dialog.showModal();
   }
   function productShareButton(card){
     if(!card||card.querySelector(':scope > .kinto-product-share'))return;
