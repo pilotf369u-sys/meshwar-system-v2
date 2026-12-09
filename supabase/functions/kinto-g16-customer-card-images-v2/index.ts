@@ -1,3 +1,4 @@
+import {directClient} from '../_shared/kinto-g16-direct-db-v1.ts';
 // KINTO isolated G16 card image endpoint — REVIEW ONLY / NOT DEPLOYED.
 // Private admin image management; changes require a
 // one-use OTP stored separately. No order, payment-status, stock or invoice writes.
@@ -57,7 +58,9 @@ Deno.serve(async request=>{
  if(request.method!=='POST'||!allowedOrigins.includes(origin))return reply(403,{ok:false,error:'DENIED'});
  const url=Deno.env.get('SUPABASE_URL'),key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
  if(!url||!key)return reply(503,{ok:false,error:'UNCONFIGURED'});
- const sb=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+ const dbUrl=Deno.env.get('SUPABASE_DB_URL'),storageKey=Deno.env.get('KINTO_G16_DESTINATION_SECRET_KEY');
+ if(!dbUrl||!storageKey)return reply(503,{ok:false,error:'UNCONFIGURED'});
+ const sb=directClient(dbUrl,createClient(url,storageKey,{auth:{persistSession:false,autoRefreshToken:false}}));
  try{
   const body=await readBody(request);
   const action=String(body?.action||'');
@@ -72,8 +75,7 @@ Deno.serve(async request=>{
   if(actorBudget)return reply(actorBudget,budgetError(actorBudget));
   const methodId=String(body?.method_id||'');
   if(!uuid.test(methodId))return reply(400,{ok:false,error:'INVALID_METHOD'});
-  const {data:method,error:me}=await sb.from('kinto_payment_methods_g16')
-    .select('id,method_type,is_enabled,destination_verified_at').eq('id',methodId).maybeSingle();
+  const {data:method,error:me}=await sb.approvedMethod(methodId);
   if(me||!method||method.method_type!=='manual'||method.is_enabled!==true||!method.destination_verified_at)
    return reply(403,{ok:false,error:'METHOD_NOT_APPROVED'});
   const rpc=(name:string,args:Record<string,unknown>)=>sb.rpc(name,{p_session_token:session,...args});
@@ -121,5 +123,5 @@ Deno.serve(async request=>{
   const safe=new Set(['INVALID_IMAGE_DATA','IMAGE_SIZE_INVALID','INVALID_WEBP',
    'INVALID_WEBP_LENGTH','UNSUPPORTED_WEBP_CONTAINER','IMAGE_DIMENSIONS_INVALID']);
   return reply(400,{ok:false,error:safe.has(message)?message:'INVALID_REQUEST'});
- }
+ }finally{await sb.close().catch(()=>{});}
 });
