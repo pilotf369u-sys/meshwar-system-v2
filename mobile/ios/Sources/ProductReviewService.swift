@@ -26,7 +26,11 @@ final class ProductReviewService: NSObject, WKNavigationDelegate, URLSessionTask
     private var completed = false
     private let pricingLoader: ((@escaping (Data?) -> Void) -> Void)?
     init(pricingLoader: ((@escaping (Data?) -> Void) -> Void)? = nil) { self.pricingLoader = pricingLoader; super.init() }
-    private enum Failure: Error { case unavailable }
+    enum Failure: Error {
+        case unavailable(Stage)
+        enum Stage { case product, pricing, calculation, recheck }
+    }
+    private var stage: Failure.Stage = .product
     private let endpoint = "https://hsmmbloouskqdnptiiad.supabase.co/rest/v1/rpc/kinto_global_pricing_read_v1"
     // Public publishable key, already present in KINTO's Android application.
     private let publicKey = "sb_publishable_6_IDhNRdtxboDuCfBeAulQ_RRrBqpFH"
@@ -52,6 +56,7 @@ final class ProductReviewService: NSObject, WKNavigationDelegate, URLSessionTask
     }
 
     private func loadPricing() {
+        stage = .pricing
         if let loader = pricingLoader {
             loader { [weak self] data in
                 DispatchQueue.main.async { self?.acceptPricing(data) }
@@ -93,6 +98,7 @@ final class ProductReviewService: NSObject, WKNavigationDelegate, URLSessionTask
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
 
     private func recheck() {
+        stage = .recheck
         guard let web = retailer, !web.isLoading, web.url?.absoluteString == page else { fail(); return }
         web.evaluateJavaScript(reader) { [weak self, weak web] value, error in
             guard let self = self, let web = web, !web.isLoading, error == nil, let text = value as? String,
@@ -110,6 +116,7 @@ final class ProductReviewService: NSObject, WKNavigationDelegate, URLSessionTask
     }
 
     private func prepareCalculator() {
+        stage = .calculation
         guard snapshot != nil else { fail(); return }
         let cfg = WKWebViewConfiguration()
         cfg.websiteDataStore = .nonPersistent()
@@ -167,7 +174,7 @@ final class ProductReviewService: NSObject, WKNavigationDelegate, URLSessionTask
     }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { fail() }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { fail() }
-    private func fail() { finish(.failure(Failure.unavailable)) }
+    private func fail() { finish(.failure(Failure.unavailable(stage))) }
     private func finish(_ result: Result<ReviewedQuote, Error>) {
         guard !completed else { return }
         completed = true
