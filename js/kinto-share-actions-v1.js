@@ -7,11 +7,15 @@
     .kinto-share-trigger{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;padding:7px 11px;border:1px solid rgba(229,185,63,.62);border-radius:11px;background:linear-gradient(135deg,rgba(255,255,255,.12),rgba(255,255,255,.055));color:#ffe49a;font:800 12px Arial,sans-serif;cursor:pointer;box-shadow:0 5px 14px rgba(0,0,0,.13);transition:transform .18s ease,border-color .18s ease,background .18s ease}
     .kinto-share-trigger i{font-size:16px;line-height:1}
     .kinto-share-trigger:hover{transform:translateY(-1px);border-color:#ffe49a;background:rgba(229,185,63,.16)}
-    .kinto-store-card-share{position:absolute;z-index:5;top:10px;left:10px;min-height:34px;padding:6px 10px;background:rgba(3,43,37,.94);backdrop-filter:blur(8px)}
     .local-public-card,#storesGrid .card,#kintoOfficialStoreSpotlight{position:relative}
-    .kinto-directory-share{position:absolute;z-index:5;top:10px;left:10px;background:#063b32}
-    #storesGrid .card:has(.kinto-directory-share){padding-top:52px}
-    #kintoOfficialStoreSpotlight:has(.kinto-directory-share){padding-top:52px}
+    .kinto-share-trigger:is(.kinto-store-card-share,.kinto-directory-share){
+      position:absolute;z-index:5;top:4px;left:4px;width:36px;height:36px;min-height:0;
+      padding:0;border-color:transparent;border-radius:50%;background:transparent;box-shadow:none
+    }
+    .kinto-share-trigger.kinto-store-card-share{top:0;left:0}
+    .kinto-share-trigger:is(.kinto-store-card-share,.kinto-directory-share):hover,
+    .kinto-share-trigger:is(.kinto-store-card-share,.kinto-directory-share):focus-visible{background:rgba(229,185,63,.16);transform:none}
+    #storesGrid .card:has(.kinto-directory-share),#kintoOfficialStoreSpotlight:has(.kinto-directory-share){padding-top:40px}
     .kinto-store-page-share{margin-top:12px;min-height:40px;padding:9px 15px}
     .kinto-product-share{position:absolute;z-index:6;top:10px;right:10px;left:auto;width:24px;height:24px;min-width:24px;min-height:24px;padding:0;border:0!important;border-radius:0!important;gap:0;background:transparent!important;color:#e5b93f;box-shadow:none!important;backdrop-filter:none}
     .kinto-product-share span{display:none!important}
