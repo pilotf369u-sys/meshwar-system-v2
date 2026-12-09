@@ -425,8 +425,17 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             self.productReview = nil
             self.navigationItem.rightBarButtonItem?.isEnabled = true
             switch result {
-            case .failure:
-                let alert = UIAlertController(title: "مراجعة المنتج", message: "تعذر التحقق من المنتج أو سعره. اختر منتجًا وخياراته وأعد المحاولة.", preferredStyle: .alert)
+            case .failure(let error):
+                let reason: String
+                if let failure = error as? ProductReviewService.Failure {
+                    switch failure {
+                    case .unavailable(.product): reason = "تعذر قراءة بيانات المنتج أو خياراته من المتجر."
+                    case .unavailable(.pricing): reason = "تعذر تحميل إعدادات التسعير. تحقق من الاتصال وحاول مجددًا."
+                    case .unavailable(.calculation): reason = "تعذر حساب السعر. حاول مجددًا."
+                    case .unavailable(.recheck): reason = "تعذر التحقق من ثبات المنتج وخياراته. راجعها وحاول مجددًا."
+                    }
+                } else { reason = "تعذر التحقق من المنتج أو سعره. حاول مجددًا." }
+                let alert = UIAlertController(title: "مراجعة المنتج", message: reason, preferredStyle: .alert)
                 alert.addAction(UIAlertAction(title: "حسنًا", style: .cancel))
                 self.present(alert, animated: true)
             case .success(let quote):
