@@ -133,9 +133,12 @@ final class ReaderTestController: UIViewController, WKNavigationDelegate {
                   node.textContent = JSON.stringify(product);
                 })()
                 """
+                guard let readerPath = Bundle.main.path(forResource: sample.reader, ofType: "js"),
+                      let readerScript = try? String(contentsOfFile: readerPath, encoding: .utf8)
+                else { self.finish("FAIL: currency reader"); return }
                 webView.evaluateJavaScript(changeCurrency) { _, changeError in
                     guard changeError == nil else { self.finish("FAIL: currency fixture"); return }
-                    webView.evaluateJavaScript(script) { result, error in
+                    webView.evaluateJavaScript(readerScript) { result, error in
                         guard error == nil, let foreignOffer = result as? String,
                               CapturedProduct.validate(foreignOffer, expectedURL: sample.page,
                                 currentURL: webView.url?.absoluteString ?? "", source: sample.source) == nil
