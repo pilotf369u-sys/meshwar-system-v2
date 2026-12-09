@@ -25,6 +25,12 @@
     .handoff-lines{table-layout:fixed}
     .handoff-lines th,.handoff-lines td{overflow-wrap:anywhere}
     .handoff-lines .handoff-address-cell{text-align:start}
+    .handoff-order-check{display:inline-flex;align-items:center;gap:4px}
+    .handoff-order-check span{flex:none;width:9px;height:9px;box-sizing:border-box;border:1px solid #3d7b84}
+    .handoff-table td.handoff-multiple-parcels{
+      background:#e3f3f1;color:#163d38;font-weight:700;
+      print-color-adjust:exact;-webkit-print-color-adjust:exact
+    }
     .handoff-print-footer{break-inside:avoid}
     .handoff-share-dialog{width:min(420px,calc(100% - 24px));padding:16px;background:#102f28;color:#fff0ca;border:1px solid #b8a573;border-radius:12px}
     .handoff-share-dialog::backdrop{background:#0008}
@@ -79,19 +85,19 @@
     return [...groups.values()];
   }
 
-  function orderTable(items, editable = false, contacts = null) {
+  function orderTable(items, editable = false, contacts = null, printable = false) {
     const widths = [editable && 5, 4, 11, 9, 9, 9, 8, editable ? 21 : 26, 4, 10, 10];
     const rows = items.map((item, index) => {
       const contact = contacts?.[item.order_id] || {};
       return `<tr>
         ${editable ? `<td><input type="checkbox" data-order="${esc(item.order_id)}" aria-label="تحديد الطلب ${esc(item.order_code)}" ${selected.has(item.order_id) ? 'checked' : ''}></td>` : ''}
         ${contacts ? `<td>${index + 1}</td>` : ''}
-        <td dir="ltr">${esc(item.order_code)}</td><td>${esc(item.recipient)}</td>
+        <td dir="ltr">${printable ? `<div class="handoff-order-check"><span aria-hidden="true"></span>${esc(item.order_code)}</div>` : esc(item.order_code)}</td><td>${esc(item.recipient)}</td>
         ${contacts ? `<td dir="ltr">${esc(contact.phone || '—')}</td>
           <td dir="ltr">${esc(contact.secondary_phone !== contact.phone ? contact.secondary_phone || '—' : '—')}</td>` : ''}
         <td>${esc(item.location)}</td>
         ${contacts ? `<td class="handoff-address-cell">${esc(contact.address || '—')}</td>` : ''}
-        <td>${item.parcels}</td><td dir="ltr">${esc(amountText(item.goods))}</td>
+        <td${Number(item.parcels) > 1 ? ' class="handoff-multiple-parcels"' : ''}>${item.parcels}</td><td dir="ltr">${esc(amountText(item.goods))}</td>
         <td dir="ltr">${esc(shippingText(item))}</td>
       </tr>`;
     }).join('');
@@ -137,7 +143,7 @@
 
   function documentBody(batch, printable = false) {
     const signature = printable ? '<p class="handoff-signature">اسم مندوب الشركة ____________________　 التوقيع ____________________</p>' : '';
-    return documentHeader(batch) + orderTable(batch.items, false, batch.document?.contacts || {}) +
+    return documentHeader(batch) + orderTable(batch.items, false, batch.document?.contacts || {}, printable) +
       `<div class="handoff-print-footer">${summary(batch.items)}${signature}</div>`;
   }
 
