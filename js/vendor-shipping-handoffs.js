@@ -80,15 +80,15 @@
   }
 
   function orderTable(items, editable = false, contacts = null) {
-    const widths = [editable && 5, contacts && 4, 12, 10, contacts && 14, 10, contacts && (editable ? 21 : 26), 4, 10, 10];
+    const widths = [editable && 5, 4, 11, 9, 9, 9, 8, editable ? 21 : 26, 4, 10, 10];
     const rows = items.map((item, index) => {
       const contact = contacts?.[item.order_id] || {};
       return `<tr>
         ${editable ? `<td><input type="checkbox" data-order="${esc(item.order_id)}" aria-label="تحديد الطلب ${esc(item.order_code)}" ${selected.has(item.order_id) ? 'checked' : ''}></td>` : ''}
         ${contacts ? `<td>${index + 1}</td>` : ''}
         <td dir="ltr">${esc(item.order_code)}</td><td>${esc(item.recipient)}</td>
-        ${contacts ? `<td><bdi dir="ltr">${esc(contact.phone || '—')}</bdi>
-          ${contact.secondary_phone && contact.secondary_phone !== contact.phone ? `<span class="handoff-contact">احتياطي <bdi dir="ltr">${esc(contact.secondary_phone)}</bdi></span>` : ''}</td>` : ''}
+        ${contacts ? `<td dir="ltr">${esc(contact.phone || '—')}</td>
+          <td dir="ltr">${esc(contact.secondary_phone !== contact.phone ? contact.secondary_phone || '—' : '—')}</td>` : ''}
         <td>${esc(item.location)}</td>
         ${contacts ? `<td class="handoff-address-cell">${esc(contact.address || '—')}</td>` : ''}
         <td>${item.parcels}</td><td dir="ltr">${esc(amountText(item.goods))}</td>
@@ -98,7 +98,7 @@
     const columns = contacts ? `<colgroup>${widths.filter(Boolean).map(width => `<col style="width:${width}%">`).join('')}</colgroup>` : '';
     return `<div class="handoff-table"><table class="${contacts ? 'handoff-lines' : ''}">${columns}<thead><tr>
       ${editable ? '<th scope="col">تحديد</th>' : ''}${contacts ? '<th scope="col">ت</th>' : ''}
-      <th scope="col">رقم الطلب</th><th scope="col">اسم المستلم</th>${contacts ? '<th scope="col">الهاتف</th>' : ''}
+      <th scope="col">رقم الطلب</th><th scope="col">اسم المستلم</th>${contacts ? '<th scope="col">الهاتف</th><th scope="col">الهاتف الاحتياطي</th>' : ''}
       <th scope="col">المحافظة / المدينة</th>${contacts ? '<th scope="col">العنوان</th>' : ''}
       <th scope="col">الطرود</th><th scope="col">مبلغ الطلب المستحق</th><th scope="col">مبلغ الشحن المستحق</th>
       </tr></thead><tbody>${rows}</tbody></table></div>`;
