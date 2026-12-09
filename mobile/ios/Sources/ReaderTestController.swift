@@ -123,7 +123,26 @@ final class ReaderTestController: UIViewController, WKNavigationDelegate {
                 guard (try? quote.makeDraft(quantity: 1, confirmed: true, requestKey: key, fixture: true)) == nil,
                       (try? quote.makeDraft(quantity: 1, confirmed: false, requestKey: key, fixture: true)) == nil
                 else { self.finish("FAIL: synthetic draft accepted"); return }
-                self.advance()
+                // An overseas offer may be in EUR. Do not let it enter the
+                // TRY-only order flow as though the number were Turkish lira.
+                let changeCurrency = """
+                (() => {
+                  const node = document.querySelector('script[type="application/ld+json"]');
+                  const product = JSON.parse(node.textContent);
+                  product.offers.priceCurrency = 'EUR';
+                  node.textContent = JSON.stringify(product);
+                })()
+                """
+                webView.evaluateJavaScript(changeCurrency) { _, changeError in
+                    guard changeError == nil else { self.finish("FAIL: currency fixture"); return }
+                    webView.evaluateJavaScript(script) { result, error in
+                        guard error == nil, let foreignOffer = result as? String,
+                              CapturedProduct.validate(foreignOffer, expectedURL: sample.page,
+                                currentURL: webView.url?.absoluteString ?? "", source: sample.source) == nil
+                        else { self.finish("FAIL: foreign currency accepted as TRY"); return }
+                        self.advance()
+                    }
+                }
             }
             return
         }
