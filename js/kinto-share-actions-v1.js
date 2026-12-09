@@ -8,7 +8,10 @@
     .kinto-share-trigger i{font-size:16px;line-height:1}
     .kinto-share-trigger:hover{transform:translateY(-1px);border-color:#ffe49a;background:rgba(229,185,63,.16)}
     .kinto-store-card-share{position:absolute;z-index:5;top:10px;left:10px;min-height:34px;padding:6px 10px;background:rgba(3,43,37,.94);backdrop-filter:blur(8px)}
-    .local-public-card{position:relative}
+    .local-public-card,#storesGrid .card,#kintoOfficialStoreSpotlight{position:relative}
+    .kinto-directory-share{position:absolute;z-index:5;top:10px;left:10px;background:#063b32}
+    #storesGrid .card:has(.kinto-directory-share){padding-top:52px}
+    #kintoOfficialStoreSpotlight:has(.kinto-directory-share){padding-top:52px}
     .kinto-store-page-share{margin-top:12px;min-height:40px;padding:9px 15px}
     .kinto-product-share{position:absolute;z-index:6;top:10px;right:10px;left:auto;width:24px;height:24px;min-width:24px;min-height:24px;padding:0;border:0!important;border-radius:0!important;gap:0;background:transparent!important;color:#e5b93f;box-shadow:none!important;backdrop-filter:none}
     .kinto-product-share span{display:none!important}
@@ -27,7 +30,8 @@
   async function share(title,url){
     try{if(window.KintoNativeShare&&typeof window.KintoNativeShare.share==='function'){window.KintoNativeShare.share(String(title||'KINTO'),String(url));return}}catch(error){console.warn('KINTO native share unavailable',error)}
     const payload={title:String(title||'KINTO'),text:'شاهد هذا على KINTO 💚',url};
-    try{if(typeof navigator.share==='function'){await navigator.share(payload);return}}
+    const embeddedAndroid=/KINTOHybrid|Android.*\bwv\b/i.test(navigator.userAgent);
+    try{if(!embeddedAndroid&&typeof navigator.share==='function'){await navigator.share(payload);return}}
     catch(error){if(error?.name==='AbortError')return}
     showShareOptions(payload.title, url);
   }
@@ -80,7 +84,8 @@
     const params=new URLSearchParams(location.search);
     if(button.id==='kintoStoreShareButton'){
       const title=document.getElementById('localStoreProductsTitle')?.textContent?.trim()||'متجر KINTO';
-      share(title,location.href);return;
+      const url=new URL('store.html',location.href);url.searchParams.set('storeId',window.__KINTO_STORE_ID__||params.get('storeId')||'');
+      share(title,url.href);return;
     }
     if(button.dataset.shareStoreId){
       const url=new URL('store.html',location.href);url.searchParams.set('storeId',button.dataset.shareStoreId);
