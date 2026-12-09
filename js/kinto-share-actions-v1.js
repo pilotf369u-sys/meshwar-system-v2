@@ -21,11 +21,41 @@
     .kinto-product-share span{display:none!important}
     .kinto-product-share i{font-size:16px;line-height:1}
     .kinto-product-share:hover{transform:none;background:transparent!important;border:0!important;box-shadow:none!important}
-    .kinto-share-dialog{width:min(320px,calc(100% - 32px));box-sizing:border-box;border:1px solid #dcb44e;border-radius:14px;padding:18px;background:#063b32;color:#fff0b5;font:700 15px Arial,sans-serif}
+    .kinto-share-dialog{
+      width:min(380px,calc(100% - 24px));box-sizing:border-box;padding:16px 18px 20px;
+      border:1px solid rgba(229,185,63,.55);border-radius:22px;
+      background:linear-gradient(155deg,#12483b,#082f29 75%);color:#fff0c8;
+      box-shadow:0 18px 54px rgba(0,0,0,.32);font:inherit
+    }
     .kinto-share-dialog::backdrop{background:rgba(0,0,0,.56)}
-    .kinto-share-dialog h2{margin:0 0 14px;font-size:18px}
-    .kinto-share-dialog a,.kinto-share-dialog button{display:block;box-sizing:border-box;width:100%;margin-top:8px;padding:10px;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;font:inherit;text-align:center;text-decoration:none;cursor:pointer}
-    .kinto-share-dialog input{box-sizing:border-box;width:100%;margin-top:8px}
+    .kinto-share-dialog-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+    .kinto-share-dialog h2{margin:0;color:#fff0c8;font-size:17px;font-weight:800}
+    .kinto-share-dialog form{margin:0}
+    .kinto-share-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+    .kinto-share-option,.kinto-share-close{
+      border:0;background:transparent;color:inherit;font:inherit;text-decoration:none;cursor:pointer
+    }
+    .kinto-share-option{
+      display:grid;justify-items:center;align-content:start;gap:8px;min-width:0;padding:8px 4px;
+      border-radius:12px;text-align:center;font-size:12px;font-weight:700
+    }
+    .kinto-share-option:hover,.kinto-share-close:hover{background:rgba(255,255,255,.08);color:#fff0c8}
+    .kinto-share-option:focus-visible,.kinto-share-close:focus-visible{outline:2px solid #f3cc67;outline-offset:2px}
+    .kinto-share-option i{
+      display:grid;place-items:center;width:45px;height:45px;border-radius:50%;
+      background:var(--share-icon-bg);color:var(--share-icon-color);font-size:21px
+    }
+    .kinto-share-whatsapp{--share-icon-bg:#d0f7e1;--share-icon-color:#087744}
+    .kinto-share-telegram{--share-icon-bg:#d9f2fd;--share-icon-color:#096f9b}
+    .kinto-share-copy{--share-icon-bg:#f5dfa6;--share-icon-color:#40300c}
+    .kinto-share-close{
+      display:grid;place-items:center;width:36px;height:36px;padding:0;
+      border:1px solid rgba(229,185,63,.28);border-radius:50%;font-size:15px
+    }
+    .kinto-share-dialog input{box-sizing:border-box;width:100%;margin-top:10px}
+    @media(max-width:600px){
+      .kinto-share-dialog{margin:auto auto max(12px,env(safe-area-inset-bottom));padding:14px 14px 16px}
+    }
     .kinto-share-toast{position:fixed;z-index:2147483647;left:50%;bottom:24px;transform:translateX(-50%);padding:10px 15px;border:1px solid rgba(229,185,63,.55);border-radius:12px;background:#063b32;color:#fff0b5;font:800 13px Arial,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.28)}
     @media(max-width:640px){.kinto-share-trigger{font-size:11px}.kinto-product-share{top:8px;right:8px;left:auto}}
   `;
@@ -44,14 +74,35 @@
     dialog.className='kinto-share-dialog';
     dialog.dir='rtl';
     dialog.setAttribute('aria-labelledby','kintoShareDialogTitle');
-    dialog.innerHTML='<h2 id="kintoShareDialogTitle">مشاركة الرابط</h2><a>واتساب</a><a>تيليغرام</a><button type="button">نسخ الرابط</button><input type="url" aria-label="رابط المشاركة" dir="ltr" readonly hidden><form method="dialog"><button>إغلاق</button></form>';
+    dialog.innerHTML=`
+      <header class="kinto-share-dialog-header">
+        <h2 id="kintoShareDialogTitle">مشاركة الرابط</h2>
+        <form method="dialog">
+          <button class="kinto-share-close" aria-label="إغلاق" title="إغلاق">
+            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+          </button>
+        </form>
+      </header>
+      <div class="kinto-share-options">
+        <a class="kinto-share-option kinto-share-whatsapp">
+          <i class="fa-brands fa-whatsapp" aria-hidden="true"></i><span>واتساب</span>
+        </a>
+        <a class="kinto-share-option kinto-share-telegram">
+          <i class="fa-brands fa-telegram" aria-hidden="true"></i><span>تيليغرام</span>
+        </a>
+        <button class="kinto-share-option kinto-share-copy" type="button">
+          <i class="fa-solid fa-copy" aria-hidden="true"></i><span>نسخ الرابط</span>
+        </button>
+      </div>
+      <input type="url" aria-label="رابط المشاركة" dir="ltr" readonly hidden>
+    `;
     const [whatsapp,telegram]=dialog.querySelectorAll('a');
     const message=title+'\n'+url;
     whatsapp.href='https://wa.me/?'+new URLSearchParams({text:message});
     telegram.href='https://t.me/share/url?'+new URLSearchParams({url,text:title});
     const field=dialog.querySelector('input');
     field.value=url;
-    dialog.querySelector('button').addEventListener('click',async()=>{
+    dialog.querySelector('.kinto-share-copy').addEventListener('click',async()=>{
       try{
         if(navigator.clipboard?.writeText){
           await navigator.clipboard.writeText(url);
