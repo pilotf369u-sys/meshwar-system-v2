@@ -86,10 +86,12 @@
       const url=new URL('store.html',location.href);url.searchParams.set('storeId',button.dataset.shareStoreId);
       share(button.dataset.shareStoreName||'متجر KINTO',url.href);return;
     }
-    const pid=String(button.dataset.shareProductId||'').trim();const storeId=String(window.__KINTO_STORE_ID__||params.get('storeId')||'').trim();
+    const card=button.closest('.local-v3-card');
+    const pid=String(button.dataset.shareProductId||'').trim();
+    const storeId=String(card?.dataset.productStoreId||window.__KINTO_STORE_ID__||params.get('storeId')||'').trim();
     if(!pid||!storeId)return;
     const url=new URL('store.html',location.href);url.search='';url.searchParams.set('storeId',storeId);url.searchParams.set('productId',pid);
-    const card=button.closest('.local-v3-card');const title=card?.querySelector('.local-v3-name')?.textContent?.trim()||'منتج من KINTO';
+    const title=card?.querySelector('.local-v3-name')?.textContent?.trim()||'منتج من KINTO';
     share(title,url.href);
   });
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',decorateProducts,{once:true});else decorateProducts();
