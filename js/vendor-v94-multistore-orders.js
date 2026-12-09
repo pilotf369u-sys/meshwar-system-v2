@@ -62,7 +62,21 @@ async function performSegmentOrdersLoad(){
           row.customer_location=location?.label?location:readOrderLocation(legacyById.get(String(row._v95OrderId)));
         }
       }
-      if(segments.length){const ids=segments.map(o=>o._v95SegmentId),controls=await runtime.sb.rpc('vendor_list_order_shipping_controls',{p_session_token:active.token,p_segment_ids:ids});if(controls.error)throw controls.error;Object.entries(controls.data||{}).forEach(([id,value])=>shippingControlCache.set(String(id),value));for(const row of segments){const control=shippingControlCache.get(String(row._v95SegmentId));if(control?.delivery_payment_type)row.delivery_payment_type=control.delivery_payment_type}}
+      if(segments.length){
+        const ids=segments.map(row=>row._v95SegmentId);
+        const [controls,rates]=await Promise.all([
+          runtime.sb.rpc('vendor_list_order_shipping_controls',{p_session_token:active.token,p_segment_ids:ids}),
+          loadShippingRates(active.token)
+        ]);
+        if(controls.error)throw controls.error;
+        for(const [id,control] of Object.entries(controls.data||{})){
+          shippingControlCache.set(id,{...control,ratesByCompany:rates});
+        }
+        for(const row of segments){
+          const control=shippingControlCache.get(String(row._v95SegmentId));
+          if(control?.delivery_payment_type)row.delivery_payment_type=control.delivery_payment_type;
+        }
+      }
       rows=[...segments,...legacy.filter(o=>o._v95Source==='legacy-local'||(o._v95Source==='legacy-global'&&o._v94Paid&&!segmentOrderIds.has(String(o.id))))];
     }else{
       rows=await fetchLegacy(storeId);
@@ -108,11 +122,84 @@ async function loadSegmentLocations(token){
 function orderLocation(o){return readOrderLocation(o).label||'غير محددة'}
 function statusControl(o){if(o._v95SegmentId&&session())return`<div class="mx-auto flex w-full max-w-[142px] flex-col gap-1 rounded-xl border border-emerald-400/25 bg-emerald-500/5 p-1.5 shadow-sm"><span class="text-[9px] font-bold text-emerald-300/80">حالة الشحنة</span><select aria-label="حالة حصة المتجر" data-vendor-segment-status="${html(o.id)}" onchange="setV94VendorStoreStatus('${html(o.id)}',this.value)" class="w-full rounded-lg border border-emerald-400/20 bg-slate-900 px-2 py-1.5 text-[11px] font-black text-emerald-100 outline-none">${statusOptions(o._v94StoreStatus||o.status)}</select></div>`;return`<span class="inline-flex rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-xs">${html(o.status||'')}</span>`}
 function shippingCell(o){if(o._v95SegmentId&&session()){const control=shippingControlCache.get(String(o._v95SegmentId));if(control)return shippingTableControl(control,o._v95SegmentId);return'<span class="text-[10px] text-slate-400">جاري تحميل خيارات الشحن...</span>'}const d=parse(o.details),snapshot=parse(o.shipping_snapshot||d.shipping_snapshot),company=o.shipping_company_name||snapshot.company_name||snapshot.provider||snapshot.carrier_name||snapshot.shipping_company_name||d.shipping_company_name||d.shipping_provider||'بانتظار تحديد التاجر',snapshotFee=snapshot.delivery_fee??snapshot.cost??snapshot.shipping_cost??snapshot.amount,fee=Number(snapshotFee??o.delivery_fee??d.delivery_fee_local??d.delivery_fee)||0,currency=o.delivery_currency||snapshot.currency||snapshot.delivery_currency||d.delivery_currency||o.currency||'IQD';return`<div data-vendor-shipping-snapshot="${html(o._v95SegmentId||o.id)}" class="inline-flex min-w-[115px] flex-col items-center gap-1 rounded-xl border border-sky-400/20 bg-sky-500/5 px-2 py-1.5 shadow-sm"><div class="flex items-center gap-1 text-[11px] font-black text-sky-200"><span aria-hidden="true">🚚</span><span>${html(company)}</span></div>${company==='بانتظار تحديد التاجر'?'':`<div class="rounded-full bg-amber-400/10 px-2 py-0.5 text-[10px] font-black text-amber-200" dir="ltr">${html(runtime.money(fee,currency))}</div>`}</div>`}
-function shippingTableControl(control,id){const snapshot=parse(control?.shipping_snapshot),selected=String(snapshot.company_id||''),options=Array.isArray(control?.options)?control.options:[],free=Boolean(control?.free_shipping??snapshot.free_shipping),assigned=Boolean(snapshot.assigned??snapshot.manual_override),fee=free?0:Number(control?.delivery_fee)||0,currency=control?.delivery_currency||snapshot.currency||'IQD',rows=options.map(x=>`<option value="${html(x.company_id)}" data-rate-id="${html(x.rate_id||'')}" data-fee="${html(x.delivery_fee??0)}" data-currency="${html(x.currency||currency)}" ${String(x.company_id)===selected?'selected':''} ${x.rate_id?'':'disabled'}>${html(x.company_name)}</option>`).join('');return`<div data-vendor-shipping-editor="${html(id)}" data-version="${html(control?.shipping_version??0)}" class="mx-auto flex w-full max-w-[152px] flex-col gap-1.5 rounded-xl border border-sky-400/25 bg-sky-500/5 p-2"><select aria-label="شركة الشحن" onchange="vendorTableShippingChanged('${html(id)}')" class="rounded-lg border border-sky-400/25 bg-slate-900 px-2 py-1.5 text-[10px] font-black text-sky-100"><option value="" ${selected?'':'selected'} disabled>${options.length?'اختر شركة الشحن':'لا توجد شركات فعالة'}</option>${rows}</select><div class="flex items-center gap-1"><input data-role="fee" type="number" min="0" step="0.01" value="${html(fee)}" ${free?'disabled':''} class="min-w-0 flex-1 rounded-md border border-white/10 bg-slate-950 px-1.5 py-1 text-[10px] text-white"><span data-role="currency" class="text-[9px] font-black text-amber-200">${html(currency)}</span></div><div class="flex items-center justify-between gap-1"><label class="flex items-center gap-1 text-[9px] font-bold text-emerald-200"><input data-role="free" type="checkbox" ${free?'checked':''} onchange="vendorTableFreeShippingChanged('${html(id)}')"> مجاني</label><button type="button" onclick="saveVendorTableShipping('${html(id)}')" class="rounded-md bg-sky-600 px-2 py-1 text-[9px] font-black text-white">${assigned?'تحديث':'اعتماد'}</button></div></div>`}
+async function loadShippingRates(token){
+  try{
+    const {data,error}=await runtime.sb.rpc('vendor_get_shipping_settings',{p_session_token:token});
+    if(error)throw error;
+    if(!Array.isArray(data?.rates))return null;
+    const byCompany=new Map();
+    for(const rate of data.rates){
+      if(!rate.is_active||!rate.id||!rate.company_key)continue;
+      const key=String(rate.company_key);
+      if(!byCompany.has(key))byCompany.set(key,[]);
+      byCompany.get(key).push(rate);
+    }
+    return byCompany;
+  }catch(error){
+    console.warn('Vendor shipping rates could not be loaded',error);
+    return null;
+  }
+}
+function shippingTableRates(control,companyId){
+  if(control?.ratesByCompany)return control.ratesByCompany.get(companyId)||[];
+  const suggestion=control?.options?.find(option=>String(option.company_id)===companyId);
+  if(!suggestion?.rate_id)return [];
+  return [{...suggestion,id:suggestion.rate_id,destination_country:suggestion.scope?.country,
+    governorate:suggestion.scope?.governorate,area:suggestion.scope?.area}];
+}
+function shippingRateOptions(control,companyId,selectedRateId){
+  const rates=shippingTableRates(control,companyId);
+  const placeholder=rates.length?'اختر التعرفة':companyId?'لا توجد تعرفة فعالة':'اختر شركة الشحن أولاً';
+  return `<option value="" disabled ${rates.some(rate=>String(rate.id)===selectedRateId)?'':'selected'}>${placeholder}</option>`+
+    rates.map(rate=>{
+      const scope=[rate.destination_country,rate.governorate,rate.area].filter(value=>value&&value!=='*').join(' / ')||'كل المناطق';
+      return `<option value="${html(rate.id)}" data-fee="${html(rate.delivery_fee)}" data-currency="${html(rate.currency)}" ${String(rate.id)===selectedRateId?'selected':''}>${html(scope)} — ${html(rate.delivery_fee)} ${html(rate.currency)}</option>`;
+    }).join('');
+}
+function shippingTableControl(control,id){
+  const snapshot=parse(control?.shipping_snapshot),selected=String(snapshot.company_id||'');
+  const options=Array.isArray(control?.options)?control.options:[];
+  const selectedRate=String(snapshot.rate_id||''),free=Boolean(control?.free_shipping??snapshot.free_shipping);
+  const assigned=Boolean(snapshot.assigned??snapshot.manual_override),fee=free?0:Number(control?.delivery_fee)||0;
+  const currency=control?.delivery_currency||snapshot.currency||'IQD';
+  const rows=options.map(x=>{
+    const companyId=String(x.company_id);
+    return `<option value="${html(companyId)}" ${companyId===selected?'selected':''}>${html(x.company_name)}</option>`;
+  }).join('');
+  const selectClass='min-w-0 w-full rounded-lg border border-sky-400/25 bg-slate-900 px-2 py-1.5 text-[10px] font-black text-sky-100';
+  return `<div data-vendor-shipping-editor="${html(id)}" data-version="${html(control?.shipping_version??0)}" class="mx-auto flex w-full max-w-[152px] flex-col gap-1.5 rounded-xl border border-sky-400/25 bg-sky-500/5 p-2">
+    <select data-role="company" aria-label="شركة الشحن" onchange="vendorTableShippingChanged('${html(id)}')" class="${selectClass}"><option value="" disabled ${options.some(x=>String(x.company_id)===selected)?'':'selected'}>${options.length?'اختر شركة الشحن':'لا توجد شركات فعالة'}</option>${rows}</select>
+    <select data-role="rate" aria-label="تعرفة الشحن" onchange="vendorTableRateChanged('${html(id)}')" class="${selectClass}" ${shippingTableRates(control,selected).length?'':'disabled'}>${shippingRateOptions(control,selected,selectedRate)}</select>
+    <div class="flex items-center gap-1"><input aria-label="تكلفة التوصيل" data-role="fee" type="number" min="0" step="0.01" value="${html(fee)}" ${free?'disabled':''} class="min-w-0 flex-1 rounded-md border border-white/10 bg-slate-950 px-1.5 py-1 text-[10px] text-white"><span data-role="currency" class="text-[9px] font-black text-amber-200">${html(currency)}</span></div>
+    <div class="flex items-center justify-between gap-1"><label class="flex items-center gap-1 text-[9px] font-bold text-emerald-200"><input data-role="free" type="checkbox" ${free?'checked':''} onchange="vendorTableFreeShippingChanged('${html(id)}')"> مجاني</label><button type="button" onclick="saveVendorTableShipping('${html(id)}')" class="rounded-md bg-sky-600 px-2 py-1 text-[9px] font-black text-white">${assigned?'تحديث':'اعتماد'}</button></div>
+  </div>`;
+}
 function shippingEditor(id){return Array.from(document.querySelectorAll('[data-vendor-shipping-editor]')).find(x=>x.dataset.vendorShippingEditor===String(id))||null}
-function vendorTableShippingChanged(id){const editor=shippingEditor(id),select=editor?.querySelector('select'),option=select?.options?.[select.selectedIndex],fee=editor?.querySelector('[data-role="fee"]'),currency=editor?.querySelector('[data-role="currency"]'),free=editor?.querySelector('[data-role="free"]');if(!option?.value)return;if(fee&&!free?.checked){fee.value=option.dataset.fee||'0';fee.disabled=false}if(currency)currency.textContent=option.dataset.currency||'IQD'}
-function vendorTableFreeShippingChanged(id){const editor=shippingEditor(id),select=editor?.querySelector('select'),option=select?.options?.[select.selectedIndex],fee=editor?.querySelector('[data-role="fee"]'),free=editor?.querySelector('[data-role="free"]');if(!fee)return;if(free?.checked){fee.dataset.previous=fee.value;fee.value='0';fee.disabled=true}else{fee.disabled=false;fee.value=fee.dataset.previous||option?.dataset.fee||'0'}}
-async function saveVendorTableShipping(id){const editor=shippingEditor(id),select=editor?.querySelector('select'),option=select?.options?.[select.selectedIndex],fee=editor?.querySelector('[data-role="fee"]'),currency=editor?.querySelector('[data-role="currency"]'),free=editor?.querySelector('[data-role="free"]'),button=editor?.querySelector('button'),active=session();if(!editor||!active||!select?.value)return runtime.showNotice('اختر شركة شحن فعالة أولاً.',true);const amount=free?.checked?0:Number(fee?.value),code=String(currency?.textContent||'').trim().toUpperCase();if(!Number.isFinite(amount)||amount<0)return runtime.showNotice('تكلفة التوصيل غير صالحة.',true);button.disabled=true;button.textContent='حفظ...';try{const{data,error}=await runtime.sb.rpc('vendor_update_order_shipping',{p_session_token:active.token,p_segment_id:id,p_expected_version:Number(editor.dataset.version)||0,p_company_id:select.value,p_rate_id:option?.dataset.rateId||null,p_delivery_fee:amount,p_currency:code,p_free_shipping:Boolean(free?.checked)});if(error)throw error;shippingControlCache.set(String(id),data);detailCache.clear();runtime.showNotice('تم تحديث الشحن في الطلب وجميع الفواتير.');await loadSegmentOrders()}catch(e){runtime.showNotice('تعذر حفظ الشحن: '+(e.message||e),true);button.disabled=false;button.textContent='إعادة المحاولة'}}
+function vendorTableShippingChanged(id){
+  const editor=shippingEditor(id),companyId=editor?.querySelector('[data-role="company"]')?.value||'';
+  const select=editor?.querySelector('[data-role="rate"]'),control=shippingControlCache.get(String(id));
+  if(!select)return;
+  select.innerHTML=shippingRateOptions(control,companyId,'');
+  select.disabled=!shippingTableRates(control,companyId).length;
+  vendorTableRateChanged(id);
+}
+function vendorTableRateChanged(id){
+  const editor=shippingEditor(id),option=editor?.querySelector('[data-role="rate"]')?.selectedOptions[0];
+  const fee=editor?.querySelector('[data-role="fee"]'),currency=editor?.querySelector('[data-role="currency"]');
+  const free=editor?.querySelector('[data-role="free"]');
+  if(!fee||!currency)return;
+  const amount=option?.value?option.dataset.fee:'';
+  fee.dataset.previous=amount||'';
+  fee.value=free?.checked?'0':amount;
+  if(option?.value)currency.textContent=option.dataset.currency;
+}
+function vendorTableFreeShippingChanged(id){
+  const editor=shippingEditor(id),fee=editor?.querySelector('[data-role="fee"]'),free=editor?.querySelector('[data-role="free"]');
+  if(!fee)return;
+  if(free?.checked){fee.dataset.previous=fee.value;fee.value='0';fee.disabled=true}
+  else{fee.disabled=false;fee.value=fee.dataset.previous??editor.querySelector('[data-role="rate"]')?.selectedOptions[0]?.dataset.fee??''}
+}
+async function saveVendorTableShipping(id){const editor=shippingEditor(id),select=editor?.querySelector('[data-role="company"]'),rate=editor?.querySelector('[data-role="rate"]'),fee=editor?.querySelector('[data-role="fee"]'),currency=editor?.querySelector('[data-role="currency"]'),free=editor?.querySelector('[data-role="free"]'),button=editor?.querySelector('button'),active=session();if(!editor||!active||!select?.value)return runtime.showNotice('اختر شركة شحن فعالة أولاً.',true);if(!rate?.value&&!free?.checked)return runtime.showNotice('اختر تعرفة الشحن لهذا الطلب.',true);const amount=free?.checked?0:Number(fee?.value),code=String(currency?.textContent||'').trim().toUpperCase();if((!free?.checked&&!fee?.value)||!Number.isFinite(amount)||amount<0)return runtime.showNotice('تكلفة التوصيل غير صالحة.',true);button.disabled=true;button.textContent='حفظ...';try{const{data,error}=await runtime.sb.rpc('vendor_update_order_shipping',{p_session_token:active.token,p_segment_id:id,p_expected_version:Number(editor.dataset.version)||0,p_company_id:select.value,p_rate_id:rate?.value||null,p_delivery_fee:amount,p_currency:code,p_free_shipping:Boolean(free?.checked)});if(error)throw error;shippingControlCache.set(String(id),data);detailCache.clear();runtime.showNotice('تم تحديث الشحن في الطلب وجميع الفواتير.');await loadSegmentOrders()}catch(e){runtime.showNotice('تعذر حفظ الشحن: '+(e.message||e),true);button.disabled=false;button.textContent='إعادة المحاولة'}}
 function shippingControlMarkup(control,id){const snapshot=parse(control?.shipping_snapshot),selected=String(snapshot.company_id||''),options=Array.isArray(control?.options)?control.options:[],rows=options.map(x=>`<option value="${html(x.company_id)}" data-rate-id="${html(x.rate_id||'')}" data-fee="${html(x.delivery_fee??'')}" data-currency="${html(x.currency||'')}" ${String(x.company_id)===selected?'selected':''} ${x.rate_id?'':'disabled'}>${html(x.company_name)}${x.rate_id?'': ' — لا توجد تعرفة'}</option>`).join(''),hasSelected=options.some(x=>String(x.company_id)===selected),placeholder=hasSelected?'':`<option value="" selected disabled>${selected?'اختر شركة شحن فعّالة':'اختر شركة الشحن'}</option>`,free=Boolean(control?.free_shipping??snapshot.free_shipping),fee=free?0:Number(control?.delivery_fee)||0,currency=control?.delivery_currency||snapshot.currency||'IQD';return`<section id="vendorShippingControl" data-order-id="${html(id)}" data-version="${html(control?.shipping_version??0)}" class="border-b border-sky-400/20 bg-slate-900/95 p-3" dir="rtl"><div class="grid gap-2 sm:grid-cols-[1.5fr_1fr_.75fr_auto_auto] sm:items-end"><label class="text-[11px] font-bold text-slate-200">شركة الشحن<select id="vendorShippingCompany" onchange="vendorShippingCompanyChanged()" class="mt-1 w-full rounded-lg border border-sky-400/30 bg-slate-950 px-2 py-2 text-xs text-white"><option value="">${options.length?'اختر الشركة':'لا توجد شركات فعّالة'}</option>${placeholder}${rows}</select></label><label class="text-[11px] font-bold text-slate-200">تكلفة التوصيل<input id="vendorShippingFee" type="number" min="0" step="0.01" value="${html(fee)}" ${free?'disabled':''} class="mt-1 w-full rounded-lg border border-sky-400/30 bg-slate-950 px-2 py-2 text-xs text-white"></label><label class="text-[11px] font-bold text-slate-200">العملة<input id="vendorShippingCurrency" value="${html(currency)}" maxlength="5" class="mt-1 w-full rounded-lg border border-sky-400/30 bg-slate-950 px-2 py-2 text-xs uppercase text-white"></label><label class="flex items-center justify-center gap-2 rounded-lg border border-emerald-400/25 bg-emerald-500/10 px-3 py-2 text-xs font-black text-emerald-200"><input id="vendorFreeShipping" type="checkbox" ${free?'checked':''} onchange="vendorFreeShippingChanged()"> شحن مجاني</label><button id="vendorSaveShipping" type="button" onclick="saveVendorOrderShipping()" class="rounded-lg bg-sky-600 px-4 py-2 text-xs font-black text-white disabled:opacity-50">حفظ الشحن</button></div><p class="mt-2 text-[10px] text-slate-400">اختيار الشركة يملأ تعرفة المحافظة تلقائياً، ويمكن تعديل السعر لهذا الطلب فقط.</p></section>`}
 function shippingSelectedOption(){const select=document.getElementById('vendorShippingCompany');return select?.options?.[select.selectedIndex]||null}
 function vendorShippingCompanyChanged(){const option=shippingSelectedOption(),fee=document.getElementById('vendorShippingFee'),currency=document.getElementById('vendorShippingCurrency'),free=document.getElementById('vendorFreeShipping');if(!option?.value)return;if(fee&&!free?.checked){fee.value=option.dataset.fee||'0';fee.disabled=false}if(currency)currency.value=option.dataset.currency||currency.value||'IQD'}
@@ -314,6 +401,6 @@ async function labelStoreInvoiceTotal(order){
 window.KintoVendorLabelStoreInvoiceTotal=labelStoreInvoiceTotal;
 
 window.KintoVendorLabelCustomer=labelCustomerSnapshot;
-window.vendorLogin=secureLogin;window.vendorLogout=secureLogout;window.loadOrders=loadSegmentOrders;window.renderVendorOrders=renderOrders;window.openV94VendorOrderDetails=openDetails;window.setV94VendorStoreStatus=setStatus;window.printV95VendorStoreInvoice=printStoreInvoice;window.vendorShippingCompanyChanged=vendorShippingCompanyChanged;window.vendorFreeShippingChanged=vendorFreeShippingChanged;window.saveVendorOrderShipping=saveVendorOrderShipping;window.vendorTableShippingChanged=vendorTableShippingChanged;window.vendorTableFreeShippingChanged=vendorTableFreeShippingChanged;window.saveVendorTableShipping=saveVendorTableShipping;window.MeshwarVendorV94={projectOrder:projectLegacyOrder,projectSegment,loadOrders:loadSegmentOrders,session,statuses:VENDOR_OPERATIONAL_STATUSES.slice()};
+window.vendorLogin=secureLogin;window.vendorLogout=secureLogout;window.loadOrders=loadSegmentOrders;window.renderVendorOrders=renderOrders;window.openV94VendorOrderDetails=openDetails;window.setV94VendorStoreStatus=setStatus;window.printV95VendorStoreInvoice=printStoreInvoice;window.vendorShippingCompanyChanged=vendorShippingCompanyChanged;window.vendorFreeShippingChanged=vendorFreeShippingChanged;window.saveVendorOrderShipping=saveVendorOrderShipping;window.vendorTableShippingChanged=vendorTableShippingChanged;window.vendorTableRateChanged=vendorTableRateChanged;window.vendorTableFreeShippingChanged=vendorTableFreeShippingChanged;window.saveVendorTableShipping=saveVendorTableShipping;window.MeshwarVendorV94={projectOrder:projectLegacyOrder,projectSegment,loadOrders:loadSegmentOrders,session,statuses:VENDOR_OPERATIONAL_STATUSES.slice()};
 window.dispatchEvent(new CustomEvent('meshwar:vendor-segment-adapter-ready'));
 })();
