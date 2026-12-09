@@ -10,7 +10,9 @@
   })[character]);
   const byId = id => document.getElementById(id);
   const formatDate = value => value ? date.format(new Date(value)) : '—';
-  const formatAmount = ({amount, currency}) => `${money.format(amount)} ${esc(currency)}`;
+  const amountText = ({amount, currency}) => `${money.format(amount)} ${currency}`;
+  const shippingText = item => item.shipping.map(amountText).join(' + ') ||
+    amountText({amount: 0, currency: item.goods.currency});
   const documentStyles = `
     .handoff-header{padding-block:12px;border-bottom:1px solid #b8a573;margin-bottom:14px}
     .handoff-identities{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
@@ -20,6 +22,13 @@
     .handoff-contact,.handoff-address{margin-top:3px;font-size:.88em;overflow-wrap:anywhere}
     .handoff-header h2{margin:12px 0 4px}
     .handoff-header p{margin:0;font-size:.9em}
+    .handoff-lines{table-layout:fixed}
+    .handoff-lines th,.handoff-lines td{overflow-wrap:anywhere}
+    .handoff-lines .handoff-address-cell{text-align:start}
+    .handoff-print-footer{break-inside:avoid}
+    .handoff-share-dialog{width:min(420px,calc(100% - 24px));padding:16px;background:#102f28;color:#fff0ca;border:1px solid #b8a573;border-radius:12px}
+    .handoff-share-dialog::backdrop{background:#0008}
+    .handoff-share-dialog textarea{width:100%;resize:vertical;margin:10px 0;background:#fff;color:#162821;padding:8px}
     .handoff-totals .handoff-goods-total{
       background:#f4db92;color:#20251d;font-size:1.16em;font-weight:900;
       print-color-adjust:exact;-webkit-print-color-adjust:exact
@@ -71,24 +80,27 @@
   }
 
   function orderTable(items, editable = false, contacts = null) {
+    const widths = [editable && 5, contacts && 4, 12, 10, contacts && 14, 10, contacts && (editable ? 21 : 26), 4, 10, 10];
     const rows = items.map((item, index) => {
       const contact = contacts?.[item.order_id] || {};
       return `<tr>
-      ${editable ? `<td><input type="checkbox" data-order="${esc(item.order_id)}" aria-label="تحديد الطلب ${esc(item.order_code)}" ${selected.has(item.order_id) ? 'checked' : ''}></td>` : ''}
-      ${contacts ? `<td>${index + 1}</td>` : ''}
-      <td dir="ltr">${esc(item.order_code)}</td>
-      <td>${esc(item.recipient)}
-        ${contact.phone ? `<span class="handoff-contact" dir="ltr">${esc(contact.phone)}</span>` : ''}
-        ${contact.secondary_phone && contact.secondary_phone !== contact.phone ? `<span class="handoff-contact">احتياطي <bdi dir="ltr">${esc(contact.secondary_phone)}</bdi></span>` : ''}
-      </td>
-      <td>${esc(item.location)}${contact.address ? `<span class="handoff-address">${esc(contact.address)}</span>` : ''}</td>
-      <td>${item.parcels}</td><td dir="ltr">${formatAmount(item.goods)}</td>
-      <td dir="ltr">${item.shipping.map(formatAmount).join(' + ') || formatAmount({amount: 0, currency: item.goods.currency})}</td>
-    </tr>`;
+        ${editable ? `<td><input type="checkbox" data-order="${esc(item.order_id)}" aria-label="تحديد الطلب ${esc(item.order_code)}" ${selected.has(item.order_id) ? 'checked' : ''}></td>` : ''}
+        ${contacts ? `<td>${index + 1}</td>` : ''}
+        <td dir="ltr">${esc(item.order_code)}</td><td>${esc(item.recipient)}</td>
+        ${contacts ? `<td><bdi dir="ltr">${esc(contact.phone || '—')}</bdi>
+          ${contact.secondary_phone && contact.secondary_phone !== contact.phone ? `<span class="handoff-contact">احتياطي <bdi dir="ltr">${esc(contact.secondary_phone)}</bdi></span>` : ''}</td>` : ''}
+        <td>${esc(item.location)}</td>
+        ${contacts ? `<td class="handoff-address-cell">${esc(contact.address || '—')}</td>` : ''}
+        <td>${item.parcels}</td><td dir="ltr">${esc(amountText(item.goods))}</td>
+        <td dir="ltr">${esc(shippingText(item))}</td>
+      </tr>`;
     }).join('');
-    return `<div class="handoff-table"><table><thead><tr>${editable ? '<th scope="col">تحديد</th>' : ''}${contacts ? '<th scope="col">ت</th>' : ''}
-      <th scope="col">رقم الطلب</th><th scope="col">اسم المستلم</th><th scope="col">المحافظة / المدينة</th><th scope="col">الطرود</th>
-      <th scope="col">مبلغ الطلب المستحق</th><th scope="col">مبلغ الشحن المستحق</th>
+    const columns = contacts ? `<colgroup>${widths.filter(Boolean).map(width => `<col style="width:${width}%">`).join('')}</colgroup>` : '';
+    return `<div class="handoff-table"><table class="${contacts ? 'handoff-lines' : ''}">${columns}<thead><tr>
+      ${editable ? '<th scope="col">تحديد</th>' : ''}${contacts ? '<th scope="col">ت</th>' : ''}
+      <th scope="col">رقم الطلب</th><th scope="col">اسم المستلم</th>${contacts ? '<th scope="col">الهاتف</th>' : ''}
+      <th scope="col">المحافظة / المدينة</th>${contacts ? '<th scope="col">العنوان</th>' : ''}
+      <th scope="col">الطرود</th><th scope="col">مبلغ الطلب المستحق</th><th scope="col">مبلغ الشحن المستحق</th>
       </tr></thead><tbody>${rows}</tbody></table></div>`;
   }
 
@@ -123,8 +135,10 @@
     </header>`;
   }
 
-  function documentBody(batch) {
-    return documentHeader(batch) + orderTable(batch.items, false, batch.document?.contacts || {}) + summary(batch.items);
+  function documentBody(batch, printable = false) {
+    const signature = printable ? '<p class="handoff-signature">اسم مندوب الشركة ____________________　 التوقيع ____________________</p>' : '';
+    return documentHeader(batch) + orderTable(batch.items, false, batch.document?.contacts || {}) +
+      `<div class="handoff-print-footer">${summary(batch.items)}${signature}</div>`;
   }
 
   async function printBatch(batch) {
@@ -134,10 +148,10 @@
     output.document.open();
     output.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف تسليم ${esc(batch.number)}</title>
       <style>${documentStyles}
-        @page{size:A4 landscape;margin:12mm}body{font:14px Arial,sans-serif;color:#162821;margin:0}
-        table{width:100%;border-collapse:collapse;margin:16px 0}th,td{border:1px solid #a0aaa7;padding:8px;text-align:center}
-        th{background:#e9efed}tr{break-inside:avoid}thead{display:table-header-group}.handoff-signature{margin-top:28px}</style></head>
-      <body>${documentBody(batch)}<p class="handoff-signature">اسم مندوب الشركة ____________________　 التوقيع ____________________</p></body></html>`);
+        @page{size:A4 landscape;margin:9mm}body{font:12px Arial,sans-serif;color:#162821;margin:0}
+        table{width:100%;border-collapse:collapse;margin:9px 0}th,td{border:1px solid #a0aaa7;padding:4px 5px;text-align:center}
+        th{background:#e9efed}tr{break-inside:avoid}thead{display:table-header-group}.handoff-signature{margin-top:16px}</style></head>
+      <body>${documentBody(batch, true)}</body></html>`);
     output.document.close();
     const images = [...output.document.images];
     if (images.length) {
@@ -152,6 +166,57 @@
       output.focus();
       output.print();
     }
+  }
+
+  function shareText(batch, title) {
+    const identity = batch.document?.identity || {};
+    const header = [title, batch.company_name, formatDate(batch.confirmed_at || batch.created_at),
+      identity.store_name, identity.store_phone && `هاتف المتجر: ${identity.store_phone}`].filter(Boolean).join(' · ');
+    const rows = batch.items.map((item, index) => {
+      const contact = batch.document?.contacts?.[item.order_id] || {};
+      const destination = [item.location, contact.address].filter(Boolean).join(' — ');
+      const phones = [contact.phone, contact.secondary_phone !== contact.phone && contact.secondary_phone].filter(Boolean).join(' / ');
+      return [`${index + 1}. ${item.order_code} — ${item.recipient}`, phones, destination,
+        `الطرود: ${item.parcels} | الطلب: ${amountText(item.goods)} | الشحن: ${shippingText(item)}`].filter(Boolean).join('\n');
+    });
+    const totalText = totals(batch.items).map(({currency, goods, shipping}) =>
+      `${currency} — الطلبات: ${money.format(goods)} | الشحن: ${money.format(shipping)} | التحصيل: ${money.format(goods + shipping)}`);
+    const parcels = batch.items.reduce((sum, item) => sum + Number(item.parcels), 0);
+    return [header, ...rows, `عدد الطلبات: ${batch.items.length} | الطرود: ${parcels}`, ...totalText].join('\n\n');
+  }
+
+  async function shareBatch(batch) {
+    const title = `كشف تسليم ${batch.number}${batch.confirmed_at ? '' : ' · مسودة'}`;
+    const text = shareText(batch, title);
+    if (navigator.share) {
+      try {
+        await navigator.share({title, text});
+        return;
+      } catch (error) {
+        if (error.name === 'AbortError') return;
+      }
+    }
+    const dialog = document.createElement('dialog');
+    dialog.className = 'handoff-share-dialog';
+    dialog.dir = 'rtl';
+    dialog.setAttribute('aria-label', 'مشاركة الكشف');
+    dialog.innerHTML = '<form method="dialog"><strong>مشاركة الكشف</strong><textarea rows="7" readonly aria-label="نص الكشف"></textarea><div class="handoff-actions"><button type="button" data-copy-share>نسخ الكشف</button><button>إغلاق</button></div><p role="status"></p></form>';
+    const field = dialog.querySelector('textarea');
+    field.value = text;
+    dialog.querySelector('[data-copy-share]').onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(text);
+        dialog.close();
+        panel.querySelector('[role="status"]').textContent = 'تم نسخ الكشف.';
+      } catch {
+        field.focus();
+        field.select();
+        dialog.querySelector('[role="status"]').textContent = 'النص محدد الآن ويمكن نسخه يدويًا.';
+      }
+    };
+    dialog.addEventListener('close', () => dialog.remove(), {once: true});
+    panel.append(dialog);
+    dialog.showModal();
   }
 
   const action = (name, label, attributes = '') => `<button type="button" data-action="${name}" ${attributes}>${label}</button>`;
@@ -173,12 +238,12 @@
   }
 
   function renderDraft() {
-    if (draft.confirmed_at) return documentBody(draft) + action('print', 'طباعة / PDF');
+    if (draft.confirmed_at) return documentBody(draft) + `<div class="handoff-actions">${action('print', 'طباعة / PDF')}${action('share', 'مشاركة الكشف')}</div>`;
     const available = [...draft.items, ...data.ready.filter(item => item.company_id === draft.company_id)];
     return `${documentHeader(draft)}
       ${orderTable(available, true, draft.document?.contacts || {})}${summary(available.filter(item => selected.has(item.order_id)))}
       <div class="handoff-actions">${action('save', 'حفظ المسودة', 'data-selection-action')}${action('confirm', 'اعتماد التسليم', 'data-saved-action')}
-      ${action('print', 'طباعة / PDF', 'data-saved-action')}${action('delete', 'حذف المسودة')}</div>`;
+      ${action('print', 'طباعة / PDF', 'data-saved-action')}${action('share', 'مشاركة الكشف', 'data-saved-action')}${action('delete', 'حذف المسودة')}</div>`;
   }
 
   function render() {
@@ -268,6 +333,7 @@
       void printBatch(draft).catch(error => { panel.querySelector('[role="status"]').textContent = error.message; });
       return;
     }
+    if (name === 'share') return void shareBatch(draft).catch(error => { panel.querySelector('[role="status"]').textContent = error.message; });
     if (name === 'confirm' && !window.confirm('هل استلمت شركة الشحن هذه الطرود؟')) return;
     if (name === 'delete' && !window.confirm('حذف المسودة وإعادة طلباتها إلى قائمة التسليم؟')) return;
     void operate(async () => {
@@ -365,7 +431,8 @@
       #vendorTab-handoffs table{width:100%;border-collapse:collapse;font-size:13px}
       #vendorTab-handoffs th,#vendorTab-handoffs td{padding:8px;text-align:center;border-bottom:1px solid rgba(255,255,255,.12)}
       #vendorTab-handoffs th{min-width:95px}
-      #vendorTab-handoffs th:first-child{min-width:30px}
+      #vendorTab-handoffs .handoff-lines{min-width:650px}
+      #vendorTab-handoffs .handoff-lines th{min-width:0}
       #vendorTab-handoffs .handoff-list-line{display:flex;gap:12px;align-items:center;margin:8px 0}
       .vendor-handoff-badge{display:block;margin:4px auto 0;padding:2px 5px;font-size:10px}
     `;
