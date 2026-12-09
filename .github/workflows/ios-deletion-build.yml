@@ -32,3 +32,18 @@ jobs:
           xcodebuild -project mobile/ios/KintoPreview.xcodeproj -target KintoPreview -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO SYMROOT="$RUNNER_TEMP/KintoDeletion" build
           test -f "$RUNNER_TEMP/KintoDeletion/Release-iphoneos/KintoPreview.app/ios-deletion-candidate.js"
           if /usr/bin/strings "$RUNNER_TEMP/KintoDeletion/Release-iphoneos/KintoPreview.app/KintoPreview" | grep -E -- '--deletion-test|--deletion-fixture|deletion-result.txt'; then exit 1; fi
+
+      - name: Capture normal iPhone simulator appearance
+        run: |
+          DEVICE="$(xcrun simctl list devices booted -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for items in d["devices"].values() for x in items))')"
+          xcrun simctl terminate "$DEVICE" com.kinto.ios.simulator.preview || true
+          xcrun simctl launch "$DEVICE" com.kinto.ios.simulator.preview
+          sleep 25
+          xcrun simctl io "$DEVICE" screenshot "$RUNNER_TEMP/kinto-ios-preview.png"
+      - name: Save simulator preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: kinto-ios-simulator-appearance
+          path: ${{ runner.temp }}/kinto-ios-preview.png
+          if-no-files-found: error
+          retention-days: 14
