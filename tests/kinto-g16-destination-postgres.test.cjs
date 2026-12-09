@@ -16,13 +16,19 @@ test('local PG proves atomic activation, OTP limits, auditing, authorization, an
  const pool=new Pool({connectionString:url,max:15});
  t.after(()=>pool.end());
  await pool.query([
-  'create role anon; create role authenticated; create role service_role;',
+  'create role anon; create role authenticated; create role service_role; create role legacy_public_only;',
+  'grant usage on schema public to anon, authenticated, service_role;',
+  "create function public.customer_password_login(text,text) returns text language sql as $$ select 'legacy fixture'::text $$;",
+  "create function public.customer_password_login_v2(text,text) returns text language sql as $$ select 'legacy fixture v2'::text $$;",
+
   'create schema private; create schema storage;',
   'create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);',
   'create table storage.objects(bucket_id text,name text);',
   'create table public.customers(id uuid primary key);',
   'create table public.kinto_payment_methods_g16(id uuid primary key, method_type text, is_enabled boolean, label text, provider text, recipient_name text, account_reference text, instructions text, created_at timestamptz default now(), destination_verified_at timestamptz, updated_at timestamptz default now());',
   "create function private.require_admin_session_v147(p text) returns text language plpgsql as $$ begin if p not in ('admin-a','admin-b','admin-c','upload-a','upload-b') then raise exception 'denied';end if;return p;end; $$;",
+  "create function public.admin_session_identity_v147(p text) returns jsonb language sql security definer as $$ select jsonb_build_object('ok',true,'admin',jsonb_build_object('id',private.require_admin_session_v147(p))) $$;",
+  'revoke all on function public.admin_session_identity_v147(text) from public;',
   "create function public.employee_session_identity_v143(p text) returns jsonb language sql as $$ select jsonb_build_object('ok',p='employee','employee',jsonb_build_object('role','employee')) $$;",
   "create function private.require_customer_review_session(p text) returns uuid language plpgsql as $$ begin if p<>'customer' then raise exception 'denied';end if;return '11111111-1111-4111-8111-111111111111';end; $$;"
  ].join('\n'));
@@ -95,6 +101,65 @@ test('local PG proves atomic activation, OTP limits, auditing, authorization, an
  assert.equal(unchanged.catalogue.ok,true);
  assert.ok(unchanged.catalogue.cards.every(card=>card.image_object_key.startsWith('g16-cards/')));
  await pool.query(sql('image-isolation-v1.additive'));
+ await pool.query(sql('direct-db-v1.additive'));
+ const role='kinto_g16_transfer_edge_v1';
+ const api='kinto_g16_transfer_api_v1';
+ const publicAcl=()=>value("select array(select acl::text from unnest(nspacl) acl order by acl::text) result from pg_namespace where nspname='public'");
+ const effectiveUsage=()=>value(`select jsonb_object_agg(rolname, has_schema_privilege(oid,'public','USAGE')) result
+  from pg_roles where rolname <> 'kinto_g16_transfer_edge_v1'`);
+ const legacyLogins=()=>value(`select jsonb_agg(jsonb_build_array(oid,pg_get_functiondef(oid),proacl) order by oid) result
+  from pg_proc where pronamespace='public'::regnamespace and proname in ('customer_password_login','customer_password_login_v2')`);
+ const beforeIsolation={acl:await publicAcl(),usage:await effectiveUsage(),logins:await legacyLogins()};
+ // Reproduce PUBLIC usage and EXECUTE before applying the correction.
+ assert.equal(await value("select has_function_privilege($1,'public.customer_password_login(text,text)','execute') result",[role]),true);
+ await pool.query(sql('schema-isolation-v1.additive'));
+ assert.deepEqual(await effectiveUsage(),beforeIsolation.usage);
+ assert.deepEqual(await legacyLogins(),beforeIsolation.logins);
+ assert.equal(await value("select has_schema_privilege($1,'public','usage') result",[role]),false);
+ assert.equal(await value("select has_schema_privilege('legacy_public_only',$1,'usage') result",[api]),false);
+ const callable=await value(`select count(*)::int result from pg_proc
+  where pronamespace=$1::regnamespace and has_function_privilege($2,oid,'execute')`,[api,role]);
+ assert.equal(callable,10);
+
+ const isolated=await pool.connect();
+ try{
+  await isolated.query('set session authorization '+role);
+  const query=async(sql,args)=>(await isolated.query(sql,args)).rows[0]?.result;
+  assert.equal(await query('select current_user result'),role);
+  assert.equal((await query('select kinto_g16_transfer_api_v1.admin_session_identity_v147($1) result',['admin-a'])).admin.id,'admin-a');
+  assert.equal((await query('select kinto_g16_transfer_api_v1.kinto_g16_destination_read_v1($1) result',['customer'])).ok,true);
+  assert.equal(await query('select kinto_g16_transfer_api_v1.kinto_g16_customer_image_method_allowed_v1($1,$2) result',['admin-a',first]),true);
+  for(const actor of ['employee','admin-a','invalid']){
+   await assert.rejects(()=>query('select kinto_g16_transfer_api_v1.kinto_g16_destination_read_v1($1) result',[actor]),/denied/);
+  }
+  for(const actor of ['employee','customer','invalid']){
+   await assert.rejects(()=>query('select kinto_g16_transfer_api_v1.admin_session_identity_v147($1) result',[actor]),/denied/);
+   await assert.rejects(()=>query('select kinto_g16_transfer_api_v1.kinto_g16_customer_image_method_allowed_v1($1,$2) result',[actor,first]),/denied/);
+  }
+  await assert.rejects(()=>query('select id from public.kinto_payment_methods_g16'),/permission denied/);
+  await assert.rejects(()=>query('select * from public.customers'),/permission denied/);
+  await assert.rejects(()=>query('select * from storage.objects'),/permission denied/);
+  await assert.rejects(()=>query('set role service_role'),/permission denied/);
+  await assert.rejects(()=>query('select * from kinto_g16_transfer_api_v1.public_usage_grants'),/permission denied/);
+  for(const name of ['customer_password_login','customer_password_login_v2']){
+   await assert.rejects(()=>query(`select public.${name}($1,$2)`,['fixture','fixture']),/permission denied for schema public/);
+  }
+  await assert.rejects(()=>query('select public.admin_session_identity_v147($1)',['admin-a']),/permission denied for schema public/);
+  await assert.rejects(()=>query('select public.kinto_g16_card_image_code_valid_v1($1,$2,$3,$4)',['admin-a',first,hash,first]),/permission denied/);
+  const budget=()=>query("select kinto_g16_transfer_api_v1.kinto_g16_customer_take_budget_v1('images','actor-test') result");
+  assert.deepEqual(await Promise.all(Array.from({length:32},budget)),[...Array(30).fill(true),false,false]);
+  const global=()=>query("select kinto_g16_transfer_api_v1.kinto_g16_customer_take_budget_v1('images',null) result");
+  assert.deepEqual(await Promise.all(Array.from({length:182},global)),[...Array(180).fill(true),false,false]);
+  await isolated.query('reset session authorization');
+  await isolated.query('set session authorization legacy_public_only');
+  assert.equal(await query('select public.customer_password_login($1,$2) result',['fixture','fixture']),'legacy fixture');
+  assert.equal(await query('select public.customer_password_login_v2($1,$2) result',['fixture','fixture']),'legacy fixture v2');
+  await assert.rejects(()=>query('select kinto_g16_transfer_api_v1.admin_session_identity_v147($1)',['admin-a']),/permission denied/);
+ }finally{
+  await isolated.query('reset session authorization');
+  isolated.release();
+ }
+
  assert.deepEqual(await baseline('after-image-isolation'),before);
  assert.deepEqual(await legacyState(),unchanged);
  assert.equal((await read()).destination,null);
@@ -167,6 +232,15 @@ test('local PG proves atomic activation, OTP limits, auditing, authorization, an
  await assert.rejects(()=>value("select public.kinto_g16_destination_read_v1('admin-a') result"),/denied/);
  assert.equal(await value("select has_function_privilege('anon','public.kinto_g16_destination_read_v1(text)','execute') result"),false);
  assert.equal(await value("select has_table_privilege('service_role','public.kinto_g16_destination_active_v1','update') result"),false);
+ await pool.query(sql('schema-isolation-v1.rollback'));
+ assert.deepEqual(await publicAcl(),beforeIsolation.acl);
+ assert.deepEqual(await effectiveUsage(),beforeIsolation.usage);
+ assert.deepEqual(await legacyLogins(),beforeIsolation.logins);
+ assert.equal(await value("select to_regnamespace($1) result",[api]),null);
+ assert.equal(await value("select has_function_privilege($1,'public.kinto_g16_customer_take_budget_v1(text,text)','execute') result",[role]),true);
+ await pool.query(sql('direct-db-v1.rollback'));
+ assert.equal(await value("select count(*)::int result from pg_roles where rolname='kinto_g16_transfer_edge_v1'"),0);
+ assert.equal(await value("select to_regprocedure('public.kinto_g16_customer_image_method_allowed_v1(text,uuid)') result"),null);
  await pool.query(sql('image-isolation-v1.rollback'));
  assert.deepEqual(await baseline('after-image-isolation-rollback'),before);
  assert.equal(await value("select to_regprocedure('public.kinto_g16_customer_image_commit_v3(text,uuid,uuid,text,text,text)') result"),null);
