@@ -1,0 +1,37 @@
+name: iOS global pricing read-only check
+on:
+  push:
+    branches: [app/ios-account-deletion-isolated]
+    paths: [.github/workflows/ios-global-pricing-check.yml]
+permissions:
+  contents: read
+jobs:
+  pricing:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check public pricing API response without recording prices
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request, urllib.error
+          endpoint = 'https://hsmmbloouskqdnptiiad.supabase.co/rest/v1/rpc/kinto_global_pricing_read_v1'
+          key = 'sb_publishable_6_IDhNRdtxboDuCfBeAulQ_RRrBqpFH'
+          req = urllib.request.Request(endpoint, data=b'{}', method='POST', headers={'apikey': key, 'Content-Type':'application/json'})
+          try:
+              with urllib.request.urlopen(req, timeout=15) as response:
+                  doc = json.loads(response.read(65537))
+                  print('HTTP:', response.status)
+                  print('Schema supported:', doc.get('schema_version') == 1)
+                  print('Pricing enabled:', doc.get('enabled') is True)
+                  print('Formula supported:', doc.get('formula') == 'usd_cross_markup_v1')
+                  print('Shipping excluded:', doc.get('shipping_included') is False)
+                  if not (doc.get('schema_version') == 1 and doc.get('enabled') is True and doc.get('formula') == 'usd_cross_markup_v1' and doc.get('shipping_included') is False):
+                      raise SystemExit('Unsupported pricing response')
+          except urllib.error.HTTPError as e:
+              print('HTTP:', e.code)
+              try:
+                  error = json.loads(e.read(4096))
+                  print('Error code:', str(error.get('code', 'unknown'))[:60])
+              except (ValueError, TypeError):
+                  print('Non-JSON error')
+              raise SystemExit(1)
+          PY
