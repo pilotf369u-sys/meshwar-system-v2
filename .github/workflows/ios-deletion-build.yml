@@ -13,6 +13,18 @@ jobs:
         run: node --test mobile/ios/account-deletion/ios-deletion-candidate.test.cjs mobile/ios/account-deletion/ios-deletion-admin.test.cjs
       - name: Build opt-in simulator app
         run: bash mobile/ios/build-simulator.sh
+      - name: Package simulator build for browser testing
+        run: |
+          cd "$RUNNER_TEMP"
+          /usr/bin/ditto -c -k --keepParent KintoPreview.app Kinto-iOS-Simulator.zip
+          unzip -l Kinto-iOS-Simulator.zip | grep 'KintoPreview.app/Info.plist'
+      - name: Save simulator package
+        uses: actions/upload-artifact@v4
+        with:
+          name: kinto-ios-simulator-package
+          path: ${{ runner.temp }}/Kinto-iOS-Simulator.zip
+          if-no-files-found: error
+          retention-days: 14
       - name: Exercise offline deletion interface in iOS WebKit
         run: |
           DEVICE="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for runtime,items in d["devices"].items() if "iOS" in runtime for x in items if x["name"].startswith("iPhone")))')"
