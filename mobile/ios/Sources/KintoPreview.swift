@@ -184,6 +184,19 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                         source: candidate + "\n" + mount, injectionTime: .atDocumentStart, forMainFrameOnly: true))
                 }
 #endif
+                // Hide only the retired floating product-request shortcut on
+                // the trusted global-store directory. Keep all shopping paths.
+                let hideRetiredGlobalShortcut = """
+                (() => {
+                  if (location.origin !== 'https://shopkinto.com' ||
+                      location.pathname !== '/global-stores.html') return;
+                  const style = document.createElement('style');
+                  style.textContent = 'a.floating-order[href="index.html?openOrder=1"] { display: none !important; }';
+                  (document.head || document.documentElement).appendChild(style);
+                })();
+                """
+                config.userContentController.addUserScript(WKUserScript(
+                    source: hideRetiredGlobalShortcut, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
                 config.userContentController.add(self, contentWorld: supportWorld, name: "kintoSupportTap")
                 config.userContentController.addUserScript(WKUserScript(source: script,
                     injectionTime: .atDocumentStart, forMainFrameOnly: true, in: supportWorld))
