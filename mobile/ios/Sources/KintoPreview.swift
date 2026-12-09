@@ -256,21 +256,47 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
     }
 
-#if !KINTO_DISTRIBUTION_CANDIDATE
-    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
-                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
-        guard ProcessInfo.processInfo.arguments.contains("--deletion-test"),
-              case .account = mode, frame.isMainFrame,
+    // Only the top-level trusted KINTO page can display website dialogs.
+    // Retailer and embedded content cannot prompt for customer information.
+    private func canShowAccountDialog(_ webView: WKWebView, frame: WKFrameInfo) -> Bool {
+        guard case .account = mode, webView === browser, frame.isMainFrame,
               frame.securityOrigin.protocol.lowercased() == "https",
-              frame.securityOrigin.host.lowercased() == "shopkinto.com" else {
-            completionHandler(false); return
-        }
-        let alert = UIAlertController(title: "KINTO", message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "إلغاء", style: .cancel) { _ in completionHandler(false) })
-        alert.addAction(UIAlertAction(title: "تأكيد", style: .destructive) { _ in completionHandler(true) })
+              frame.securityOrigin.host.lowercased() == "shopkinto.com",
+              frame.securityOrigin.port == 0 || frame.securityOrigin.port == 443,
+              let page = browser.url?.absoluteString, KintoURLPolicy.classify(page) == .account,
+              viewIfLoaded?.window != nil, presentedViewController == nil else { return false }
+        return true
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        guard canShowAccountDialog(webView, frame: frame) else { completionHandler(); return }
+        let alert = UIAlertController(title: "KINTO", message: String(message.prefix(2000)), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "حسنًا", style: .default) { _ in completionHandler() })
         present(alert, animated: true)
     }
-#endif
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        guard canShowAccountDialog(webView, frame: frame) else { completionHandler(false); return }
+        let alert = UIAlertController(title: "KINTO", message: String(message.prefix(2000)), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "إلغاء", style: .cancel) { _ in completionHandler(false) })
+        alert.addAction(UIAlertAction(title: "تأكيد", style: .default) { _ in completionHandler(true) })
+        present(alert, animated: true)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
+                 defaultText: String?, initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping (String?) -> Void) {
+        guard canShowAccountDialog(webView, frame: frame) else { completionHandler(nil); return }
+        let alert = UIAlertController(title: "KINTO", message: String(prompt.prefix(2000)), preferredStyle: .alert)
+        alert.addTextField { $0.text = defaultText.map { String($0.prefix(1000)) } }
+        alert.addAction(UIAlertAction(title: "إلغاء", style: .cancel) { _ in completionHandler(nil) })
+        alert.addAction(UIAlertAction(title: "تأكيد", style: .default) { [weak alert] _ in
+            completionHandler(alert?.textFields?.first?.text)
+        })
+        present(alert, animated: true)
+    }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard case .account = mode, message.name == "kintoSupportTap",
