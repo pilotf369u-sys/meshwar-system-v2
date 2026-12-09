@@ -149,7 +149,7 @@ function shippingTableRates(control,companyId){
 }
 function shippingRateOptions(control,companyId,selectedRateId){
   const rates=shippingTableRates(control,companyId);
-  const placeholder=rates.length?'اختر التعرفة':companyId?'لا توجد تعرفة فعالة':'اختر شركة الشحن أولاً';
+  const placeholder=rates.length?'التعرفة':companyId?'بلا تعرفة':'الشركة أولاً';
   return `<option value="" disabled ${rates.some(rate=>String(rate.id)===selectedRateId)?'':'selected'}>${placeholder}</option>`+
     rates.map(rate=>{
       const scope=[rate.destination_country,rate.governorate,rate.area].filter(value=>value&&value!=='*').join(' / ')||'كل المناطق';
@@ -166,10 +166,12 @@ function shippingTableControl(control,id){
     const companyId=String(x.company_id);
     return `<option value="${html(companyId)}" ${companyId===selected?'selected':''}>${html(x.company_name)}</option>`;
   }).join('');
-  const selectClass='min-w-0 w-full rounded-lg border border-sky-400/25 bg-slate-900 px-2 py-1.5 text-[10px] font-black text-sky-100';
+  const selectClass='min-w-0 w-full rounded-lg border border-sky-400/25 bg-slate-900 px-1 py-1.5 text-[10px] font-black text-sky-100';
   return `<div data-vendor-shipping-editor="${html(id)}" data-version="${html(control?.shipping_version??0)}" class="mx-auto flex w-full max-w-[152px] flex-col gap-1.5 rounded-xl border border-sky-400/25 bg-sky-500/5 p-2">
-    <select data-role="company" aria-label="شركة الشحن" onchange="vendorTableShippingChanged('${html(id)}')" class="${selectClass}"><option value="" disabled ${options.some(x=>String(x.company_id)===selected)?'':'selected'}>${options.length?'اختر شركة الشحن':'لا توجد شركات فعالة'}</option>${rows}</select>
-    <select data-role="rate" aria-label="تعرفة الشحن" onchange="vendorTableRateChanged('${html(id)}')" class="${selectClass}" ${shippingTableRates(control,selected).length?'':'disabled'}>${shippingRateOptions(control,selected,selectedRate)}</select>
+    <div class="grid grid-cols-2 gap-1" dir="rtl">
+      <select data-role="company" aria-label="شركة الشحن" onchange="vendorTableShippingChanged('${html(id)}')" class="${selectClass}"><option value="" disabled ${options.some(x=>String(x.company_id)===selected)?'':'selected'}>${options.length?'الشركة':'بلا شركات'}</option>${rows}</select>
+      <select data-role="rate" aria-label="تعرفة الشحن" onchange="vendorTableRateChanged('${html(id)}')" class="${selectClass}" ${shippingTableRates(control,selected).length?'':'disabled'}>${shippingRateOptions(control,selected,selectedRate)}</select>
+    </div>
     <div class="flex items-center gap-1"><input aria-label="تكلفة التوصيل" data-role="fee" type="number" min="0" step="0.01" value="${html(fee)}" ${free?'disabled':''} class="min-w-0 flex-1 rounded-md border border-white/10 bg-slate-950 px-1.5 py-1 text-[10px] text-white"><span data-role="currency" class="text-[9px] font-black text-amber-200">${html(currency)}</span></div>
     <div class="flex items-center justify-between gap-1"><label class="flex items-center gap-1 text-[9px] font-bold text-emerald-200"><input data-role="free" type="checkbox" ${free?'checked':''} onchange="vendorTableFreeShippingChanged('${html(id)}')"> مجاني</label><button type="button" onclick="saveVendorTableShipping('${html(id)}')" class="rounded-md bg-sky-600 px-2 py-1 text-[9px] font-black text-white">${assigned?'تحديث':'اعتماد'}</button></div>
   </div>`;
