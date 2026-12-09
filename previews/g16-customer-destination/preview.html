@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KINTO | معاينة تعليمات التحويل</title>
+<link rel="stylesheet" href="/css/customer-navigation-drawer-v156.css">
+<link rel="stylesheet" href="/css/customer-mobile-commerce-v178.css">
+<link rel="stylesheet" href="/css/kinto-g16-destination-v1.css">
+<body>
+<header class="kinto-customer-header"><h1>حساب KINTO التجريبي</h1><div class="customer-header-actions"></div></header>
+<div class="address-section"><label for="userAddress">عنوان الحساب التجريبي</label><input id="userAddress"></div>
+<p>بيانات اصطناعية محلية. لا يمكن تنفيذ تحويل من هذه المعاينة. تخزين الصور والبريد محليان لهذا الاختبار.</p>
+<nav><a href="/customer">معاينة العميل</a> · <a href="/admin">معاينة الأدمن</a> · <a href="/guest">ضيف</a></nav>
+<section id="g16PaymentMethods" hidden><div id="g16List"></div></section>
+<section id="testInbox" hidden><button type="button" id="getOtp">عرض رمز البريد التجريبي</button><output id="otp"></output></section>
+<script>
+const role='__ROLE__',token='__TOKEN__';
+const fixtures={functions:{async invoke(_name,{body}){
+ const response=await fetch(_name==='kinto-g16-customer-card-images-v2'?'/api/image':'/api',{method:'POST',body:JSON.stringify(body)});
+ return response.ok?{data:await response.json()}:{error:{context:response}};
+}},async rpc(name){
+ if(name!=='get_site_settings')throw Error('Unexpected');
+ return {data:{brand_logo_url:'/fixture-logo.svg'}};
+}};
+window.KintoAdminSessionV147={read:()=>role==='admin'?{token}:null};
+window.KintoCustomerSessionV150={read:()=>role==='customer'&&token?{token}:null};
+window.ensureCustomerSupabase=window.ensureCustomerPortalSupabase=async()=>fixtures;
+if(role==='admin'){
+ document.querySelector('#g16PaymentMethods').hidden=false;
+ document.querySelector('#testInbox').hidden=false;
+ document.querySelector('#getOtp').onclick=async()=>{document.querySelector('#otp').textContent=await (await fetch('/security-mail')).text()};
+}
+</script>
+<script defer src="/js/kinto-card-image-prepare-v1.js"></script>
+<script defer src="/js/kinto-g16-card-api-v1.js"></script>
+<script defer src="/js/kinto-g16-admin-card-image-panel-v1.js"></script>
+<script defer src="/js/customer-navigation-drawer-v156.js"></script>
+<script defer src="/js/kinto-g16-destination-ui-v1.js" data-role="__ROLE__"></script>
+</body></html>

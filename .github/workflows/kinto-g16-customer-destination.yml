@@ -1,0 +1,35 @@
+name: KINTO customer transfer destination isolation
+on:
+  pull_request:
+    paths:
+      - 'dashboard.html'
+      - 'admin-dashboard.html'
+      - 'js/kinto-g16-*.js'
+      - 'js/kinto-card-image-prepare-v1.js'
+      - 'supabase/functions/kinto-transfer-destination-v1/**'
+      - 'supabase/functions/kinto-g16-customer-card-images-v2/**'
+      - 'supabase/functions/_shared/kinto-g16-*'
+      - 'sql/kinto-g16-transfer-*.review.sql'
+      - 'previews/g16-customer-destination/**'
+      - 'tests/**/kinto-g16-*'
+      - '.github/workflows/kinto-g16-customer-destination.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.55.0-noble
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: node --test tests/kinto-g16-destination.test.cjs tests/kinto-g16-destination-isolation.test.cjs tests/admin-payment-mode-save.test.mjs
+      - run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - run: npx playwright test tests/e2e/kinto-g16-customer-destination.spec.cjs --project=chromium

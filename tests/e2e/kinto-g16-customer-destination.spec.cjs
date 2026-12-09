@@ -1,0 +1,114 @@
+const {test,expect}=require('@playwright/test');
+test.describe.configure({mode:'serial'});
+let preview;
+test.beforeAll(async()=>{preview=await (await import('../../previews/g16-customer-destination/server.mjs')).startPreview()});
+test.afterAll(async()=>{if(preview)await new Promise(resolve=>preview.server.close(resolve))});
+test('optional customer view on mobile and desktop with no polling or retained card',async({page,context})=>{
+ await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:preview.origin});
+ await page.goto(preview.origin+'/guest');
+ await expect(page.getByRole('button',{name:'تعليمات التحويل'})).toHaveCount(0);
+ await page.goto(preview.origin+'/customer');
+ await page.getByRole('button',{name:'قائمة',exact:true}).click();
+ expect(preview.state.reads).toBe(0);
+ await page.setViewportSize({width:360,height:680});
+ await page.getByRole('button',{name:'تعليمات التحويل'}).click();
+ await expect(page.getByText(/واتساب أو الدردشة/)).toBeVisible();
+ await expect(page.getByAltText('صورة بطاقة التحويل المعتمدة')).toHaveJSProperty('naturalWidth',180);
+ await expect(page.getByAltText('شعار KINTO الرسمي')).toBeVisible();
+ await page.getByRole('button',{name:'نسخ رقم التحويل'}).click();
+ expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe('TEST-1');
+ await expect(page.getByRole('dialog')).toBeVisible();
+ expect(await page.getByRole('dialog').evaluate(node=>node.scrollWidth<=node.clientWidth)).toBe(true);
+ await page.getByRole('button',{name:'إغلاق',exact:true}).click();
+ await expect(page.getByText('مستفيد اختبار 1')).toHaveCount(0);
+ expect(preview.state.reads).toBe(2);
+ await page.setViewportSize({width:1280,height:780});
+ await page.getByRole('button',{name:'تعليمات التحويل'}).click();
+ await expect(page.getByLabel('رقم التحويل')).toHaveValue('TEST-1');
+});
+test('address row is split equally with no change to menu height or address behavior',async({page})=>{
+ for(const width of [360,1280]){
+  await page.setViewportSize({width,height:760});
+  await page.goto(preview.origin+'/guest');
+  await page.getByRole('button',{name:'قائمة',exact:true}).click();
+  const old=await page.getByRole('button',{name:'عنواني',exact:true}).boundingBox();
+  const oldHeight=await page.locator('#kintoCustomerDrawer .kinto-drawer-scroll').evaluate(node=>node.scrollHeight);
+  await page.goto(preview.origin+'/customer');
+  await page.getByRole('button',{name:'قائمة',exact:true}).click();
+  const address=page.getByRole('button',{name:'عنواني',exact:true});
+  const transfer=page.getByRole('button',{name:'تعليمات التحويل',exact:true});
+  await expect(transfer.locator('.fa-credit-card')).toHaveCSS('color','rgb(244, 212, 114)');
+  const a=await address.boundingBox(),b=await transfer.boundingBox();
+  expect(a.x).toBeGreaterThan(b.x);
+  expect(a.y).toBeCloseTo(b.y,0);
+  expect(a.width).toBeCloseTo(b.width,0);
+  expect(a.height).toBe(old.height);
+  expect(b.height).toBe(old.height);
+  expect(await page.locator('#kintoCustomerDrawer .kinto-drawer-scroll').evaluate(node=>node.scrollHeight)).toBe(oldHeight);
+  expect(await transfer.evaluate(node=>[
+   node.previousElementSibling?.dataset.navKey,node.nextElementSibling?.dataset.navKey,
+   Boolean(node.previousElementSibling?.previousElementSibling?.querySelector('[data-account-warehouse]'))
+  ])).toEqual(['#userAddress','#kintoPasswordOpen',true]);
+  await address.click();
+  await expect(page.locator('#userAddress')).toBeFocused();
+ }
+});
+test('admin activates second destination with OTP; reopening shows only the new card',async({page,context})=>{
+ const customer=await context.newPage();
+ await customer.goto(preview.origin+'/customer');
+ await customer.getByRole('button',{name:'قائمة',exact:true}).click();
+ await customer.getByRole('button',{name:'تعليمات التحويل'}).click();
+ await expect(customer.getByLabel('رقم التحويل')).toHaveValue('TEST-1');
+ await page.goto(preview.origin+'/admin');
+ await page.getByRole('button',{name:'عرض بطاقات التحويل وتحديثها'}).click();
+ const row=page.locator('article').filter({hasText:'TEST-2'});
+ await row.getByLabel(/أؤكد أن الصورة/).check();
+ await row.getByRole('button',{name:'طلب رمز اعتماد الوجهة'}).click();
+ await expect(row.getByLabel('رمز الحماية',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'عرض رمز البريد التجريبي'}).click();
+ await expect(page.locator("#otp")).toHaveText(/^\d{6}$/);
+ const code=await page.locator('#otp').textContent();
+ await row.getByLabel('رمز الحماية',{exact:true}).fill(code);
+ await row.getByRole('button',{name:'تأكيد اعتماد الوجهة'}).click();
+ await expect(row.getByText('الوجهة النشطة')).toBeVisible();
+ await customer.getByRole('button',{name:'إغلاق',exact:true}).click();
+ await customer.getByRole('button',{name:'تعليمات التحويل'}).click();
+ await expect(customer.getByLabel('رقم التحويل')).toHaveValue('TEST-2');
+ await customer.close();
+});
+test('admin add-on compresses a selected image and sends it through the OTP form',async({page})=>{
+ await page.goto(preview.origin+'/admin');
+ await page.getByRole('button',{name:'عرض بطاقات التحويل وتحديثها'}).click();
+ const row=page.locator('article').filter({hasText:'TEST-1'});
+ await row.getByRole('button',{name:'إضافة أو تغيير صورة البطاقة'}).click();
+ const source=await page.evaluate(()=>{
+  const canvas=document.createElement('canvas');canvas.width=1800;canvas.height=900;
+  const context=canvas.getContext('2d');context.fillStyle='green';context.fillRect(0,0,1800,900);
+  return canvas.toDataURL('image/png').split(',')[1];
+ });
+ await page.getByLabel('اختر صورة البطاقة').setInputFiles({name:'sample.png',mimeType:'image/png',buffer:Buffer.from(source,'base64')});
+ await expect(page.getByRole('button',{name:'حفظ الصورة — طلب رمز الحماية'})).toBeDisabled();
+ await page.getByRole('button',{name:'أضف حجبًا وأنشئ المعاينة النهائية'}).click();
+ const sanitized=page.getByAltText('المعاينة النهائية بعد الحجب');
+ await expect(sanitized).toHaveJSProperty('naturalWidth',1200);
+ await expect(page.getByRole('button',{name:'حفظ الصورة — طلب رمز الحماية'})).toBeDisabled();
+ const pixels=await sanitized.evaluate(img=>{
+  const can=document.createElement('canvas');can.width=img.naturalWidth;can.height=img.naturalHeight;
+  const ctx=can.getContext('2d');ctx.drawImage(img,0,0);
+  return [ctx.getImageData(20,20,1,1).data[1],ctx.getImageData(600,300,1,1).data[1]];
+ });
+ expect(pixels[0]).toBeLessThan(12);expect(pixels[1]).toBeGreaterThan(75);
+ await page.getByLabel(/راجعت الصورة النهائية/).check();
+ await page.getByRole('button',{name:'حفظ الصورة — طلب رمز الحماية'}).click();
+ const field=page.locator('#g16ImageCode');
+ await expect(field).toBeVisible();
+ await page.getByRole('button',{name:'عرض رمز البريد التجريبي'}).click();
+ await expect(page.locator('#otp')).toHaveText('456321');
+ await field.fill('456321');
+ await page.getByRole('button',{name:'تأكيد وحفظ صورة البطاقة'}).click();
+ await expect(page.locator('#g16ImageNotice')).toHaveText(/تم حفظ صورة البطاقة/);
+ const {webpDimensions}=await import('../../supabase/functions/_shared/kinto-g16-static-webp-v1.mjs');
+ const bytes=Buffer.from(preview.state.cards[0].image,'base64');
+ expect(bytes.length).toBeLessThanOrEqual(204800);
+ expect(webpDimensions(bytes)).toEqual({width:1200,height:600});
+});

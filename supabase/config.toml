@@ -12,3 +12,10 @@ verify_jwt = false
 
 [functions.kinto-world-staff-security-v1]
 verify_jwt = false
+
+# Isolated G16 add-ons verify existing KINTO sessions internally.
+[functions.kinto-g16-customer-card-images-v2]
+verify_jwt = false
+
+[functions.kinto-transfer-destination-v1]
+verify_jwt = false
