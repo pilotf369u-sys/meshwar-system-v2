@@ -20,6 +20,11 @@
     .handoff-contact,.handoff-address{margin-top:3px;font-size:.88em;overflow-wrap:anywhere}
     .handoff-header h2{margin:12px 0 4px}
     .handoff-header p{margin:0;font-size:.9em}
+    .handoff-totals .handoff-goods-total{
+      background:#f4db92;color:#20251d;font-size:1.16em;font-weight:900;
+      print-color-adjust:exact;-webkit-print-color-adjust:exact
+    }
+    .handoff-totals td.handoff-goods-total{font-size:1.25em}
   `;
   const runtime = () => window.MeshwarVendorRuntime;
   const session = () => window.MeshwarVendorV94?.session();
@@ -89,8 +94,8 @@
 
   function summary(items) {
     return `<p>الطلبات <strong>${items.length}</strong> · الطرود <strong>${items.reduce((sum, item) => sum + Number(item.parcels), 0)}</strong></p>
-      <div class="handoff-table"><table><thead><tr><th>العملة</th><th>إجمالي الطلبات</th><th>إجمالي الشحن</th><th>إجمالي التحصيل</th></tr></thead>
-      <tbody>${totals(items).map(row => `<tr><td>${esc(row.currency)}</td><td>${money.format(row.goods)}</td><td>${money.format(row.shipping)}</td><td>${money.format(row.goods + row.shipping)}</td></tr>`).join('')}</tbody></table></div>`;
+      <div class="handoff-table handoff-totals"><table><thead><tr><th>العملة</th><th class="handoff-goods-total">إجمالي الطلبات</th><th>إجمالي الشحن</th><th>إجمالي التحصيل</th></tr></thead>
+      <tbody>${totals(items).map(row => `<tr><td>${esc(row.currency)}</td><td class="handoff-goods-total">${money.format(row.goods)}</td><td>${money.format(row.shipping)}</td><td>${money.format(row.goods + row.shipping)}</td></tr>`).join('')}</tbody></table></div>`;
   }
 
   function logo(value, alt) {
