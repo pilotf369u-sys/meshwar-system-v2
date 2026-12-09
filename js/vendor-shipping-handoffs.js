@@ -25,8 +25,8 @@
     .handoff-lines{table-layout:fixed}
     .handoff-lines th,.handoff-lines td{overflow-wrap:anywhere}
     .handoff-lines .handoff-address-cell{text-align:start}
-    .handoff-order-check{display:inline-flex;align-items:center;gap:4px}
-    .handoff-order-check span{flex:none;width:9px;height:9px;box-sizing:border-box;border:1px solid #3d7b84}
+    .handoff-order-check{position:relative;padding-inline:12px;text-align:center}
+    .handoff-order-check span{position:absolute;left:0;top:50%;transform:translateY(-50%);width:9px;height:9px;box-sizing:border-box;border:1px solid #3d7b84}
     .handoff-table td.handoff-multiple-parcels{
       background:#e3f3f1;color:#163d38;font-weight:700;
       print-color-adjust:exact;-webkit-print-color-adjust:exact
