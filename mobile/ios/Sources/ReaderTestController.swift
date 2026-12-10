@@ -321,7 +321,9 @@ final class LiveRetailerProbeController: UIViewController, WKNavigationDelegate 
                 hasTL: /(?:₺|\\bTL\\b|\\bTRY\\b)/i.test(text),
                 hasUSD: /(?:\\$|\\bUSD\\b)/i.test(text),
                 hasEUR: /(?:€|\\bEUR\\b)/i.test(text),
-                title: (document.title || '').slice(0,120)
+                title: (document.title || '').slice(0,120),
+                countryPageText: location.pathname.includes('select-country') ? text.slice(0,1800) : '',
+                turkeyLinks: location.pathname.includes('select-country') ? Array.from(document.querySelectorAll('a')).filter(a => /türkiye|turkey|türkei/i.test(a.textContent || '')).map(a => ({text: (a.textContent || '').trim().slice(0,80), href: a.href.split('?')[0]})).slice(0,5) : []
               });
             })()
             """
