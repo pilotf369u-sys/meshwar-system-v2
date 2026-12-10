@@ -96,7 +96,7 @@
   }
 
   function orderTable(items, editable = false, contacts = null, printable = false) {
-    const widths = [editable && 5, 4, 11, 9, 9, 9, 8, editable ? 21 : 26, 4, 5, 5, 5, 5];
+    const widths = [editable && 5, 4, 11, 9, 9, 9, 8, editable ? 14 : 19, 4, 7, 7, 8, 5];
     const rows = items.map((item, index) => {
       const contact = contacts?.[item.order_id] || {};
       return `<tr>
@@ -118,7 +118,7 @@
       ${editable ? '<th scope="col">تحديد</th>' : ''}${contacts ? '<th scope="col">ت</th>' : ''}
       <th scope="col">رقم الطلب</th><th scope="col">اسم المستلم</th>${contacts ? '<th scope="col">الهاتف</th><th scope="col">الهاتف الاحتياطي</th>' : ''}
       <th scope="col">المحافظة / المدينة</th>${contacts ? '<th scope="col">العنوان</th>' : ''}
-      <th scope="col" class="handoff-parcels">الطرود</th><th scope="col" class="handoff-money">مبلغ الطلب المستحق</th><th scope="col" class="handoff-money">مبلغ الشحن المستحق</th><th scope="col" class="handoff-money">إجمالي الطلب</th><th scope="col" class="handoff-settlement-heading">توصيل مجاني أو خصم</th>
+      <th scope="col" class="handoff-parcels">الطرود</th><th scope="col" class="handoff-money">مبلغ الطلب المستحق</th><th scope="col" class="handoff-money">مبلغ الشحن المستحق</th><th scope="col" class="handoff-money">إجمالي الطلب</th><th scope="col" class="handoff-settlement-heading">توصيل مجاني</th>
       </tr></thead><tbody>${rows}</tbody></table></div>`;
   }
 
@@ -133,7 +133,7 @@
     return `<p>الطلبات <strong>${items.length}</strong> · الطرود <strong>${items.reduce((sum, item) => sum + Number(item.parcels), 0)}</strong></p>
       <div class="handoff-table handoff-totals"><table><thead><tr><th>العملة</th><th>إجمالي الطلبات</th><th>إجمالي الشحن</th><th>إجمالي التحصيل</th></tr></thead>
       <tbody>${grouped.map(row => `<tr><td>${esc(row.currency)}</td><td>${money.format(row.goods)}</td><td>${money.format(row.shipping)}</td><td>${money.format(row.goods + row.shipping)}</td></tr>`).join('')}</tbody></table></div>
-      <div class="handoff-table handoff-totals"><table><thead><tr><th>العملة</th><th>إجمالي الطلبات − توصيل مجاني أو خصم</th><th class="handoff-settlement-result">نتيجة التسوية</th></tr></thead>
+      <div class="handoff-table handoff-totals"><table><thead><tr><th>العملة</th><th>إجمالي الطلبات − توصيل مجاني</th><th class="handoff-settlement-result">نتيجة التسوية</th></tr></thead>
       <tbody>${settlement}</tbody></table></div>`;
   }
 
