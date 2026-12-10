@@ -338,8 +338,8 @@ final class LiveRetailerProbeController: UIViewController, WKNavigationDelegate 
                         "hasTitle": !(item["title"] as? String ?? "").isEmpty,
                         "validated": CapturedProduct.validate(raw, expectedURL: current.absoluteString,
                           currentURL: webView.url?.absoluteString ?? "", source: "trendyol") != nil]
-                    let data = (try? JSONSerialization.data(withJSONObject: summary)) ?? Data()
-                    self.finish(info + "\\n" + (String(data: data, encoding: .utf8) ?? "{}"))
+                    let resultData = (try? JSONSerialization.data(withJSONObject: summary)) ?? Data()
+                    self.finish(info + "\\n" + (String(data: resultData, encoding: .utf8) ?? "{}"))
                 }
             }
         }
