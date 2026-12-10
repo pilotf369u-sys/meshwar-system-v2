@@ -288,3 +288,70 @@ final class ReaderTestController: UIViewController, WKNavigationDelegate {
 }
 
 #endif
+
+#if !KINTO_DISTRIBUTION_CANDIDATE
+// Read-only simulator diagnostic. No account, cart, purchase, or KINTO backend.
+final class LiveRetailerProbeController: UIViewController, WKNavigationDelegate {
+    private var browser: WKWebView!
+    private var done = false
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: config)
+        view.addSubview(browser)
+        browser.navigationDelegate = self
+        browser.load(URLRequest(url: URL(string: "https://www.trendyol.com/calvoro/yuksek-kaymaz-kaucuk-taban-fermuarli-ici-kurklu-su-gecirmez-kislik-kadin-bot-p-1194096430")!))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 50) { self.finish("TIMEOUT") }
+    }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
+            guard !self.done, let current = webView.url,
+                  current.scheme == "https", let host = current.host,
+                  host == "trendyol.com" || host.hasSuffix(".trendyol.com"),
+                  let path = Bundle.main.path(forResource: "product-reader", ofType: "js"),
+                  let reader = try? String(contentsOfFile: path, encoding: .utf8)
+            else { self.finish("UNEXPECTED_DESTINATION"); return }
+            let diagnostic = """
+            (() => {
+              const text = document.body?.innerText || '';
+              return JSON.stringify({
+                url: location.origin + location.pathname,
+                language: document.documentElement.lang || '',
+                hasTL: /(?:₺|\\bTL\\b|\\bTRY\\b)/i.test(text),
+                hasUSD: /(?:\\$|\\bUSD\\b)/i.test(text),
+                hasEUR: /(?:€|\\bEUR\\b)/i.test(text),
+                title: (document.title || '').slice(0,120)
+              });
+            })()
+            """
+            webView.evaluateJavaScript(diagnostic) { value, error in
+                guard error == nil, let info = value as? String else { self.finish("DIAGNOSTIC_ERROR"); return }
+                webView.evaluateJavaScript(reader) { result, readerError in
+                    guard readerError == nil, let raw = result as? String,
+                          let data = raw.data(using: .utf8),
+                          let item = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+                    else { self.finish(info + "\\nREADER_ERROR"); return }
+                    let summary: [String: Any] = ["readerError": item["error"] as? String ?? "",
+                        "warning": item["warning"] as? String ?? "",
+                        "hasPrice": (item["price"] as? NSNumber) != nil,
+                        "hasTitle": !(item["title"] as? String ?? "").isEmpty,
+                        "validated": CapturedProduct.validate(raw, expectedURL: current.absoluteString,
+                          currentURL: webView.url?.absoluteString ?? "", source: "trendyol") != nil]
+                    let data = (try? JSONSerialization.data(withJSONObject: summary)) ?? Data()
+                    self.finish(info + "\\n" + (String(data: data, encoding: .utf8) ?? "{}"))
+                }
+            }
+        }
+    }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        finish("NAVIGATION_FAILED: " + String((error as NSError).code))
+    }
+    private func finish(_ result: String) {
+        guard !done else { return }
+        done = true
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        try? result.write(to: dir.appendingPathComponent("live-retailer-result.txt"), atomically: true, encoding: .utf8)
+    }
+}
+#endif
