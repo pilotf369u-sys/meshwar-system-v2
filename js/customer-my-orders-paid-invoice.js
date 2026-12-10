@@ -1,4 +1,4 @@
-/* Customer My Orders: reuse the shared invoice only after session-scoped KP proof. */
+/* Customer My Orders: open the saved invoice and apply session-scoped KP proof when available. */
 (()=>{
 'use strict';
 async function paidOrder(order){
@@ -14,37 +14,20 @@ async function paidOrder(order){
     if(page>=Math.max(1,Number(data?.pages)||1))return null;
   }
 }
-function removeOld(box){
-  box.querySelectorAll('.kinto-v94-invoice-actions,.kinto-v93-invoice-btn,.kinto-v94-invoice-btn').forEach(b=>b.remove());
-}
-const base=window.openCustomerOrderDetails;
-let request=0;
-if(typeof base==='function')window.openCustomerOrderDetails=async function(index,...args){
-  const mine=++request;
-  const result=await base.call(this,index,...args);
-  const order=typeof currentCustomerOrdersGlobal!=='undefined'?currentCustomerOrdersGlobal[index]:null;
-  const box=document.getElementById('customerOrderDetailsContent');
-  if(!order||!box||mine!==request)return result;
-  delete box.dataset.customerPaidInvoice;
-  try{
-    const invoice=await paidOrder(order);
-    if(!invoice||mine!==request||document.getElementById('customerOrderDetailsModal')?.style.display==='none')return result;
-    box.dataset.customerPaidInvoice=String(order.id);
-    removeOld(box);
-    const button=document.createElement('button');
-    button.type='button';button.dataset.customerElectronicInvoice='true';
-    button.className='btn-details';
-    button.textContent='عرض / طباعة الفاتورة الإلكترونية';
-    button.style.cssText='display:block;width:100%;margin-top:12px;padding:12px';
-    button.onclick=()=>{
-      const popup=window.open('','_blank','width=1000,height=800');
-      if(!popup)return alert('يرجى السماح بالنوافذ المنبثقة لعرض الفاتورة.');
-      void window.KintoBundleV93.printInvoice(invoice,{canonicalOnly:true,invoiceWindow:popup});
-    };
-    box.appendChild(button);
-  }catch(error){console.warn('Customer paid invoice proof unavailable',error)}
-  return result;
+window.openCustomerOrderInvoice=function(index){
+  const order=currentCustomerOrdersGlobal[index];
+  if(!order)return;
+  const invoiceOrder={...order,_kintoCustomerLoaded:true,_kintoCustomer:currentCustomerCloud||null};
+  return window.KintoBundleV93.printInvoice(invoiceOrder,{
+    canonicalOnly:true,
+    async prepareOrder(savedOrder){
+      try{
+        return await paidOrder(savedOrder)||savedOrder;
+      }catch(error){
+        console.warn('Customer paid invoice proof unavailable',error);
+        return savedOrder;
+      }
+    }
+  });
 };
-const box=document.getElementById('customerOrderDetailsContent');
-if(box)new MutationObserver(()=>{if(box.dataset.customerPaidInvoice)removeOld(box)}).observe(box,{childList:true,subtree:true});
 })();
