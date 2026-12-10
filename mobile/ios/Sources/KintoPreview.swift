@@ -257,7 +257,11 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 UIBarButtonItem(title: "KINTO", style: .plain, target: self, action: #selector(close)),
                 UIBarButtonItem(title: "السابق", style: .plain, target: self, action: #selector(goBackInRetailer))
             ]
-            navigationItem.rightBarButtonItem = UIBarButtonItem(title: "مراجعة المنتج", style: .plain, target: self, action: #selector(reviewProduct))
+            // Global-store ordering is deferred until live retailer pricing is verified.
+            // Browsing remains isolated from the customer's KINTO session.
+            let browsingOnly = UIBarButtonItem(title: "التصفح فقط", style: .plain, target: nil, action: nil)
+            browsingOnly.isEnabled = false
+            navigationItem.rightBarButtonItem = browsingOnly
 #if !KINTO_DISTRIBUTION_CANDIDATE
             if nativeHandoffFixture {
                 browser.loadHTMLString("<html><body>synthetic retailer</body></html>", baseURL: url)
