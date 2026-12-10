@@ -1,0 +1,14 @@
+.kinto-storefront-ads[hidden]{display:none}
+.kinto-storefront-ads{margin:0 0 12px}
+.kinto-storefront-ad-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:8px}
+.kinto-storefront-ad{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 10px;border:1px solid #b99b514d;border-radius:14px;background:#114238;color:#fff3d8;min-height:58px}
+.kinto-storefront-ad img{width:54px;height:46px;object-fit:cover;border-radius:8px;background:#082e27}
+.kinto-storefront-ad-copy{grid-column:2;min-width:0}
+.kinto-storefront-ad:not(:has(img:not([hidden]))){grid-template-columns:0 minmax(0,1fr) auto;}
+.kinto-storefront-ad:not(:has(img:not([hidden]))) .kinto-storefront-ad-copy{margin-inline-start:-5px}
+.kinto-storefront-ad strong,.kinto-storefront-ad p{overflow-wrap:anywhere;margin:0}
+.kinto-storefront-ad strong{display:block;font-size:13px;color:#ffe398}
+.kinto-storefront-ad p{font-size:12px;color:#f3e8cc;line-height:1.45}
+.kinto-storefront-ad a{border:1px solid #d2b05166;border-radius:8px;color:#ffde82;padding:5px 8px;font-size:11px;white-space:nowrap}
+.kinto-storefront-ad a:focus-visible{outline:2px solid #ffde82;outline-offset:2px}
+@media(max-width:380px){.kinto-storefront-ad{gap:7px;padding-inline:7px}.kinto-storefront-ad img{width:42px;height:42px}}

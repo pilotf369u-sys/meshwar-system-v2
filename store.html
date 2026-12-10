@@ -40,6 +40,7 @@
     @media(max-width:640px){#mwGlobalStoreSearch{padding:9px;border-radius:12px}#mwGlobalStoreSearch button{padding:10px 11px}#mwGlobalStoreSearch input{font-size:13px}#mwCategoryShell{border-radius:12px;padding:8px;margin-inline:-2px}#mwCategoryShell button{font-size:13px;padding:8px 12px}}
   </style>
 <style id="kintoCampaignStorePromoV406">#kintoStoreCampaignPromo{position:relative;overflow:hidden;margin:10px 0 0;padding:8px 12px;border:1px solid rgba(244,196,72,.62);border-radius:11px;background:linear-gradient(110deg,#092d24,#15503c,#092d24);color:#ffe28a;font-size:12px;font-weight:900;text-align:center;box-shadow:0 5px 16px rgba(0,0,0,.16)}#kintoStoreCampaignPromo:after{content:"";position:absolute;inset:-35% auto -35% -35%;width:22%;transform:skewX(-18deg);background:linear-gradient(90deg,transparent,rgba(255,230,143,.4),transparent);animation:kintoStoreCampaignShineV406 3.4s ease-in-out infinite;pointer-events:none}@keyframes kintoStoreCampaignShineV406{0%,60%{left:-35%}100%{left:125%}}@media(prefers-reduced-motion:reduce){#kintoStoreCampaignPromo:after{animation:none}}</style>    <link rel="stylesheet" href="css/kinto-payment-p5.css?v=20261020-store-accordion-v1">
+<link rel="stylesheet" href="css/kinto-storefront-ads.css?v=20261210-v1">
 </head>
 <body>
   <main class="store-shell">
@@ -75,6 +76,9 @@
 
     <section id="localStoreProductsPanel">
       <div id="local-store-products-container">
+        <section id="kintoStorefrontAds" class="kinto-storefront-ads" aria-label="إعلانات المتجر" hidden>
+          <div class="kinto-storefront-ad-list"></div>
+        </section>
         <div id="mwGlobalStoreSearch">
           <div class="mw-global-search-row"><input id="mwGlobalStoreSearchInput" type="search" autocomplete="off" inputmode="search" placeholder="ابحث باسم المنتج أو امسح الباركود"><button id="mwGlobalStoreSearchBtn" type="button">بحث</button></div>
           <div id="mwGlobalStoreSearchStatus">البحث شامل جميع أقسام هذا المتجر.</div>
@@ -260,6 +264,7 @@ schedule();
 #localStoreProductsGrid .local-v3-img{display:block!important;position:relative!important;z-index:2!important;width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important;margin:0!important;padding:0!important;object-fit:contain!important;object-position:center!important;background:transparent!important;filter:none!important;transform:none!important}
 </style>
 <script defer src="js/kinto-floating-support-v1.js?v=20261030-v3-product-dialog"></script>
+<script defer src="js/kinto-storefront-ads.js?v=20261210-v1"></script>
 </body>
 </html>
 
