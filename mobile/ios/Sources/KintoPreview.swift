@@ -10,7 +10,9 @@ final class KintoAppDelegate: UIResponder, UIApplicationDelegate {
                      didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         let window = UIWindow(frame: UIScreen.main.bounds)
 #if !KINTO_DISTRIBUTION_CANDIDATE
-        if ProcessInfo.processInfo.arguments.contains("--isolation-test") {
+        if ProcessInfo.processInfo.arguments.contains("--live-retailer-test") {
+            window.rootViewController = LiveRetailerProbeController()
+        } else if ProcessInfo.processInfo.arguments.contains("--isolation-test") {
             window.rootViewController = IsolationTestController()
         } else if ProcessInfo.processInfo.arguments.contains("--invoice-test") {
             window.rootViewController = UINavigationController(rootViewController: BrowserController(mode: .invoiceFixture))
