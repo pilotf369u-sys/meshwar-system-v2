@@ -32,9 +32,12 @@
       print-color-adjust:exact;-webkit-print-color-adjust:exact
     }
     .handoff-print-footer{break-inside:avoid}
-    .handoff-share-dialog{width:min(420px,calc(100% - 24px));padding:16px;background:#102f28;color:#fff0ca;border:1px solid #b8a573;border-radius:12px}
-    .handoff-share-dialog::backdrop{background:#0008}
-    .handoff-share-dialog textarea{width:100%;resize:vertical;margin:10px 0;background:#fff;color:#162821;padding:8px}
+    .handoff-lines .handoff-phone,.handoff-lines .handoff-money,.handoff-lines .handoff-parcels{
+      font-size:10px;line-height:1.3;overflow-wrap:normal
+    }
+    .handoff-lines .handoff-phone{white-space:nowrap}
+    .handoff-row-total{font-weight:800}
+    .handoff-lines td[dir=ltr]{font-variant-numeric:tabular-nums}
     .handoff-totals .handoff-goods-total{
       background:#f4db92;color:#20251d;font-size:1.16em;font-weight:900;
       print-color-adjust:exact;-webkit-print-color-adjust:exact
@@ -85,20 +88,27 @@
     return [...groups.values()];
   }
 
+  function orderTotal(item) {
+    const amounts = totals([item]).map(row => ({amount: row.goods + row.shipping, currency: row.currency}));
+    const payable = amounts.filter(entry => entry.amount !== 0);
+    return (payable.length ? payable : amounts.slice(0, 1)).map(amountText).join(' + ');
+  }
+
   function orderTable(items, editable = false, contacts = null, printable = false) {
-    const widths = [editable && 5, 4, 11, 9, 9, 9, 8, editable ? 21 : 26, 4, 10, 10];
+    const widths = [editable && 5, 4, 11, 9, 9, 9, 8, editable ? 21 : 26, 4, 6.5, 6.5, 7];
     const rows = items.map((item, index) => {
       const contact = contacts?.[item.order_id] || {};
       return `<tr>
         ${editable ? `<td><input type="checkbox" data-order="${esc(item.order_id)}" aria-label="تحديد الطلب ${esc(item.order_code)}" ${selected.has(item.order_id) ? 'checked' : ''}></td>` : ''}
         ${contacts ? `<td>${index + 1}</td>` : ''}
         <td dir="ltr">${printable ? `<div class="handoff-order-check"><span aria-hidden="true"></span>${esc(item.order_code)}</div>` : esc(item.order_code)}</td><td>${esc(item.recipient)}</td>
-        ${contacts ? `<td dir="ltr">${esc(contact.phone || '—')}</td>
-          <td dir="ltr">${esc(contact.secondary_phone !== contact.phone ? contact.secondary_phone || '—' : '—')}</td>` : ''}
+        ${contacts ? `<td dir="ltr" class="handoff-phone">${esc(contact.phone || '—')}</td>
+          <td dir="ltr" class="handoff-phone">${esc(contact.secondary_phone !== contact.phone ? contact.secondary_phone || '—' : '—')}</td>` : ''}
         <td>${esc(item.location)}</td>
         ${contacts ? `<td class="handoff-address-cell">${esc(contact.address || '—')}</td>` : ''}
-        <td${Number(item.parcels) > 1 ? ' class="handoff-multiple-parcels"' : ''}>${item.parcels}</td><td dir="ltr">${esc(amountText(item.goods))}</td>
-        <td dir="ltr">${esc(shippingText(item))}</td>
+        <td class="handoff-parcels${Number(item.parcels) > 1 ? ' handoff-multiple-parcels' : ''}">${item.parcels}</td><td dir="ltr" class="handoff-money">${esc(amountText(item.goods))}</td>
+        <td dir="ltr" class="handoff-money">${esc(shippingText(item))}</td>
+        <td dir="ltr" class="handoff-money handoff-row-total">${esc(orderTotal(item))}</td>
       </tr>`;
     }).join('');
     const columns = contacts ? `<colgroup>${widths.filter(Boolean).map(width => `<col style="width:${width}%">`).join('')}</colgroup>` : '';
@@ -106,7 +116,7 @@
       ${editable ? '<th scope="col">تحديد</th>' : ''}${contacts ? '<th scope="col">ت</th>' : ''}
       <th scope="col">رقم الطلب</th><th scope="col">اسم المستلم</th>${contacts ? '<th scope="col">الهاتف</th><th scope="col">الهاتف الاحتياطي</th>' : ''}
       <th scope="col">المحافظة / المدينة</th>${contacts ? '<th scope="col">العنوان</th>' : ''}
-      <th scope="col">الطرود</th><th scope="col">مبلغ الطلب المستحق</th><th scope="col">مبلغ الشحن المستحق</th>
+      <th scope="col" class="handoff-parcels">الطرود</th><th scope="col" class="handoff-money">مبلغ الطلب المستحق</th><th scope="col" class="handoff-money">مبلغ الشحن المستحق</th><th scope="col" class="handoff-money">إجمالي الطلب</th>
       </tr></thead><tbody>${rows}</tbody></table></div>`;
   }
 
@@ -147,82 +157,165 @@
       `<div class="handoff-print-footer">${summary(batch.items)}${signature}</div>`;
   }
 
+  const printStyles = `${documentStyles}
+    @page{size:A4 landscape;margin:9mm}body{font:12px Arial,sans-serif;color:#162821;margin:0}
+    table{width:100%;border-collapse:collapse;margin:9px 0}th,td{border:1px solid #a0aaa7;padding:4px 5px;text-align:center}
+    th{background:#e9efed}tr{break-inside:avoid}thead{display:table-header-group}.handoff-signature{margin-top:16px}`;
+
+  function printableDocument(batch, capture = false) {
+    const pageStyle = capture ? '.handoff-sheet{box-sizing:border-box;width:1122px;height:794px;padding:34px;background:#fff;display:flow-root}' : '';
+    return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف تسليم ${esc(batch.number)}</title>
+      <style>${printStyles}${pageStyle}</style></head>
+      <body><main class="handoff-sheet">${documentBody(batch, true)}</main></body></html>`;
+  }
+
+  async function waitForImages(doc) {
+    if (!doc.images.length) return;
+    let timeout;
+    await Promise.race([
+      Promise.allSettled(Array.from(doc.images, image => image.decode())),
+      new Promise(resolve => { timeout = setTimeout(resolve, 3000); })
+    ]);
+    clearTimeout(timeout);
+  }
+
   async function printBatch(batch) {
     const output = window.open('', '_blank');
     if (!output) throw new Error('اسمح بفتح نافذة الطباعة ثم حاول مجددًا.');
     output.opener = null;
     output.document.open();
-    output.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف تسليم ${esc(batch.number)}</title>
-      <style>${documentStyles}
-        @page{size:A4 landscape;margin:9mm}body{font:12px Arial,sans-serif;color:#162821;margin:0}
-        table{width:100%;border-collapse:collapse;margin:9px 0}th,td{border:1px solid #a0aaa7;padding:4px 5px;text-align:center}
-        th{background:#e9efed}tr{break-inside:avoid}thead{display:table-header-group}.handoff-signature{margin-top:16px}</style></head>
-      <body>${documentBody(batch, true)}</body></html>`);
+    output.document.write(printableDocument(batch));
     output.document.close();
-    const images = [...output.document.images];
-    if (images.length) {
-      let timeout;
-      await Promise.race([
-        Promise.allSettled(images.map(image => image.decode())),
-        new Promise(resolve => { timeout = setTimeout(resolve, 3000); })
-      ]);
-      clearTimeout(timeout);
-    }
+    await waitForImages(output.document);
     if (!output.closed) {
       output.focus();
       output.print();
     }
   }
 
-  function shareText(batch, title) {
-    const identity = batch.document?.identity || {};
-    const header = [title, batch.company_name, formatDate(batch.confirmed_at || batch.created_at),
-      identity.store_name, identity.store_phone && `هاتف المتجر: ${identity.store_phone}`].filter(Boolean).join(' · ');
-    const rows = batch.items.map((item, index) => {
-      const contact = batch.document?.contacts?.[item.order_id] || {};
-      const destination = [item.location, contact.address].filter(Boolean).join(' — ');
-      const phones = [contact.phone, contact.secondary_phone !== contact.phone && contact.secondary_phone].filter(Boolean).join(' / ');
-      return [`${index + 1}. ${item.order_code} — ${item.recipient}`, phones, destination,
-        `الطرود: ${item.parcels} | الطلب: ${amountText(item.goods)} | الشحن: ${shippingText(item)}`].filter(Boolean).join('\n');
+  let pdfTools, pdfState;
+
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = src;
+      script.onload = resolve;
+      script.onerror = () => { script.remove(); reject(new Error('تعذّر تحميل أداة PDF.')); };
+      document.head.append(script);
     });
-    const totalText = totals(batch.items).map(({currency, goods, shipping}) =>
-      `${currency} — الطلبات: ${money.format(goods)} | الشحن: ${money.format(shipping)} | التحصيل: ${money.format(goods + shipping)}`);
-    const parcels = batch.items.reduce((sum, item) => sum + Number(item.parcels), 0);
-    return [header, ...rows, `عدد الطلبات: ${batch.items.length} | الطرود: ${parcels}`, ...totalText].join('\n\n');
+  }
+
+  function loadPdfTools() {
+    pdfTools ||= Promise.all([
+      window.jspdf?.jsPDF ? null : loadScript('js/vendor/jspdf-4.2.1.umd.min.js'),
+      window.html2canvas ? null : loadScript('js/vendor/html2canvas-1.4.1.min.js')
+    ]).catch(error => {
+      pdfTools = null;
+      throw error;
+    });
+    return pdfTools;
+  }
+
+  async function makePdf(batch, valid) {
+    await loadPdfTools();
+    if (!valid()) return null;
+    const frame = document.createElement('iframe');
+    frame.tabIndex = -1;
+    frame.setAttribute('aria-hidden', 'true');
+    frame.style.cssText = 'position:fixed;left:-12000px;top:0;width:1122px;height:794px;border:0;pointer-events:none';
+    try {
+      await new Promise(resolve => {
+        frame.addEventListener('load', resolve, {once:true});
+        frame.srcdoc = printableDocument(batch, true);
+        document.body.append(frame);
+      });
+      const doc = frame.contentDocument;
+      await waitForImages(doc);
+      if (!valid()) return null;
+      const sheet = doc.querySelector('.handoff-sheet');
+      const body = sheet.querySelector('.handoff-lines tbody');
+      const footer = sheet.querySelector('.handoff-print-footer');
+      const rows = [...body.rows];
+      const bottom = sheet.getBoundingClientRect().bottom - 34;
+      body.replaceChildren();
+      footer.remove();
+      const pdf = new window.jspdf.jsPDF({orientation:'landscape', unit:'mm', format:'a4', compress:true});
+      pdf.setProperties({title: `كشف تسليم ${batch.number}`});
+      let pages = 0;
+      async function addPage() {
+        const canvas = await window.html2canvas(sheet, {scale:2, useCORS:true, imageTimeout:3000, logging:false});
+        if (!valid()) return false;
+        if (pages++) pdf.addPage();
+        pdf.addImage(canvas.toDataURL('image/jpeg', .94), 'JPEG', 0, 0, 297, 210);
+        return true;
+      }
+      for (const row of rows) {
+        body.append(row);
+        if (body.rows.length > 1 && row.getBoundingClientRect().bottom > bottom) {
+          row.remove();
+          if (!await addPage()) return null;
+          body.replaceChildren(row);
+        }
+      }
+      sheet.append(footer);
+      if (footer.getBoundingClientRect().bottom > bottom) {
+        const last = body.rows.length > 1 ? body.lastElementChild : null;
+        last?.remove();
+        footer.remove();
+        if (!await addPage()) return null;
+        if (last) body.replaceChildren(last);
+        else body.closest('.handoff-table').remove();
+        sheet.append(footer);
+      }
+      if (!await addPage()) return null;
+      const suffix = batch.confirmed_at ? '' : '-draft';
+      return new File([pdf.output('blob')], `KINTO-handoff-${batch.number}${suffix}.pdf`, {type:'application/pdf'});
+    } finally {
+      frame.remove();
+    }
+  }
+
+  function preparePdf(batch) {
+    if (!batch || pdfState?.batch === batch) return;
+    const token = session()?.token;
+    const state = {batch, pending:true, file:null};
+    pdfState = state;
+    const valid = () => draft === batch && session()?.token === token;
+    syncButtons();
+    void makePdf(batch, valid).then(file => {
+      state.file = file;
+    }).catch(error => {
+      console.warn('Handoff PDF generation failed', error);
+      if (valid()) panel.querySelector('[role="status"]').textContent = 'تعذّر تجهيز PDF. حاول مجددًا أو استخدم الطباعة.';
+    }).finally(() => {
+      state.pending = false;
+      if (!state.file && pdfState === state) pdfState = null;
+      if (panel) syncButtons();
+    });
   }
 
   async function shareBatch(batch) {
-    const title = `كشف تسليم ${batch.number}${batch.confirmed_at ? '' : ' · مسودة'}`;
-    const text = shareText(batch, title);
-    if (navigator.share) {
+    if (!session()?.token || session()?.token !== storeToken) return;
+    if (pdfState?.batch !== batch || !pdfState.file) {
+      preparePdf(batch);
+      return;
+    }
+    const file = pdfState.file;
+    if (navigator.share && navigator.canShare?.({files:[file]})) {
       try {
-        await navigator.share({title, text});
+        await navigator.share({title:`كشف تسليم ${batch.number}`, files:[file]});
         return;
       } catch (error) {
         if (error.name === 'AbortError') return;
       }
     }
-    const dialog = document.createElement('dialog');
-    dialog.className = 'handoff-share-dialog';
-    dialog.dir = 'rtl';
-    dialog.setAttribute('aria-label', 'مشاركة الكشف');
-    dialog.innerHTML = '<form method="dialog"><strong>مشاركة الكشف</strong><textarea rows="7" readonly aria-label="نص الكشف"></textarea><div class="handoff-actions"><button type="button" data-copy-share>نسخ الكشف</button><button>إغلاق</button></div><p role="status"></p></form>';
-    const field = dialog.querySelector('textarea');
-    field.value = text;
-    dialog.querySelector('[data-copy-share]').onclick = async () => {
-      try {
-        await navigator.clipboard.writeText(text);
-        dialog.close();
-        panel.querySelector('[role="status"]').textContent = 'تم نسخ الكشف.';
-      } catch {
-        field.focus();
-        field.select();
-        dialog.querySelector('[role="status"]').textContent = 'النص محدد الآن ويمكن نسخه يدويًا.';
-      }
-    };
-    dialog.addEventListener('close', () => dialog.remove(), {once: true});
-    panel.append(dialog);
-    dialog.showModal();
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = file.name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    panel.querySelector('[role="status"]').textContent = 'حُفظ ملف PDF ويمكن إرساله من التنزيلات.';
   }
 
   const action = (name, label, attributes = '') => `<button type="button" data-action="${name}" ${attributes}>${label}</button>`;
@@ -244,12 +337,12 @@
   }
 
   function renderDraft() {
-    if (draft.confirmed_at) return documentBody(draft) + `<div class="handoff-actions">${action('print', 'طباعة / PDF')}${action('share', 'مشاركة الكشف')}</div>`;
+    if (draft.confirmed_at) return documentBody(draft) + `<div class="handoff-actions">${action('print', 'طباعة / PDF')}${action('share', 'مشاركة PDF')}</div>`;
     const available = [...draft.items, ...data.ready.filter(item => item.company_id === draft.company_id)];
     return `${documentHeader(draft)}
       ${orderTable(available, true, draft.document?.contacts || {})}${summary(available.filter(item => selected.has(item.order_id)))}
       <div class="handoff-actions">${action('save', 'حفظ المسودة', 'data-selection-action')}${action('confirm', 'اعتماد التسليم', 'data-saved-action')}
-      ${action('print', 'طباعة / PDF', 'data-saved-action')}${action('share', 'مشاركة الكشف', 'data-saved-action')}${action('delete', 'حذف المسودة')}</div>`;
+      ${action('print', 'طباعة / PDF', 'data-saved-action')}${action('share', 'مشاركة PDF', 'data-saved-action')}${action('delete', 'حذف المسودة')}</div>`;
   }
 
   function render() {
@@ -258,12 +351,15 @@
     const body = panel.querySelector('[data-content]');
     body.innerHTML = draft ? renderDraft() : view === 'ready' ? renderReady() : renderList();
     syncButtons();
+    if (draft) preparePdf(draft);
   }
 
   function syncButtons() {
     const dirty = draft && (selected.size !== draft.items.length || draft.items.some(item => !selected.has(item.order_id)));
     panel.querySelectorAll('button').forEach(button => {
-      button.disabled = busy || (button.hasAttribute('data-selection-action') && !selected.size) ||
+      const preparing = button.dataset.action === 'share' && pdfState?.batch === draft && pdfState?.pending;
+      if (button.dataset.action === 'share') button.textContent = preparing ? 'جاري تجهيز PDF…' : 'مشاركة PDF';
+      button.disabled = busy || preparing || (button.hasAttribute('data-selection-action') && !selected.size) ||
         (button.hasAttribute('data-saved-action') && Boolean(dirty));
     });
   }
