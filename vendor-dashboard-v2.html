@@ -298,6 +298,10 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
       <div class="grid gap-4 xl:grid-cols-[1.45fr_.55fr]">
         <div class="glass rounded-3xl p-4 md:p-5">
           <div class="mb-4 flex flex-wrap items-center justify-between gap-2"><div><h2 class="vendor-text text-lg font-black">إدارة المنتجات والمخزون</h2><p class="vendor-muted text-xs text-slate-400">الوصف المختصر بحد أقصى 30 حرفًا.</p></div><button type="button" onclick="openProductModal()" class="rounded-xl bg-emerald-500 px-4 py-2 text-sm font-black transition hover:bg-emerald-400">+ منتج جديد</button></div>
+          <div class="mb-3 flex flex-wrap gap-2">
+            <button type="button" data-inventory-report="all" class="rounded-xl border border-white/20 px-3 py-2 text-xs font-black">كشف جميع المنتجات</button>
+            <button type="button" data-inventory-report="shortages" class="rounded-xl border border-amber-400/40 px-3 py-2 text-xs font-black text-amber-200">كشف النواقص</button>
+          </div>
           <div id="lowStockBanner" class="mb-3 hidden rounded-2xl border border-amber-400/20 bg-amber-500/10 p-3 text-sm font-bold text-amber-200"></div>
           <div class="vendor-table-wrap"><table class="vendor-compact-table text-sm"><thead class="border-b border-white/10 text-slate-400"><tr><th>المنتج</th><th>السعر</th><th>المخزون</th><th>الخيارات</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody id="productsBody"></tbody></table></div>
         </div>
@@ -347,7 +351,8 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
   </div>
 </div>
 
-<script src="js/local-store-pricing.js?v=iqd-thousand-v1"></script>
+<script src="js/local-store-pricing.js?v=20261210-inventory-report-pricing"></script>
+<script defer src="js/vendor-inventory-reports.js?v=20261210-v1"></script>
 <script type="module">
 const SUPABASE_URL='https://hsmmbloouskqdnptiiad.supabase.co';
 const SUPABASE_KEY='sb_publishable_6_IDhNRdtxboDuCfBeAulQ_RRrBqpFH';
