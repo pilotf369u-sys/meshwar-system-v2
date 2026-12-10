@@ -39,7 +39,29 @@
       local_currency:String(localCurrency||'IQD').toUpperCase()
     };
   }
-  window.MeshwarLocalPricing={ceilNumber,commissionFraction,customerPriceUSD,customerPriceLocal,discountPercent,pricingSnapshot};
+  function storefrontPriceIqd(product, store) {
+    const vendor = Number(product?.discount_price ?? product?.base_price);
+    if (!Number.isFinite(vendor) || vendor < 0) return null;
+    const rawRate = Number(store?.exchange_rate);
+    const rate = Number.isFinite(rawRate) && rawRate > 0 ? rawRate : 1;
+    const rawCommission = Number(store?.commission_rate);
+    const commission = Number.isFinite(rawCommission) && rawCommission >= 0 && rawCommission < 100
+      ? rawCommission : 10;
+    let options = product?.options;
+    if (typeof options === 'string') {
+      try { options = JSON.parse(options); } catch { options = null; }
+    }
+    const snapshot = options?.pricing;
+    if (snapshot?.pricing_version === 'iqd_ceil_250_v2' &&
+      Number(snapshot.vendor_price_usd) === vendor &&
+      Number(snapshot.commission_rate) === commission &&
+      Number(snapshot.exchange_rate) === rate &&
+      Number.isFinite(Number(snapshot.customer_price_local))) {
+      return ceilNumber(snapshot.customer_price_local);
+    }
+    return customerPriceLocal(vendor, store?.commission_rate, rate);
+  }
+  window.MeshwarLocalPricing={ceilNumber,commissionFraction,customerPriceUSD,customerPriceLocal,discountPercent,pricingSnapshot,storefrontPriceIqd};
 })();
 
 /* PUBLIC_SITE_SETTINGS_CMS_V3 */
