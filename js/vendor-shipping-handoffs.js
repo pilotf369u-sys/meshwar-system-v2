@@ -127,14 +127,15 @@
     const settlement=grouped.map(row => {
       const net=Number((row.goods-row.deduction).toFixed(4));
       const label=net<0?'مبلغ مستحق لشركة التوصيل':'صافي التسوية للتاجر';
-      return `<tr><td>${esc(row.currency)}</td><td dir="ltr">${money.format(row.goods)} − ${money.format(row.deduction)} = ${money.format(net)}</td>
+      return `<tr><td>${esc(row.currency)}</td><td dir="ltr">${money.format(row.goods)}</td><td dir="ltr">${money.format(row.deduction)}</td>
         <td class="handoff-settlement-result"><strong>${label}</strong> <bdi dir="ltr">${money.format(Math.abs(net))}</bdi></td></tr>`;
     }).join('');
     return `<p>الطلبات <strong>${items.length}</strong> · الطرود <strong>${items.reduce((sum, item) => sum + Number(item.parcels), 0)}</strong></p>
-      <div class="handoff-table handoff-totals"><table><thead><tr><th>العملة</th><th>إجمالي الطلبات</th><th>إجمالي شحن من العميل + توصيل المتجر</th><th>إجمالي التحصيل</th></tr></thead>
-      <tbody>${grouped.map(row => `<tr><td>${esc(row.currency)}</td><td>${money.format(row.goods)}</td><td><strong><bdi dir="ltr">${money.format(row.shipping + row.deduction)}</bdi></strong><br>
-        <bdi dir="ltr">${money.format(row.shipping)} + ${money.format(row.deduction)}</bdi></td><td>${money.format(row.goods + row.shipping)}</td></tr>`).join('')}</tbody></table></div>
-      <div class="handoff-table handoff-totals"><table><thead><tr><th>العملة</th><th>إجمالي الطلبات − توصيل مجاني</th><th class="handoff-settlement-result">نتيجة التسوية</th></tr></thead>
+      <div class="handoff-table handoff-totals"><table><thead><tr><th>العملة</th><th>إجمالي الطلبات</th><th>شحن العميل</th><th>توصيل المتجر</th><th>إجمالي الشحن</th><th>إجمالي التحصيل</th></tr></thead>
+      <tbody>${grouped.map(row => `<tr><td>${esc(row.currency)}</td><td>${money.format(row.goods)}</td>
+        <td>${money.format(row.shipping)}</td><td>${money.format(row.deduction)}</td>
+        <td><strong>${money.format(row.shipping + row.deduction)}</strong></td><td>${money.format(row.goods + row.shipping)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="handoff-table handoff-totals"><table><thead><tr><th>العملة</th><th>إجمالي الطلبات</th><th>التوصيل المجاني (يُطرح)</th><th class="handoff-settlement-result">نتيجة التسوية</th></tr></thead>
       <tbody>${settlement}</tbody></table></div>`;
   }
 
