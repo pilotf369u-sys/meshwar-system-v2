@@ -2,7 +2,7 @@ name: iOS public retailer diagnostic
 on:
   push:
     branches: [app/ios-live-retailer-diagnostic]
-    paths: [.github/workflows/ios-live-retailer-diagnostic.yml]
+    paths: [.github/workflows/ios-live-retailer-diagnostic.yml, mobile/ios/Sources/ReaderTestController.swift]
 jobs:
   probe:
     runs-on: macos-15
