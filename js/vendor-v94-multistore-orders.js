@@ -211,11 +211,52 @@ function vendorFreeShippingChanged(){const free=document.getElementById('vendorF
 async function saveVendorOrderShipping(){const panel=document.getElementById('vendorShippingControl'),select=document.getElementById('vendorShippingCompany'),option=shippingSelectedOption(),fee=document.getElementById('vendorShippingFee'),currency=document.getElementById('vendorShippingCurrency'),free=document.getElementById('vendorFreeShipping'),button=document.getElementById('vendorSaveShipping'),active=session();if(!panel||!active||!select?.value)return runtime.showNotice('اختر شركة شحن فعّالة أولاً.',true);const amount=free?.checked?0:Number(fee?.value),code=String(currency?.value||'').trim().toUpperCase();if(!Number.isFinite(amount)||amount<0)return runtime.showNotice('تكلفة التوصيل غير صالحة.',true);if(!/^[A-Z]{3,5}$/.test(code))return runtime.showNotice('رمز العملة غير صالح.',true);button.disabled=true;button.textContent='جاري الحفظ...';try{const{data,error}=await runtime.sb.rpc('vendor_update_order_shipping',{p_session_token:active.token,p_segment_id:panel.dataset.orderId,p_expected_version:Number(panel.dataset.version)||0,p_company_id:select.value,p_rate_id:option?.dataset.rateId||null,p_delivery_fee:amount,p_currency:code,p_free_shipping:Boolean(free?.checked)});if(error)throw error;shippingControlCache.set(String(panel.dataset.orderId),data);detailCache.clear();runtime.showNotice('تم تثبيت شركة الشحن والتكلفة في الطلب والفاتورة.');runtime.closeVendorOrderDetails();await loadSegmentOrders();await openDetails(panel.dataset.orderId)}catch(e){runtime.showNotice('تعذر حفظ الشحن: '+(e.message||e),true);button.disabled=false;button.textContent='حفظ الشحن'}}
 function actionButtons(o){return `<div class="flex flex-wrap gap-2"><button type="button" onclick="printShippingLabel('${html(o.id)}')" class="rounded-lg border border-sky-400/30 bg-sky-500/10 px-3 py-2 text-xs font-black text-sky-200">🖨️ طباعة الملصق</button><button type="button" onclick="openV94VendorOrderDetails('${html(o.id)}')" class="rounded-lg border border-violet-400/30 bg-violet-500/10 px-3 py-2 text-xs font-black text-violet-200">تفاصيل</button></div>`}
 
+function handoffDeductionEditor(order){
+  const deduction=order.goodsAmount?.handoff_deduction;
+  if(!deduction)return '';
+  return `<div class="vendor-handoff-deduction" data-handoff-deduction="${html(order.id)}">
+    <label><span>توصيل مجاني أو خصم</span>
+      <input type="number" min="0" max="999999999999.9999" step="0.0001" inputmode="decimal" dir="ltr"
+        value="${html(deduction.amount)}" placeholder="0" ${deduction.locked?'disabled':''}>
+    </label>
+    ${deduction.locked?'':`<button type="button" onclick="saveVendorHandoffDeduction(this)" aria-label="حفظ توصيل مجاني أو خصم" title="حفظ">✓</button>`}
+  </div>`;
+}
+
+async function saveVendorHandoffDeduction(button){
+  const editor=button.closest('[data-handoff-deduction]'),input=editor?.querySelector('input');
+  const order=runtime.getOrders().find(row=>String(row.id)===editor?.dataset.handoffDeduction);
+  const active=session();
+  if(!order?._v95OrderId||!active?.token||!input?.reportValidity())return;
+  button.disabled=true;
+  input.disabled=true;
+  try{
+    const {data,error}=await runtime.sb.rpc('vendor_handoff_deductions_v1',{
+      p_session_token:active.token,p_order_id:order._v95OrderId,p_amount:input.value||'0'
+    });
+    if(error)throw error;
+    if(session()?.token!==active.token)return;
+    const current=runtime.getOrders().find(row=>row.id===order.id);
+    if(current?.goodsAmount)current.goodsAmount.handoff_deduction=data;
+    input.value=data.amount??'';
+    runtime.showNotice('تم حفظ مبلغ التوصيل المجاني أو الخصم للكشف.');
+  }catch(error){
+    if(session()?.token===active.token)runtime.showNotice(
+      String(error.message).includes('HANDOFF_DEDUCTION_LOCKED')
+        ? 'هذا الطلب ضمن كشف معتمد.' : 'تعذّر حفظ مبلغ التوصيل المجاني أو الخصم.',true);
+  }finally{
+    button.disabled=false;
+    input.disabled=false;
+  }
+}
+
+window.saveVendorHandoffDeduction=saveVendorHandoffDeduction;
+
 function renderOrders(){
   const orders=runtime.getOrders();if(!orders.some(o=>o?._v94GlobalOrder))return runtime.nativeRenderVendorOrders();
   const body=document.getElementById('ordersBody');if(!body)return;runtime.updateVendorOrderCounters();
   const visible=orders.filter(runtime.vendorOrderMatchesFilter);
-  const markup=visible.map(o=>{const d=parse(o.details),list=Array.isArray(d.items)?d.items:[],first=list[0]||{},names=list.slice(0,2).map(x=>x.product_name).filter(Boolean).join('، ')+(list.length>2?` +${list.length-2}`:''),image=first.product_image||'',thumb=image?`<img src="${html(image)}" class="mx-auto h-14 w-14 rounded-xl border border-amber-400/20 bg-white/5 object-contain p-1">`:'---',productUrl=d.store_id&&first.product_id?`index.html?storeId=${encodeURIComponent(d.store_id)}&productId=${encodeURIComponent(first.product_id)}#localStoreProductsPanel`:'';return `<tr class="border-b border-white/5 align-middle" data-vendor-segment-id="${html(o._v95SegmentId||'')}" data-vendor-order-id="${html(o._v95OrderId||o.id)}" data-segment-updated-at="${html(o._v99SegmentUpdatedAt||'')}"><td data-label="الصورة">${thumb}</td><td data-label="رقم الطلب"><div class="font-bold">${html(o.order_code||String(o.id).slice(0,8))}</div><div class="vendor-muted text-xs text-slate-500">${new Date(o.created_at).toLocaleString('ar')}</div></td><td data-label="المنتج">${html(names||d.product_name||'---')}</td><td data-label="الكمية">${Number(d.quantity||0)}</td><td data-label="عدد الطرود"><span class="rounded-full border border-amber-400/20 bg-amber-500/10 px-2 py-1 text-xs font-black text-amber-200">1</span></td><td data-label="المحافظة / المدينة"><div class="vendor-order-location"><span class="inline-flex max-w-[150px] items-center gap-1 rounded-lg bg-white/5 px-2 py-1 text-[11px] font-bold text-slate-200"><span aria-hidden="true">📍</span>${html(orderLocation(o))}</span>${runtime.vendorOrderGoodsAmount?.(o)||''}</div></td><td data-label="الشحن" class="min-w-[160px] px-1 align-middle">${shippingCell(o)}</td><td data-label="الحالة" class="min-w-[150px] px-1 align-middle">${statusControl(o)}</td><td data-label="رابط المنتج">${productUrl?`<a href="${html(productUrl)}" target="_blank" rel="noopener noreferrer" class="rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs font-black text-amber-200">🔗 فتح الرابط</a>`:'---'}</td><td data-label="الإجراء">${actionButtons(o)}</td></tr>`}).join('')||'<tr><td colspan="10" class="p-6 text-center text-slate-400">لا توجد طلبات تخص هذا المتجر ضمن التصنيف.</td></tr>';
+  const markup=visible.map(o=>{const d=parse(o.details),list=Array.isArray(d.items)?d.items:[],first=list[0]||{},names=list.slice(0,2).map(x=>x.product_name).filter(Boolean).join('، ')+(list.length>2?` +${list.length-2}`:''),image=first.product_image||'',thumb=image?`<img src="${html(image)}" class="mx-auto h-14 w-14 rounded-xl border border-amber-400/20 bg-white/5 object-contain p-1">`:'---',productUrl=d.store_id&&first.product_id?`index.html?storeId=${encodeURIComponent(d.store_id)}&productId=${encodeURIComponent(first.product_id)}#localStoreProductsPanel`:'';return `<tr class="border-b border-white/5 align-middle" data-vendor-segment-id="${html(o._v95SegmentId||'')}" data-vendor-order-id="${html(o._v95OrderId||o.id)}" data-segment-updated-at="${html(o._v99SegmentUpdatedAt||'')}"><td data-label="الصورة">${thumb}</td><td data-label="رقم الطلب"><div class="font-bold">${html(o.order_code||String(o.id).slice(0,8))}</div><div class="vendor-muted text-xs text-slate-500">${new Date(o.created_at).toLocaleString('ar')}</div></td><td data-label="المنتج">${html(names||d.product_name||'---')}</td><td data-label="الكمية">${Number(d.quantity||0)}</td><td data-label="عدد الطرود"><span class="rounded-full border border-amber-400/20 bg-amber-500/10 px-2 py-1 text-xs font-black text-amber-200">1</span></td><td data-label="المحافظة / المدينة"><div class="vendor-order-location"><span class="inline-flex max-w-[150px] items-center gap-1 rounded-lg bg-white/5 px-2 py-1 text-[11px] font-bold text-slate-200"><span aria-hidden="true">📍</span>${html(orderLocation(o))}</span>${runtime.vendorOrderGoodsAmount?.(o)||''}</div></td><td data-label="الشحن" class="min-w-[160px] px-1 align-middle">${shippingCell(o)}</td><td data-label="الحالة" class="min-w-[150px] px-1 align-middle">${statusControl(o)}</td><td data-label="رابط المنتج">${productUrl?`<a href="${html(productUrl)}" target="_blank" rel="noopener noreferrer" class="rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs font-black text-amber-200">🔗 فتح الرابط</a>`:'---'}${handoffDeductionEditor(o)}</td><td data-label="الإجراء">${actionButtons(o)}</td></tr>`}).join('')||'<tr><td colspan="10" class="p-6 text-center text-slate-400">لا توجد طلبات تخص هذا المتجر ضمن التصنيف.</td></tr>';
   if(markup!==lastOrdersMarkup){body.innerHTML=markup;lastOrdersMarkup=markup}
 }
 

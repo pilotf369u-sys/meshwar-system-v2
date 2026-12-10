@@ -77,13 +77,14 @@
   function totals(items) {
     const groups = new Map();
     function add({currency, amount}, field) {
-      const row = groups.get(currency) || {currency, goods: 0, shipping: 0};
+      const row = groups.get(currency) || {currency, goods: 0, shipping: 0, deduction: 0};
       row[field] += Number(amount);
       groups.set(currency, row);
     }
     for (const item of items) {
       add(item.goods, 'goods');
       item.shipping.forEach(entry => add(entry, 'shipping'));
+      if (item.settlement_deduction) add(item.settlement_deduction, 'deduction');
     }
     return [...groups.values()];
   }
@@ -95,7 +96,7 @@
   }
 
   function orderTable(items, editable = false, contacts = null, printable = false) {
-    const widths = [editable && 5, 4, 11, 9, 9, 9, 8, editable ? 21 : 26, 4, 6.5, 6.5, 7];
+    const widths = [editable && 5, 4, 11, 9, 9, 9, 8, editable ? 21 : 26, 4, 5, 5, 5, 5];
     const rows = items.map((item, index) => {
       const contact = contacts?.[item.order_id] || {};
       return `<tr>
@@ -109,6 +110,7 @@
         <td class="handoff-parcels${Number(item.parcels) > 1 ? ' handoff-multiple-parcels' : ''}">${item.parcels}</td><td dir="ltr" class="handoff-money">${esc(amountText(item.goods))}</td>
         <td dir="ltr" class="handoff-money">${esc(shippingText(item))}</td>
         <td dir="ltr" class="handoff-money handoff-row-total">${esc(orderTotal(item))}</td>
+        <td dir="ltr" class="handoff-money">${esc(amountText(item.settlement_deduction || {amount:0,currency:item.goods.currency}))}</td>
       </tr>`;
     }).join('');
     const columns = contacts ? `<colgroup>${widths.filter(Boolean).map(width => `<col style="width:${width}%">`).join('')}</colgroup>` : '';
@@ -116,14 +118,23 @@
       ${editable ? '<th scope="col">تحديد</th>' : ''}${contacts ? '<th scope="col">ت</th>' : ''}
       <th scope="col">رقم الطلب</th><th scope="col">اسم المستلم</th>${contacts ? '<th scope="col">الهاتف</th><th scope="col">الهاتف الاحتياطي</th>' : ''}
       <th scope="col">المحافظة / المدينة</th>${contacts ? '<th scope="col">العنوان</th>' : ''}
-      <th scope="col" class="handoff-parcels">الطرود</th><th scope="col" class="handoff-money">مبلغ الطلب المستحق</th><th scope="col" class="handoff-money">مبلغ الشحن المستحق</th><th scope="col" class="handoff-money">إجمالي الطلب</th>
+      <th scope="col" class="handoff-parcels">الطرود</th><th scope="col" class="handoff-money">مبلغ الطلب المستحق</th><th scope="col" class="handoff-money">مبلغ الشحن المستحق</th><th scope="col" class="handoff-money">إجمالي الطلب</th><th scope="col" class="handoff-settlement-heading">توصيل مجاني أو خصم</th>
       </tr></thead><tbody>${rows}</tbody></table></div>`;
   }
 
   function summary(items) {
+    const grouped=totals(items);
+    const settlement=grouped.map(row => {
+      const net=Number((row.goods-row.deduction).toFixed(4));
+      const label=net<0?'مبلغ مستحق لشركة التوصيل':'صافي التسوية للتاجر';
+      return `<tr><td>${esc(row.currency)}</td><td dir="ltr">${money.format(row.goods)} − ${money.format(row.deduction)} = ${money.format(net)}</td>
+        <td><strong>${label}</strong> <bdi dir="ltr">${money.format(Math.abs(net))}</bdi></td></tr>`;
+    }).join('');
     return `<p>الطلبات <strong>${items.length}</strong> · الطرود <strong>${items.reduce((sum, item) => sum + Number(item.parcels), 0)}</strong></p>
       <div class="handoff-table handoff-totals"><table><thead><tr><th>العملة</th><th class="handoff-goods-total">إجمالي الطلبات</th><th>إجمالي الشحن</th><th>إجمالي التحصيل</th></tr></thead>
-      <tbody>${totals(items).map(row => `<tr><td>${esc(row.currency)}</td><td class="handoff-goods-total">${money.format(row.goods)}</td><td>${money.format(row.shipping)}</td><td>${money.format(row.goods + row.shipping)}</td></tr>`).join('')}</tbody></table></div>`;
+      <tbody>${grouped.map(row => `<tr><td>${esc(row.currency)}</td><td class="handoff-goods-total">${money.format(row.goods)}</td><td>${money.format(row.shipping)}</td><td>${money.format(row.goods + row.shipping)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="handoff-table handoff-totals"><table><thead><tr><th>العملة</th><th>إجمالي الطلبات − توصيل مجاني أو خصم</th><th>نتيجة التسوية</th></tr></thead>
+      <tbody>${settlement}</tbody></table></div>`;
   }
 
   function logo(value, alt) {
