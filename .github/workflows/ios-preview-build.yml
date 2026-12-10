@@ -1,7 +1,7 @@
 name: iOS simulator foundation
 on:
   push:
-    branches: [app/kinto-ios-preview-20261027]
+    branches: [app/kinto-ios-preview-20261027, app/ios-account-deletion-isolated]
     paths: [mobile/ios/**, .github/workflows/ios-preview-build.yml]
 permissions:
   contents: read
