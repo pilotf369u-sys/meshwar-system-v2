@@ -36,7 +36,7 @@
     const pageSize = 200;
     for (let offset = 0; ; offset += pageSize) {
       const {data, error} = await client.rpc('kinto_vendor_products_read_session_v1', {p_session_token: token})
-        .order('id').range(offset, offset + pageSize - 1);
+        .order('created_at', {ascending: false}).order('id').range(offset, offset + pageSize - 1);
       if (error) throw error;
       if (!currentStore(token, storeId)) throw new Error('تغيّرت جلسة المتجر.');
       if (!Array.isArray(data)) throw new Error('تعذّر قراءة قائمة المنتجات.');
@@ -46,14 +46,55 @@
     }
   }
 
+  function matchInventoryOrder(items, current) {
+    const positions = new Map(current.map((item, index) => [String(item.id), index]));
+    return items.sort((a, b) =>
+      (positions.get(String(a.id)) ?? current.length) - (positions.get(String(b.id)) ?? current.length));
+  }
+
+  function barcodePattern(value) {
+    if (!value || value === '—' || !window.JsBarcode) return '';
+    try {
+      const output = {};
+      window.JsBarcode(output, value, {format:'CODE128', displayValue:false});
+      return (output.encodings || []).map(entry => entry.data).join('');
+    } catch { return ''; }
+  }
+
+  function drawBarcode(ctx, pattern, x, y, width, height) {
+    const module = width / (pattern.length + 20);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(x, y, width, height);
+    ctx.fillStyle = '#000';
+    for (let start = 0; start < pattern.length;) {
+      let end = start + 1;
+      while (end < pattern.length && pattern[end] === pattern[start]) end++;
+      if (pattern[start] === '1') ctx.fillRect(x + (10 + start) * module, y, (end - start) * module, height);
+      start = end;
+    }
+  }
+
+  function barcodeImage(pattern) {
+    if (!pattern) return '';
+    const canvas = document.createElement('canvas');
+    canvas.width = (pattern.length + 20) * 3;
+    canvas.height = 54;
+    drawBarcode(canvas.getContext('2d'), pattern, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png');
+  }
+
   function reportRows(items, store) {
     return items.map(item => {
       const count = Math.max(0, numeric(item.stock_quantity) ?? 0);
       const threshold = Math.max(0, numeric(item.low_stock_threshold) ?? 0);
       const currency = String(item.currency || 'USD').toUpperCase();
+      const barcode = String(item.barcode || '').trim() || '—';
+      const pattern = barcodePattern(barcode);
       return {
         name: String(item.product_name || '—'),
-        barcode: String(item.barcode || '—'),
+        barcode,
+        pattern,
+        barcodeImage: barcodeImage(pattern),
         image: imageUrl(item.image_url),
         count,
         state: count === 0 || item.is_out_of_stock ? 'out' : count <= threshold ? 'low' : 'good',
@@ -80,6 +121,7 @@
     const entries = report.rows.map((row, index) => {
       const cells = rowText(row, index);
       return `<tr>${cells.map((value, column) => {
+        if (column === 1) return `<td dir="ltr">${row.barcodeImage ? `<img class="inventory-barcode" src="${row.barcodeImage}" alt="">` : ''}${esc(row.barcode)}</td>`;
         if (column === 2) return `<td>${row.image ? `<img src="${esc(row.image)}" alt="" referrerpolicy="no-referrer">` : '—'}</td>`;
         const status = column === 4 ? ` class="stock-${row.state}"` : '';
         const direction = [1, 5, 6, 7].includes(column) ? ' dir="ltr"' : '';
@@ -108,6 +150,7 @@
     .inventory-report th{background:#134838;color:#fff;font-weight:700}
     .inventory-report td:nth-child(4){text-align:start}
     .inventory-report img{display:block;width:40px;height:36px;object-fit:contain;margin:auto}
+    .inventory-report img.inventory-barcode{width:100%;height:22px;object-fit:fill;image-rendering:pixelated}
     .inventory-report .stock-out{background:#fee2e2;color:#8a2020;font-weight:700}
     .inventory-report .stock-low{background:#fef2c7;color:#684b00;font-weight:700}
     .inventory-report th,.inventory-totals,.stock-out,.stock-low{print-color-adjust:exact;-webkit-print-color-adjust:exact}
@@ -206,7 +249,10 @@
         fill(status?.[0] || (index % 2 ? '#f6f9f7' : '#ffffff'), left, y, width, 42);
         ctx.strokeStyle = '#c5d2cc';
         ctx.strokeRect(left, y, width, 42);
-        if (column === 2 && photos[index]) {
+        if (column === 1 && row.pattern) {
+          drawBarcode(ctx, row.pattern, left + 4, y + 3, width - 8, 20);
+          text(row.barcode, left + width / 2, y + 32, width - 8, {font:'12px Arial', direction:'ltr'});
+        } else if (column === 2 && photos[index]) {
           const photo = photos[index];
           const scale = Math.min((width - 12) / photo.naturalWidth, 34 / photo.naturalHeight);
           const w = photo.naturalWidth * scale, h = photo.naturalHeight * scale;
@@ -301,7 +347,8 @@
       if (storeResult.error) throw storeResult.error;
       if (!valid()) return;
       // Active storefronts use the public pricing projection; inactive stores retain their configured rates.
-      const rows = reportRows(items, storeResult.data || store);
+      const current = (runtime().getProducts?.() || []).filter(item => String(item.store_id) === storeId);
+      const rows = reportRows(matchInventoryOrder(items, current), storeResult.data || store);
       const createdAt = new Date();
       let revision = 0;
       function render(filter) {
