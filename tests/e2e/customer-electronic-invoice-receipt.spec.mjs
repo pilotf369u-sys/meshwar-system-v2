@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 import fs from 'node:fs';
 const html=fs.readFileSync('dashboard.html','utf8');
-const functions=['customerDecisionPageStyle','customerReceiptState','confirmCustomerReceipt','openCustomerReviewsFromInvoice','appendCustomerDeliveryPage'].map(name=>html.split('\n').find(line=>line.startsWith('function '+name+'(')||line.startsWith('async function '+name+'('))).join('\n');
+const functions=['parseOrderDetails','customerDecisionPageStyle','customerReceiptState','confirmCustomerReceipt','openCustomerReviewsFromInvoice','appendCustomerDeliveryPage'].map(name=>html.split('\n').find(line=>line.startsWith('function '+name+'(')||line.startsWith('async function '+name+'('))).join('\n');
 for(const mobile of [false,true])test(`electronic invoice receipt and review ${mobile?'mobile':'desktop'}`,async({page})=>{
  await page.setViewportSize(mobile?{width:390,height:844}:{width:1200,height:900});
  await page.goto('/');
@@ -37,4 +37,42 @@ for(const mobile of [false,true])test(`electronic invoice receipt and review ${m
  await expect(page.locator('#customerDeliveryConfirmation')).toHaveCount(1);
  await page.locator('.customer-delivery-review').click();
  expect(await page.evaluate(()=>reviewOpened)).toBe(true);
+});
+
+test('shows only attached photos and resolves private proof when opened',async({page})=>{
+ await page.goto('/');
+ await page.setContent('<main class="invoice"><header class="invoice-head"></header><div class="actions">طباعة</div></main>');
+ await page.evaluate(()=>{
+  window.KintoBundleV93={printInvoice:async()=>window};
+  window.resolved=[];
+  window.KintoAttachmentAccessV1={resolve:async url=>{
+   resolved.push(url);
+   return 'https://example.test/signed.jpg';
+  }};
+ });
+ await page.route('https://example.test/signed.jpg',route=>route.fulfill({
+  contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'
+ }));
+ await page.addScriptTag({content:functions});
+ await page.addScriptTag({path:'js/customer-invoice-receipt.js'});
+ await page.evaluate(()=>KintoBundleV93.printInvoice({id:'order'}));
+ await expect(page.locator('.customer-invoice-photos')).toHaveCount(0);
+ await page.evaluate(()=>KintoBundleV93.printInvoice({
+  id:'order',details:JSON.stringify({proof_of_delivery_url:'https://example.test/proof.jpg'})
+ }));
+ await expect(page.getByRole('button',{name:'عرض صورة الطرد'})).toHaveCount(0);
+ expect(await page.evaluate(()=>resolved)).toEqual([]);
+ await page.getByRole('button',{name:'عرض صورة إثبات التسليم'}).click();
+ await expect(page.getByRole('dialog')).toBeVisible();
+ await expect(page.getByRole('img',{name:'صورة إثبات التسليم'})).toHaveAttribute('src','https://example.test/signed.jpg');
+ expect(await page.evaluate(()=>resolved)).toEqual(['https://example.test/proof.jpg']);
+ await page.getByRole('button',{name:'إغلاق'}).click();
+ await expect(page.getByRole('dialog')).toBeHidden();
+
+ await page.evaluate(()=>{
+  document.querySelector('.customer-invoice-photos').remove();
+  return KintoBundleV93.printInvoice({id:'order',parcel_image_url:'https://example.test/parcel.jpg',
+   delivery_proof_url:'https://example.test/proof.jpg'});
+ });
+ await expect(page.locator('.customer-invoice-photos > button')).toHaveCount(2);
 });
