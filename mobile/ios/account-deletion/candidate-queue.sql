@@ -41,7 +41,7 @@ END $$;
 CREATE FUNCTION public.kinto_ios_admin_deletion_queue_v1(p_admin_session_token text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, private, public, pg_temp AS $$
-DECLARE v_admin text; v_items jsonb;
+DECLARE v_admin text; v_items jsonb; v_total bigint;
 BEGIN
   v_admin := private.require_admin_session_v147(p_admin_session_token);
   IF coalesce(v_admin,'') = '' THEN RAISE EXCEPTION 'INVALID_ADMIN_SESSION' USING ERRCODE='28000'; END IF;
@@ -52,7 +52,8 @@ BEGIN
       FROM private.kinto_ios_deletion_requests_v1 WHERE status='pending'
       ORDER BY requested_at, id LIMIT 100) q
     LEFT JOIN public.customers c ON c.id = q.customer_id;
-  RETURN jsonb_build_object('ok',true,'items',v_items);
+  SELECT count(*) INTO v_total FROM private.kinto_ios_deletion_requests_v1 WHERE status='pending';
+  RETURN jsonb_build_object('ok',true,'items',v_items,'pending_count',v_total);
 END $$;
 
 REVOKE ALL ON FUNCTION public.kinto_ios_request_account_deletion_v1(text) FROM PUBLIC;
