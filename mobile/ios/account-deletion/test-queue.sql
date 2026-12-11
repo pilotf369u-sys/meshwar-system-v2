@@ -43,6 +43,7 @@ DO $$ DECLARE a jsonb; b jsonb; BEGIN
  END;
  a:=public.kinto_ios_admin_deletion_queue_v1('admin-session');
  IF jsonb_array_length(a->'items') <> 2 THEN RAISE EXCEPTION 'wrong queue count'; END IF;
+ IF (a->>'pending_count')::int <> 2 THEN RAISE EXCEPTION 'wrong pending badge count'; END IF;
  IF (a->'items'->0->>'customer_name') <> 'Test One' THEN RAISE EXCEPTION 'wrong customer details'; END IF;
 END $$;
 RESET ROLE;
