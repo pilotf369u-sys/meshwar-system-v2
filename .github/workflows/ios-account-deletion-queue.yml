@@ -1,7 +1,7 @@
 name: Isolated iOS account deletion queue
 on:
   push:
-    branches: [app/ios-account-deletion-isolated]
+    branches: [app/ios-account-deletion-isolated, app/ios-deletion-requests-tab]
     paths:
       - 'mobile/ios/account-deletion/**'
       - '.github/workflows/ios-account-deletion-queue.yml'
@@ -49,3 +49,6 @@ jobs:
         env:
           PGPASSWORD: test-only
         run: psql -h 127.0.0.1 -U postgres -d kinto_deletion_test -f mobile/ios/account-deletion/retention-lab.sql
+
+      - name: Test isolated customer and admin request interfaces
+        run: node --test mobile/ios/account-deletion/ios-deletion-candidate.test.cjs mobile/ios/account-deletion/ios-deletion-admin.test.cjs mobile/ios/account-deletion/ios-deletion-page.test.cjs
