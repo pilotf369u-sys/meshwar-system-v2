@@ -42,9 +42,13 @@
     .handoff-table .handoff-goods{background:#e5f4e9}
     .handoff-table .handoff-customer-shipping{background:#e5f2fc}
     .handoff-table .handoff-store-shipping{background:#f9ece3}
-    .handoff-table .handoff-shipping-total{background:#edf4e2}
+    .handoff-table .handoff-shipping-total{background:#f8efd3}
     .handoff-table .handoff-customer-collection{background:#eeeafa}
     .handoff-table .handoff-full-collection{background:#e0f2ef}
+    .handoff-table td.handoff-shipping-calculation{padding:0}
+    .handoff-shipping-calculation > span{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px}
+    .handoff-shipping-calculation > span + span{border-top:1px solid #a0aaa7}
+    .handoff-shipping-calculation bdi{white-space:nowrap;font-variant-numeric:tabular-nums}
     .handoff-row-total{font-weight:800}
     .handoff-lines td[dir=ltr]{font-variant-numeric:tabular-nums}
     .handoff-totals .handoff-settlement-result{
@@ -140,11 +144,15 @@
         <td class="handoff-settlement-result"><strong>${label}</strong> <bdi dir="ltr">${money.format(Math.abs(net))}</bdi></td></tr>`;
     }).join('');
     return `<p>الطلبات <strong>${items.length}</strong> · الطرود <strong>${items.reduce((sum, item) => sum + Number(item.parcels), 0)}</strong></p>
-      <div class="handoff-table handoff-totals"><table><thead><tr><th>العملة</th><th class="handoff-goods">إجمالي الطلبات</th><th class="handoff-customer-shipping">شحن العميل</th><th class="handoff-store-shipping">توصيل المتجر</th><th class="handoff-shipping-total">إجمالي الشحن</th><th class="handoff-customer-collection">إجمالي التحصيل من العملاء</th><th class="handoff-full-collection">إجمالي التحصيل من العملاء + توصيل المتجر</th></tr></thead>
+      <div class="handoff-table handoff-totals"><table><thead><tr><th>العملة</th><th class="handoff-goods">إجمالي الطلبات</th><th class="handoff-customer-shipping">شحن العميل</th><th class="handoff-store-shipping">توصيل المتجر</th><th class="handoff-customer-collection">إجمالي التحصيل من العملاء</th><th class="handoff-full-collection">إجمالي التحصيل من العملاء + توصيل المتجر</th></tr></thead>
       <tbody>${grouped.map(row => `<tr><td>${esc(row.currency)}</td><td class="handoff-goods">${money.format(row.goods)}</td>
         <td class="handoff-customer-shipping">${money.format(row.shipping)}</td><td class="handoff-store-shipping">${money.format(row.deduction)}</td>
-        <td class="handoff-shipping-total"><strong>${money.format(row.shipping + row.deduction)}</strong></td><td class="handoff-customer-collection">${money.format(row.goods + row.shipping)}</td>
-        <td class="handoff-full-collection"><strong>${money.format(row.goods + row.shipping + row.deduction)}</strong></td></tr>`).join('')}</tbody></table></div>
+        <td class="handoff-customer-collection">${money.format(row.goods + row.shipping)}</td>
+        <td class="handoff-shipping-calculation">
+          <span class="handoff-full-collection"><span>المجموع</span><bdi dir="ltr">${money.format(row.goods + row.shipping + row.deduction)}</bdi></span>
+          <span class="handoff-goods"><span>إجمالي الطلبات</span><bdi dir="ltr">− ${money.format(row.goods)}</bdi></span>
+          <span class="handoff-shipping-total"><strong>إجمالي الشحن</strong><bdi dir="ltr"><strong>${money.format(row.shipping + row.deduction)}</strong></bdi></span>
+        </td></tr>`).join('')}</tbody></table></div>
       <div class="handoff-table handoff-totals"><table><thead><tr><th>العملة</th><th class="handoff-goods">إجمالي الطلبات</th><th class="handoff-store-shipping">التوصيل المجاني (يُطرح)</th><th class="handoff-settlement-result">نتيجة التسوية</th></tr></thead>
       <tbody>${settlement}</tbody></table></div>`;
   }
