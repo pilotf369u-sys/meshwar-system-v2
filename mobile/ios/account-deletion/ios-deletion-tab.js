@@ -18,7 +18,7 @@
     panel.hidden = true;
     const readAdminSession = () => global.KintoAdminSessionV147?.read?.();
     const getClient = () => global.ensureCustomerSupabase();
-    global.KintoDeletionAdminCandidate.mount({document, container: panel, readAdminSession, getClient});
+    global.KintoDeletionAdminCandidate.mount({document, container: panel, readAdminSession, getClient, onQueueChange: refreshCount});
     async function refreshCount() {
       try {
         if (!readAdminSession()?.token) throw Error('SESSION_REQUIRED');
