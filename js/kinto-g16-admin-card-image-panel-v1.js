@@ -62,7 +62,7 @@
   });
   const redact=el('button','أضف حجبًا وأنشئ المعاينة النهائية');redact.type='button';
   const resetMasks=el('button','إزالة الحجب والبدء من جديد');resetMasks.type='button';
-  resetMasks.onclick=()=>{if(!busy){masks=[];invalidate();report('حدّد منطقة البيانات الحساسة من جديد.')}};
+  resetMasks.onclick=()=>renderPreview([]);
   editor.append(sourceImage,redact,resetMasks,el('p','احجب CVV وتاريخ الانتهاء وPIN وأي رقم بطاقة غير مخصص للتحويل. راجع الصورة النهائية ولا تتابع إذا بقيت أي بيانات حساسة.'));
   const reviewed=el('input');reviewed.type='checkbox';reviewed.disabled=true;
   const finalLabel=el('label','راجعت الصورة النهائية وتأكدت من خلوها من البيانات الحساسة.');finalLabel.prepend(reviewed);
@@ -74,45 +74,55 @@
   for(const b of [request,confirm,cancel])b.style.cssText='margin:6px;padding:9px 13px;border:0;border-radius:9px;background:#edd07d;color:#183b2c;cursor:pointer';
   input.style.cssText='display:block;margin:12px 0';
   otp.style.cssText='max-width:230px;padding:8px;margin:8px 0';
-  container.append(title,help,current,input,editor,preview,finalLabel,request,otp,confirm,cancel,state);
+  const optional=el('details');optional.hidden=true;optional.append(el('summary','حجب بيانات حساسة (اختياري)'),editor);
+  container.append(title,help,current,input,preview,optional,finalLabel,request,otp,confirm,cancel,state);
   const list=document.getElementById('g16List');list?.parentNode?.insertBefore(container,list);
   function setBusy(value){
-   busy=value;input.disabled=value;cancel.disabled=value;redact.disabled=value;
+   busy=value;input.disabled=value;cancel.disabled=value;editor.disabled=value;reviewed.disabled=value||!photo;
   }
   function invalidate(){
    resetPreview();request.disabled=true;reviewed.checked=false;reviewed.disabled=true;otp.hidden=true;confirm.hidden=true;
   }
-  input.addEventListener('change',()=>{
-   invalidate();clearSource();editor.hidden=true;
-   if(!input.files?.[0])return;
+  input.addEventListener('change',async()=>{
+   if(busy)return;
+   invalidate();clearSource();optional.open=false;optional.hidden=true;report('');
+   const file=input.files?.[0];
+   if(!file)return;
    try{
-    root.KintoCardImagePrepareV1.validate(input.files[0]);
-    sourceUrl=URL.createObjectURL(input.files[0]);sourceImage.src=sourceUrl;editor.hidden=false;
-    report('حدّد منطقة البيانات الحساسة قبل تجهيز الصورة.');
+    root.KintoCardImagePrepareV1.validate(file);
+    sourceUrl=URL.createObjectURL(file);sourceImage.src=sourceUrl;
+    fields.forEach((field,i)=>{field.value=i<2?'0':'25'});
+    editor.hidden=false;optional.hidden=false;
+    await renderPreview([]);
    }catch(e){report('تعذر تجهيز الصورة: '+String(e.message||e),true)}
   });
-  redact.onclick=async()=>{
-   if(busy||!input.files?.[0])return;
-   invalidate();setBusy(true);
+  redact.onclick=()=>{
    const [x,y,width,height]=fields.map(field=>field.valueAsNumber);
-   const next=[...masks,{x,y,width,height}];
-   try{
-    photo=await root.KintoCardImagePrepareV1.prepare(input.files[0],root,next);
-    masks=next;
-    localUrl=URL.createObjectURL(photo);
-    const img=el('img');img.src=localUrl;img.alt='المعاينة النهائية بعد الحجب';
-    img.style.cssText='max-width:100%;max-height:200px;object-fit:contain;border-radius:12px';
-    preview.replaceChildren(img);reviewed.disabled=false;
-    report('راجع الصورة النهائية. يمكن إزالة الحجب والبدء من جديد.');
-   }catch(e){report('تعذر تجهيز الصورة: '+String(e.message||e),true)}
-   finally{setBusy(false)}
+   return renderPreview([...masks,{x,y,width,height}]);
   };
+  async function renderPreview(next){
+   if(busy||!input.files?.[0])return;
+   invalidate();setBusy(true);report('جارٍ تجهيز الصورة…');
+   try{
+    const prepared=await root.KintoCardImagePrepareV1.prepare(input.files[0],root,next);
+    localUrl=URL.createObjectURL(prepared);
+    const img=el('img');img.src=localUrl;
+    img.alt=next.length?'المعاينة النهائية بعد الحجب':'معاينة الصورة النهائية';
+    img.style.cssText='max-width:100%;max-height:200px;object-fit:contain;border-radius:12px';
+    await img.decode();
+    preview.replaceChildren(img);masks=next;photo=prepared;
+    report('راجع الصورة النهائية وتأكد من خلوها من البيانات الحساسة. استخدم الحجب الاختياري عند الحاجة.');
+   }catch(e){invalidate();report('تعذر تجهيز الصورة: '+String(e.message||e),true)}
+   finally{setBusy(false)}
+  }
   reviewed.onchange=()=>{request.disabled=!reviewed.checked||!photo;confirm.disabled=!reviewed.checked};
   request.onclick=async()=>{
    if(busy||!photo||!reviewed.checked)return;setBusy(true);request.disabled=true;
    try{
+    challengeId='';otp.value='';otp.hidden=true;confirm.hidden=true;
     const result=await(await api()).adminRequestOtp(active(),method.id,false);
     challengeId=String(result.challenge_id||'');
+    if(!challengeId)throw Error('OTP_CHALLENGE_MISSING');
     otp.hidden=false;confirm.hidden=false;
     report('تم طلب رمز البريد الأمني. أدخله ثم اضغط تأكيد وحفظ.');
    }catch(e){report('تعذر طلب الرمز: '+String(e.message||e),true)}
@@ -126,7 +136,7 @@
    try{
     await(await api()).adminCommitImage(active(),method.id,challengeId,otp.value.trim(),photo);
     report('تم حفظ صورة البطاقة في التخزين الخاص بنجاح.');
-    invalidate();clearSource();editor.hidden=true;input.value='';
+    invalidate();clearSource();optional.hidden=true;optional.open=false;input.value='';
     await storedImage();
    }catch(e){report('تعذر حفظ الصورة: '+String(e.message||e),true)}
    finally{setBusy(false);confirm.disabled=!reviewed.checked;request.disabled=!photo||!reviewed.checked}
