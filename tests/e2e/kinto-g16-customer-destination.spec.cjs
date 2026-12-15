@@ -17,14 +17,37 @@ test('optional customer view on mobile and desktop with no polling or retained c
  await expect(page.getByAltText('شعار KINTO الرسمي')).toBeVisible();
  await page.getByRole('button',{name:'نسخ رقم التحويل'}).click();
  expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe('TEST-1');
+ const dialog=page.getByRole('dialog');
+ await expect(dialog.getByText('✓ تم النسخ')).toBeVisible();
+ await expect(dialog.getByRole('button',{name:'نسخ رقم التحويل'})).toBeVisible();
+ await dialog.getByText('نسخ الاسم').click();
+ await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toBe('مستفيد اختبار 1');
+ await expect(dialog.getByText(/حساب معتمد من إدارة/)).toBeVisible();
+ const photo=dialog.getByAltText('صورة بطاقة التحويل المعتمدة');
+ const width=await photo.evaluate(img=>img.clientWidth);
+ await dialog.getByText('تكبير الصورة').click();
+ expect(await photo.evaluate(img=>img.clientWidth)).toBeGreaterThan(width);
+ await dialog.getByText('تصغير الصورة').click();
+ await dialog.locator('summary').click();
+ await expect(dialog.locator('ol li')).toHaveCount(5);
+ await dialog.locator('footer').scrollIntoViewIfNeeded();
+ await expect(dialog.locator('footer')).toContainText('CVV');
+ await expect(dialog.getByRole('button',{name:'إغلاق'})).toBeInViewport();
  await expect(page.getByRole('dialog')).toBeVisible();
  expect(await page.getByRole('dialog').evaluate(node=>node.scrollWidth<=node.clientWidth)).toBe(true);
  await page.getByRole('button',{name:'إغلاق',exact:true}).click();
+ await expect(dialog.locator('textarea,img')).toHaveCount(0);
  await expect(page.getByText('مستفيد اختبار 1')).toHaveCount(0);
  expect(preview.state.reads).toBe(2);
  await page.setViewportSize({width:1280,height:780});
  await page.getByRole('button',{name:'تعليمات التحويل'}).click();
  await expect(page.getByLabel('رقم التحويل')).toHaveValue('TEST-1');
+ await expect(dialog.getByAltText('شعار KINTO الرسمي')).toBeVisible();
+ expect(await dialog.evaluate(node=>node.scrollHeight<=node.clientHeight)).toBe(true);
+ await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:undefined}));
+ await dialog.getByRole('button',{name:'نسخ رقم التحويل',exact:true}).click();
+ await expect(dialog.getByRole('status')).toContainText('يدويًا');
+ await expect(page.getByLabel('رقم التحويل')).toHaveJSProperty('selectionEnd',6);
 });
 test('address row is split equally with no change to menu height or address behavior',async({page})=>{
  for(const width of [360,1280]){

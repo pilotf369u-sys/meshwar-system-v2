@@ -39,13 +39,12 @@ test('protected baseline permits only the exact dashboard loaders and new Edge d
   assert.ok(allowed.some(rule=>rule.test(file)),'Unexpected changed file: '+file);
 });
 
-test('preview changes leave deployed dashboards, configuration and other application code untouched',()=>{
+test('customer dialog changes leave deployed dashboards, configuration and other application code untouched',()=>{
  const event=process.env.GITHUB_EVENT_PATH&&JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));
- const main=event?.pull_request?.base?.sha||'4edad9fc5c935e4d3781130935f59c750e58bff8';
+ const main=event?.pull_request?.base?.sha||'298d7cbd327e003ac8363fb41fd66623c885c097';
  const allowed=new Set([
-  'js/kinto-card-image-prepare-v1.js','js/kinto-g16-admin-card-image-panel-v1.js',
-  'tests/kinto-g16-destination-isolation.test.cjs','tests/e2e/kinto-g16-customer-destination.spec.cjs',
-  'tests/e2e/customer-history-coupon.spec.mjs','tests/e2e/kinto-v98-vendor-shipping.e2e.spec.mjs'
+  'js/kinto-g16-destination-ui-v1.js','css/kinto-g16-destination-v1.css',
+  'tests/kinto-g16-destination-isolation.test.cjs','tests/e2e/kinto-g16-customer-destination.spec.cjs'
  ]);
  for(const file of git('diff','--name-only','--no-renames',main).trim().split('\n').filter(Boolean))
   assert.ok(allowed.has(file),'Unexpected changed file: '+file);

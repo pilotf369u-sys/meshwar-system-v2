@@ -2,13 +2,13 @@
 (()=>{
  'use strict';
  const role=document.currentScript?.dataset.role;
- const warning='حفاظاً على أموالك، اعتمد بيانات التحويل الموجودة داخل منصة KINTO حصراً، ولا تحوّل الأموال إلى أي بطاقة أو حساب يُرسل إليك عبر واتساب أو الدردشة، حتى لو كان المرسل أحد موظفينا.';
- const notes=[
-  'تأكد من مطابقة الاسم والرقم قبل التحويل. لن نطلب منك كلمة المرور أو الرقم السري أو رمز التحقق.',
-  'يرجى إرسال إشعار التحويل إلى الموظف المختص. سيقوم فريقنا بالتحقق من وصول المبلغ فعلياً، ومن ثم تأكيد تسديد طلبك.',
-  'إرسال إشعار التحويل وحده لا يُعد تأكيداً للتسديد.',
-  'أجرة التوصيل الداخلي تُدفع عند الاستلام، حسب الأجور المتعارف عليها.',
-  'KINTO — راحتك وثقتك أولويتنا.'
+ const warning='اعتمد بيانات التحويل داخل KINTO حصراً. لا تحوّل إلى أي حساب يُرسل إليك عبر واتساب أو الدردشة، حتى لو أرسله أحد موظفينا.';
+ const steps=[
+  'راجع المبلغ المستحق في فاتورتك.',
+  'انسخ رقم التحويل وطابق الرقم واسم المستفيد.',
+  'حوّل المبلغ عبر تطبيقك المصرفي.',
+  'أرسل إشعار التحويل إلى الموظف المختص.',
+  'انتظر تأكيد الفريق وصول المبلغ. إرسال الإشعار وحده لا يؤكد التسديد.'
  ];
  function element(tag,text){
   const node=document.createElement(tag);
@@ -83,29 +83,65 @@
    const signal=lifetime.signal;
    const content=element('section'), status=element('p','جارٍ التحقق من بيانات التحويل…');
    status.setAttribute('role','status');
-   modal.append(button('إغلاق',()=>modal.close()),content);
-   content.append(element('h2','تسوّق بثقة مع KINTO 💚'),status);
+   const header=element('header'),title=element('div');
+   title.append(element('h2','بيانات التحويل البنكي المعتمدة'));
+   header.append(title,button('إغلاق',()=>modal.close()));
+   modal.append(header,content);
+   content.append(status);
    modal.showModal();
    try{
     const {destination}=await invoke('customer_read');
     if(signal.aborted||session()!==token)return;
     if(!destination||!/^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/.test(destination.image))throw Error('UNAVAILABLE');
     status.textContent='';
-    const banner=element('p',warning);banner.className='g16-destination-warning';
+    title.append(element('small','✓ حساب معتمد من إدارة KINTO'));
+    const banner=element('aside');banner.className='g16-destination-warning';
+    banner.append(element('strong','حماية أموالك مسؤوليتنا'),element('span',warning));
+    const details=element('div'),fields=element('div'),figure=element('figure');
+    details.className='g16-bank-details';
     const photo=element('img');photo.className='g16-destination-photo';photo.alt='صورة بطاقة التحويل المعتمدة';photo.src=destination.image;
-    content.append(banner,photo);
+    const hint=element('span','تكبير الصورة');
+    const zoom=button('',()=>{
+     const expanded=details.classList.toggle('g16-expanded');
+     zoom.setAttribute('aria-expanded',String(expanded));
+     hint.textContent=expanded?'تصغير الصورة':'تكبير الصورة';
+     zoom.scrollIntoView({block:'nearest'});
+    });
+    zoom.setAttribute('aria-expanded','false');zoom.append(photo,hint);figure.append(zoom);
+    const caption=[destination.provider,destination.card_type].filter(v=>typeof v==='string'&&v.trim()).join(' · ');
+    if(caption)figure.append(element('figcaption',caption));
+    details.append(figure,fields);
+    content.append(banner,details);
     for(const [label,value] of [['الاسم',destination.recipient_name],['رقم التحويل',destination.account_reference]]){
      const row=element('div');row.className='g16-destination-value';
-     const input=element('input');input.value=value;input.readOnly=true;input.dir='auto';
-     row.append(fieldLabel(label,input),button('نسخ '+label,async()=>{
-      try{await navigator.clipboard.writeText(value);status.textContent='تم النسخ.'}
-      catch{input.select();status.textContent='حدد النص وانسخه يدويًا.'}
-     }));
-     content.append(row);
+     const input=element('textarea');input.rows=2;input.value=value;input.readOnly=true;input.dir='auto';
+     const original='نسخ '+label;
+     let timer;
+     const copy=button(original,async()=>{
+      if(signal.aborted||session()!==token)return;
+      clearTimeout(timer);
+      try{
+       await navigator.clipboard.writeText(value);
+       if(signal.aborted)return;
+       clearTimeout(timer);
+       copy.textContent='✓ تم النسخ';status.textContent='';
+       timer=setTimeout(()=>{copy.textContent=original},1800);
+      }catch{
+       copy.textContent=original;input.select();status.textContent='حدد النص وانسخه يدويًا.';
+      }
+     });
+     copy.setAttribute('aria-live','polite');
+     signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
+     row.append(fieldLabel(label,input),copy);
+     fields.append(row);
     }
-    content.append(element('p','راجع الفاتورة الحالية لمعرفة المبلغ.'));
-    for(const note of notes)content.append(element('p',note));
-    void officialLogo(content,signal);
+    const guide=element('details'),list=element('ol');
+    for(const step of steps)list.append(element('li',step));
+    guide.append(element('summary','كيف أكمل عملية التحويل؟'),list);
+    const delivery=element('p','أجرة التوصيل الداخلي تُدفع عند الاستلام، حسب الأجور المتعارف عليها.');
+    const safety=element('footer','لن يطلب منك أي موظف في KINTO كلمة المرور أو الرقم السري للبطاقة أو رمز التحقق (OTP) أو رمز الأمان (CVV).');
+    content.append(guide,delivery,safety);
+    void officialLogo(header,signal);
    }catch(error){if(!signal.aborted)status.textContent=message(error)}
   });
   open.id='g16CustomerInstructions';
