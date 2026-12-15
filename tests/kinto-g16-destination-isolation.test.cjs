@@ -14,11 +14,14 @@ const customerAddition=common+'<script defer src="js/kinto-g16-destination-ui-v1
 const configAddition='\n# Isolated G16 add-ons verify existing KINTO sessions internally.\n[functions.kinto-g16-customer-card-images-v2]\nverify_jwt = false\n\n[functions.kinto-transfer-destination-v1]\nverify_jwt = false\n';
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8'});
 test('protected baseline permits only the exact dashboard loaders and new Edge declarations',()=>{
+ // Check the original rollout independently of subsequent, unrelated main releases.
+ const rollout='412819996ada6d82fef0eddb445e3f34baf9e3cb';
+ const released=file=>git('show',rollout+':'+file);
  const original=file=>git('show',base+':'+file);
- assert.equal(readFileSync('admin-dashboard.html','utf8'),original('admin-dashboard.html').replace(admin,admin+'\n'+adminAddition));
+ assert.equal(released('admin-dashboard.html'),original('admin-dashboard.html').replace(admin,admin+'\n'+adminAddition));
  const customer=original('dashboard.html'),index=customer.lastIndexOf('</body>');
- assert.equal(readFileSync('dashboard.html','utf8'),customer.slice(0,index)+customerAddition+customer.slice(index));
- assert.equal(readFileSync('supabase/config.toml','utf8'),original('supabase/config.toml')+configAddition);
+ assert.equal(released('dashboard.html'),customer.slice(0,index)+customerAddition+customer.slice(index));
+ assert.equal(released('supabase/config.toml'),original('supabase/config.toml')+configAddition);
  const allowed=[
   /^(?:admin-dashboard|dashboard)\.html$/, /^supabase\/config\.toml$/,
   /^\.github\/workflows\/kinto-g16-customer-destination\.yml$/,
@@ -32,8 +35,20 @@ test('protected baseline permits only the exact dashboard loaders and new Edge d
   /^tests\/e2e\/kinto-g16-customer-destination\.spec\.cjs$/,
   /^previews\/g16-customer-destination\/(?:server\.mjs|preview\.html)$/
  ];
- for(const file of git('diff','--name-only',base).trim().split('\n').filter(Boolean))
+ for(const file of git('diff','--name-only',base,rollout).trim().split('\n').filter(Boolean))
   assert.ok(allowed.some(rule=>rule.test(file)),'Unexpected changed file: '+file);
+});
+
+test('preview changes leave deployed dashboards, configuration and other application code untouched',()=>{
+ const event=process.env.GITHUB_EVENT_PATH&&JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));
+ const main=event?.pull_request?.base?.sha||'4edad9fc5c935e4d3781130935f59c750e58bff8';
+ const allowed=new Set([
+  'js/kinto-card-image-prepare-v1.js','js/kinto-g16-admin-card-image-panel-v1.js',
+  'tests/kinto-g16-destination-isolation.test.cjs','tests/e2e/kinto-g16-customer-destination.spec.cjs',
+  'tests/e2e/customer-history-coupon.spec.mjs','tests/e2e/kinto-v98-vendor-shipping.e2e.spec.mjs'
+ ]);
+ for(const file of git('diff','--name-only','--no-renames',main).trim().split('\n').filter(Boolean))
+  assert.ok(allowed.has(file),'Unexpected changed file: '+file);
 });
 
 test('official logo and customer session use existing contracts without live calls',()=>{

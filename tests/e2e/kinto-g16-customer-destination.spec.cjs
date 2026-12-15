@@ -88,6 +88,11 @@ test('admin add-on compresses a selected image and sends it through the OTP form
  });
  await page.getByLabel('اختر صورة البطاقة').setInputFiles({name:'sample.png',mimeType:'image/png',buffer:Buffer.from(source,'base64')});
  await expect(page.getByRole('button',{name:'حفظ الصورة — طلب رمز الحماية'})).toBeDisabled();
+ const clean=page.getByAltText('معاينة الصورة النهائية');
+ await expect(clean).toHaveJSProperty('naturalWidth',1200);
+ const toggle=page.getByText('حجب بيانات حساسة (اختياري)');
+ await expect(page.locator('#g16ImageCardPanel fieldset')).toBeHidden();
+ await toggle.click();
  await page.getByRole('button',{name:'أضف حجبًا وأنشئ المعاينة النهائية'}).click();
  const sanitized=page.getByAltText('المعاينة النهائية بعد الحجب');
  await expect(sanitized).toHaveJSProperty('naturalWidth',1200);
@@ -111,4 +116,56 @@ test('admin add-on compresses a selected image and sends it through the OTP form
  const bytes=Buffer.from(preview.state.cards[0].image,'base64');
  expect(bytes.length).toBeLessThanOrEqual(204800);
  expect(webpDimensions(bytes)).toEqual({width:1200,height:600});
+});
+
+test('replacement and removing masks require fresh review and OTP before saving clean WebP',async({page})=>{
+ await page.goto(preview.origin+'/admin');
+ await page.getByRole('button',{name:'عرض بطاقات التحويل وتحديثها'}).click();
+ await page.locator('article').filter({hasText:'TEST-1'}).getByRole('button',{name:'إضافة أو تغيير صورة البطاقة'}).click();
+ const panel=page.locator('#g16ImageCardPanel'),input=panel.locator('input[type=file]');
+ const review=panel.getByRole('checkbox'),request=panel.getByText('حفظ الصورة — طلب رمز الحماية');
+ const code=panel.locator('#g16ImageCode'),save=panel.getByText('تأكيد وحفظ صورة البطاقة');
+ const clean=panel.getByAltText('معاينة الصورة النهائية');
+ async function select(width){
+  const data=await page.evaluate(w=>{
+   const c=document.createElement('canvas');c.width=w;c.height=400;
+   const ctx=c.getContext('2d');ctx.fillStyle='red';ctx.fillRect(0,0,w,400);
+   return c.toDataURL('image/jpeg').split(',')[1];
+  },width);
+  await input.setInputFiles({name:width+'.jpg',mimeType:'image/jpeg',buffer:Buffer.from(data,'base64')});
+  await expect(clean).toHaveJSProperty('naturalWidth',width);
+ }
+ async function fresh(){
+  await expect(review).not.toBeChecked();await expect(request).toBeDisabled();
+  await expect(code).toBeHidden();await expect(code).toHaveValue('');await expect(save).toBeHidden();
+ }
+ await select(640);await fresh();
+ await review.check();await request.click();await code.fill('456321');
+ await panel.locator('summary').click();
+ await panel.getByText('أضف حجبًا وأنشئ المعاينة النهائية').click();
+ await expect(panel.getByAltText('المعاينة النهائية بعد الحجب')).toBeVisible();await fresh();
+ await panel.getByText('إزالة الحجب والبدء من جديد').click();
+ await expect(clean).toBeVisible();await fresh();
+ await review.check();await request.click();await code.fill('456321');
+ await select(800);await fresh();await expect(panel.locator('fieldset')).toBeHidden();
+ const before=preview.state.cards[0].image;
+ await review.check();await request.click();await code.fill('123');
+ await save.click();await expect(panel.getByRole('status')).toContainText('6 أرقام');
+ await code.fill('123456');await save.click();await expect(panel.getByRole('status')).toContainText('تعذر حفظ');
+ expect(preview.state.cards[0].image).toBe(before);
+ await code.fill('456321');await review.uncheck();await expect(save).toBeDisabled();
+ await review.check();
+ const expected=await clean.evaluate(async img=>{
+  const blob=await (await fetch(img.src)).blob();
+  return {type:blob.type,bytes:Array.from(new Uint8Array(await blob.arrayBuffer()))};
+ });
+ expect(expected.type).toBe('image/webp');expect(expected.bytes.length).toBeLessThanOrEqual(204800);
+ const bytes=Buffer.from(expected.bytes);
+ expect(bytes.toString('ascii',12,16)).toMatch(/^VP8[ L]$/);
+ expect(20+bytes.readUInt32LE(16)+(bytes.readUInt32LE(16)%2)).toBe(bytes.length);
+ await save.click();await expect(panel.getByRole('status')).toContainText('تم حفظ');
+ expect(preview.state.cards[0].image).toBe(bytes.toString('base64'));
+ await fresh();await expect(clean).toHaveCount(0);
+ await input.setInputFiles({name:'bad.png',mimeType:'image/png',buffer:Buffer.from('invalid')});
+ await expect(panel.getByRole('status')).toContainText('تعذر تجهيز');await expect(review).toBeDisabled();await fresh();
 });
