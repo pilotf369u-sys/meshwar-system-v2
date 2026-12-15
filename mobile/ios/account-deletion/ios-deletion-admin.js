@@ -44,7 +44,7 @@
       return { state: 'loaded', data: response.data };
     } catch (_) { return { state: 'failed' }; }
   }
-  function mount({ document, container, readAdminSession, getClient }) {
+  function mount({ document, container, readAdminSession, getClient, onQueueChange }) {
     if (!container || container.querySelector('[data-deletion-admin]')) return;
     const panel = document.createElement('section');
     panel.setAttribute('data-deletion-admin', '');
@@ -80,6 +80,7 @@
             sent.disabled = true;
             const ack = await noticeAction({ readAdminSession, getClient, action: 'ack', requestId: id, confirmed: true });
             noticesStatus.textContent = ack.state === 'loaded' ? 'تم تسجيل تأكيد الإرسال.' : 'تعذر تسجيل التأكيد؛ حاول مجدداً.';
+            if (ack.state === 'loaded' && typeof onQueueChange === 'function') await onQueueChange();
             sent.disabled = false;
           });
           row.append(sent); notices.append(row);
