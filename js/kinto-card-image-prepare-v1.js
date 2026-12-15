@@ -55,14 +55,25 @@ async function prepare(file,win,masks){
    const right=Math.ceil(width*(mask.x+mask.width)/100),bottom=Math.ceil(height*(mask.y+mask.height)/100);
    context.fillRect(left,top,right-left,bottom-top);
   }
-  let blob=null;
-  for(const quality of [0.82,0.7,0.58,0.46]){
-   blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',quality));
-   if(blob?.type==='image/webp')blob=await stripWebpMetadata(blob);
-   if(blob&&blob.size<=MAX_OUTPUT_BYTES)break;
+  // Resize only the already masked pixels if reducing quality alone is insufficient.
+  const output=win.document.createElement('canvas');
+  for(const edge of [MAX_EDGE,960,768,600,480]){
+   if(edge!==MAX_EDGE&&edge>=Math.max(width,height))continue;
+   let frame=canvas;
+   if(edge!==MAX_EDGE){
+    const size=scaledDimensions(width,height,edge);
+    output.width=size.width;output.height=size.height;
+    const ctx=output.getContext('2d',{alpha:false});if(!ctx)throw Error('CANVAS_UNAVAILABLE');
+    ctx.drawImage(canvas,0,0,size.width,size.height);frame=output;
+   }
+   for(const quality of [0.82,0.7,0.58,0.46]){
+    const encoded=await new Promise(resolve=>frame.toBlob(resolve,'image/webp',quality));
+    if(encoded?.type!=='image/webp')throw Error('CARD_IMAGE_ENCODING_INVALID');
+    const blob=await stripWebpMetadata(encoded);
+    if(blob.size<=MAX_OUTPUT_BYTES)return blob;
+   }
   }
-  if(!blob||blob.type!=='image/webp'||blob.size>MAX_OUTPUT_BYTES)throw Error('CARD_IMAGE_TOO_LARGE_AFTER_COMPRESSION');
-  return blob;
+  throw Error('CARD_IMAGE_TOO_LARGE_AFTER_COMPRESSION');
  }finally{bitmap.close?.();if(canvas){canvas.width=0;canvas.height=0}}
 }
 return Object.freeze({validate,scaledDimensions,prepare,ACCEPTED,MAX_SOURCE_BYTES,MAX_EDGE,MAX_OUTPUT_BYTES});

@@ -169,3 +169,26 @@ test('replacement and removing masks require fresh review and OTP before saving 
  await input.setInputFiles({name:'bad.png',mimeType:'image/png',buffer:Buffer.from('invalid')});
  await expect(panel.getByRole('status')).toContainText('تعذر تجهيز');await expect(review).toBeDisabled();await fresh();
 });
+
+test('dense JPEG with metadata fits the limit and retains redaction after resizing',async({page})=>{
+ await page.goto(preview.origin+'/admin');
+ const result=await page.evaluate(async()=>{
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=1200;
+  const ctx=canvas.getContext('2d'),pixels=ctx.createImageData(1200,1200);
+  let seed=42;
+  for(let i=0;i<pixels.data.length;i+=4){
+   seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+   pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=seed>>>24;pixels.data[i+3]=255;
+  }
+  ctx.putImageData(pixels,0,0);
+  const jpg=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.95));
+  const marker=new TextEncoder().encode('Exif\0\0PRIVATE_TEST_METADATA');
+  const file=new Blob([jpg.slice(0,2),new Uint8Array([255,225,0,marker.length+2]),marker,jpg.slice(2)],{type:'image/jpeg'});
+  const blob=await window.KintoCardImagePrepareV1.prepare(file,window,[{x:0,y:0,width:25,height:25}]);
+  const img=await createImageBitmap(blob);ctx.drawImage(img,0,0);
+  return {width:img.width,type:blob.type,size:blob.size,metadata:(await blob.text()).includes('PRIVATE_TEST_METADATA'),
+   black:ctx.getImageData(20,20,1,1).data[0]};
+ });
+ expect(result.type).toBe('image/webp');expect(result.size).toBeLessThanOrEqual(204800);
+ expect(result.width).toBeLessThan(1200);expect(result.black).toBeLessThan(12);expect(result.metadata).toBe(false);
+});
