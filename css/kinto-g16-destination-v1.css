@@ -1,0 +1,53 @@
+.kinto-drawer-item.g16-destination-menu-half{justify-content:center;min-width:0}
+#g16DestinationAdmin article{border-block-start:1px solid #bcab76;padding:.5rem 0}
+#g16DestinationAdmin label{display:block}
+#g16DestinationAdmin button{padding:.55rem .8rem;margin:.25rem;min-height:42px;cursor:pointer}
+.g16-destination-dialog{box-sizing:border-box;width:min(50rem,calc(100% - 1rem));max-width:none;max-height:94dvh;overflow:auto;overscroll-behavior:contain;scroll-padding-top:6rem;border:0;border-radius:18px;padding:0;color:#143f33;background:white;font:16px/1.55 system-ui,sans-serif;box-shadow:0 20px 60px #001e1a55;text-align:right}
+.g16-destination-dialog::backdrop{background:#051f1bc4}
+.g16-destination-dialog *{box-sizing:border-box}
+.g16-destination-dialog header{display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:1;background:#073e33;color:white;padding:14px 20px;border-bottom:3px solid #dbb659}
+.g16-destination-dialog h2{margin:0;font:700 20px/1.45 system-ui;color:white}
+.g16-destination-dialog small{color:#c2efd6;font-size:14px}
+.g16-destination-logo{max-width:68px;max-height:42px;background:white;border-radius:6px;padding:2px;object-fit:contain}
+.g16-destination-dialog button{background:#f3ce70;color:#123a30;border:0;border-radius:10px;margin:0;min-height:44px;cursor:pointer;padding:8px 12px;font:700 14px system-ui}
+.g16-destination-dialog button:hover{filter:brightness(.95)}
+.g16-destination-dialog header button{margin-inline-start:auto;background:#ffffff15;border:1px solid #ffffff55;color:white}
+.g16-destination-dialog section{padding:18px 22px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.g16-destination-dialog p{margin:0;font-size:14px;color:#39594f}
+.g16-destination-dialog p:empty{display:none}
+.g16-destination-warning{background:#fff6df;border-inline-start:4px solid #d5a339;border-radius:10px;color:#58410b;font-size:15px;padding:10px 15px}
+.g16-destination-warning strong{display:block}
+.g16-bank-details{display:grid;grid-template-columns:236px minmax(0,1fr);gap:22px;align-items:center}
+.g16-bank-details figure{margin:0;text-align:center}
+.g16-bank-details figure button{background:transparent;width:100%;padding:0;color:#17634f;cursor:zoom-in}
+.g16-destination-photo{display:block;width:100%;max-height:200px;object-fit:contain;border-radius:13px;box-shadow:0 4px 12px #073e3324;margin:0 auto 6px}
+.g16-bank-details.g16-expanded{grid-template-columns:minmax(0,1fr)}
+.g16-expanded figure button{cursor:zoom-out}
+.g16-expanded .g16-destination-photo{max-height:60dvh}
+.g16-destination-value{display:grid;grid-template-columns:minmax(0,1fr) 134px;align-items:end;gap:8px;font-weight:600}
+.g16-destination-dialog .g16-destination-value button{
+ display:inline-flex;align-items:center;justify-content:center;gap:8px;
+ width:100%;height:44px;padding:0 6px;white-space:nowrap;font:600 13px/1.35 Tahoma,Arial,sans-serif;
+}
+.g16-destination-dialog .g16-destination-value button.g16-copied{background:#116044;color:#fff}
+.g16-destination-value button.g16-copied::before{
+ content:"";width:7px;height:13px;border:solid currentColor;border-width:0 3px 3px 0;
+ transform:translateY(-2px) rotate(45deg);
+}
+.g16-destination-value + .g16-destination-value{margin-top:12px}
+.g16-destination-value textarea{resize:none;field-sizing:content;overflow-wrap:anywhere;display:block;width:100%;min-width:0;min-height:44px;padding:8px;background:#f1f7f4;color:#093e32;border:1px solid #cfdfd8;border-radius:10px;font:600 16px system-ui;margin:4px 0 0}
+.g16-destination-dialog details{background:#f1f7f4;border-radius:10px}
+.g16-destination-dialog summary{cursor:pointer;padding:11px 15px;font-weight:700}
+.g16-destination-dialog ol{margin:0;padding:0 36px 12px 12px}
+.g16-destination-dialog li::marker{color:#147157;font-weight:700}
+.g16-destination-dialog footer{border-top:1px solid #d4e2dc;padding-top:10px;font-size:14px;font-weight:600;color:#124e40}
+@media(max-width:680px){
+ .g16-destination-dialog header{gap:8px;padding:10px}
+ .g16-destination-dialog h2{font-size:16px}
+ .g16-destination-dialog small{font-size:12px}
+ .g16-destination-logo{max-width:44px}
+ .g16-destination-dialog section{padding:12px;gap:12px}
+ .g16-bank-details{grid-template-columns:minmax(0,1fr);gap:10px}
+ .g16-bank-details:not(.g16-expanded) figure{width:min(236px,100%);margin:auto}
+ .g16-destination-value{grid-template-columns:minmax(0,1fr);gap:5px}
+}
