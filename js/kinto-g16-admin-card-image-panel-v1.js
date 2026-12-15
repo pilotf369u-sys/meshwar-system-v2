@@ -74,7 +74,8 @@
   for(const b of [request,confirm,cancel])b.style.cssText='margin:6px;padding:9px 13px;border:0;border-radius:9px;background:#edd07d;color:#183b2c;cursor:pointer';
   input.style.cssText='display:block;margin:12px 0';
   otp.style.cssText='max-width:230px;padding:8px;margin:8px 0';
-  container.append(title,help,current,input,editor,preview,finalLabel,request,otp,confirm,cancel,state);
+  const optional=el('details');optional.append(el('summary','حجب بيانات حساسة (اختياري)'),editor);
+  container.append(title,help,current,input,preview,optional,finalLabel,request,otp,confirm,cancel,state);
   const list=document.getElementById('g16List');list?.parentNode?.insertBefore(container,list);
   function setBusy(value){
    busy=value;input.disabled=value;cancel.disabled=value;redact.disabled=value;
@@ -82,13 +83,21 @@
   function invalidate(){
    resetPreview();request.disabled=true;reviewed.checked=false;reviewed.disabled=true;otp.hidden=true;confirm.hidden=true;
   }
-  input.addEventListener('change',()=>{
+  input.addEventListener('change',async()=>{
    invalidate();clearSource();editor.hidden=true;
    if(!input.files?.[0])return;
    try{
     root.KintoCardImagePrepareV1.validate(input.files[0]);
-    sourceUrl=URL.createObjectURL(input.files[0]);sourceImage.src=sourceUrl;editor.hidden=false;
-    report('حدّد منطقة البيانات الحساسة قبل تجهيز الصورة.');
+    sourceUrl=URL.createObjectURL(input.files[0]);sourceImage.src=sourceUrl;editor.hidden=false;optional.open=false;
+    setBusy(true);
+    try{
+     photo=await root.KintoCardImagePrepareV1.prepare(input.files[0],root,[]);
+     localUrl=URL.createObjectURL(photo);
+     const img=el('img');img.src=localUrl;img.alt='معاينة الصورة النهائية';
+     img.style.cssText='max-width:100%;max-height:200px;object-fit:contain;border-radius:12px';
+     preview.replaceChildren(img);reviewed.disabled=false;
+     report('راجع الصورة النهائية وتأكد من خلوها من البيانات الحساسة. استخدم الحجب الاختياري عند الحاجة.');
+    }finally{setBusy(false)}
    }catch(e){report('تعذر تجهيز الصورة: '+String(e.message||e),true)}
   });
   redact.onclick=async()=>{
