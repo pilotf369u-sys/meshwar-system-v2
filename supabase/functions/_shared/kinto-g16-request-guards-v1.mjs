@@ -1,4 +1,5 @@
-// Shared budget enforced by the reviewed, service-only G16 SQL.
+// Shared budget enforced by the restricted G16 SQL.
+/** @param {{rpc: Function}} client @param {string} scope @param {string|null} actor */
 export async function edgeBudgetStatus(client,scope,actor=null){
  if(actor!==null&&(typeof actor!=='string'||actor.length<1||actor.length>128||
   actor.trim()!==actor||/[\x00-\x1f\x7f]/.test(actor)))return 403;

@@ -1,7 +1,7 @@
-// KINTO isolated G16 card image endpoint — REVIEW ONLY / NOT DEPLOYED.
+import {directClient} from '../_shared/kinto-g16-direct-db-v1.ts';
 // Private admin image management; changes require a
 // one-use OTP stored separately. No order, payment-status, stock or invoice writes.
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2.104.0';
 import {webpDimensions} from '../_shared/kinto-g16-static-webp-v1.mjs';
 import {budgetError,edgeBudgetStatus} from '../_shared/kinto-g16-request-guards-v1.mjs';
 import {configuredMail,hashOtp,issueOtp,sha256Hex} from '../_shared/kinto-g16-transfer-destination-v1.mjs';
@@ -57,7 +57,18 @@ Deno.serve(async request=>{
  if(request.method!=='POST'||!allowedOrigins.includes(origin))return reply(403,{ok:false,error:'DENIED'});
  const url=Deno.env.get('SUPABASE_URL'),key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
  if(!url||!key)return reply(503,{ok:false,error:'UNCONFIGURED'});
- const sb=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+ const dbUrl=Deno.env.get('KINTO_G16_TRANSFER_DB_URL'),storageKey=Deno.env.get('KINTO_G16_DESTINATION_SECRET_KEY');
+ if(!dbUrl||!storageKey)return reply(503,{ok:false,error:'UNCONFIGURED'});
+ let sb;
+ try {
+  const {storage}=createClient(url,storageKey,{
+   auth:{persistSession:false,autoRefreshToken:false},
+   global:{fetch:(input,init)=>fetch(input,{...init,signal:AbortSignal.timeout(10000)})}
+  });
+  sb=directClient(dbUrl,storage);
+ } catch {
+  return reply(503,budgetError(503));
+ }
  try{
   const body=await readBody(request);
   const action=String(body?.action||'');
@@ -72,11 +83,10 @@ Deno.serve(async request=>{
   if(actorBudget)return reply(actorBudget,budgetError(actorBudget));
   const methodId=String(body?.method_id||'');
   if(!uuid.test(methodId))return reply(400,{ok:false,error:'INVALID_METHOD'});
-  const {data:method,error:me}=await sb.from('kinto_payment_methods_g16')
-    .select('id,method_type,is_enabled,destination_verified_at').eq('id',methodId).maybeSingle();
-  if(me||!method||method.method_type!=='manual'||method.is_enabled!==true||!method.destination_verified_at)
-   return reply(403,{ok:false,error:'METHOD_NOT_APPROVED'});
-  const rpc=(name:string,args:Record<string,unknown>)=>sb.rpc(name,{p_session_token:session,...args});
+  const rpc=(name:string,args:Record<string,string|null>)=>sb.rpc(name,{p_session_token:session,...args});
+  const {data:allowed,error:me}=await rpc('kinto_g16_customer_image_method_allowed_v1',{p_method_id:methodId});
+  if(me)return reply(503,{ok:false,error:'DESTINATION_UNAVAILABLE'});
+  if(allowed!==true)return reply(403,{ok:false,error:'METHOD_NOT_APPROVED'});
   if(action==='admin_image'){
    const {data:asset,error:re}=await rpc('kinto_g16_customer_image_preview_v1',{p_method_id:methodId});
    if(re||!asset?.image_object_key?.startsWith('g16-customer-transfer/'+methodId+'/'))return reply(404,{ok:false,error:'IMAGE_NOT_AVAILABLE'});
@@ -99,7 +109,8 @@ Deno.serve(async request=>{
   const otpArgs={p_challenge_id:challengeId,p_method_id:methodId,p_code_hash:await hashOtp(otp,key,'image')};
   const {data:pre,error:preError}=await rpc('kinto_g16_customer_image_commit_v3',{
    ...otpArgs,p_image_object_key:null,p_sha256:null});
-  if(preError||pre?.ok!==true)return reply(403,{ok:false,error:pre?.error||'OTP_PREFLIGHT_DENIED'});
+  if(preError)return reply(503,{ok:false,error:'DESTINATION_UNAVAILABLE'});
+  if(pre?.ok!==true)return reply(403,{ok:false,error:pre?.error||'OTP_PREFLIGHT_DENIED'});
   const objectName=hex(crypto.getRandomValues(new Uint8Array(16)))+'.webp';
   const objectPath='g16-customer-transfer/'+methodId+'/'+objectName;
   const {error:ue}=await sb.storage.from(bucket).upload(objectPath,new Blob([bytes],{type:'image/webp'}),{
@@ -108,9 +119,10 @@ Deno.serve(async request=>{
   const {data:committed,error:de}=await rpc('kinto_g16_customer_image_commit_v3',{
    ...otpArgs,p_image_object_key:objectPath,p_sha256:await sha256Hex(bytes)});
   // A transport failure can occur after commit. Keep the object when the outcome is unknown.
-  if(de||!committed)return reply(503,{ok:false,error:'CARD_IMAGE_COMMIT_UNCONFIRMED'});
+  if(de||typeof committed?.ok!=='boolean')return reply(503,{ok:false,error:'CARD_IMAGE_COMMIT_UNCONFIRMED'});
   if(committed.ok!==true){
-   await sb.storage.from(bucket).remove([objectPath]);
+   const cleanup=await sb.storage.from(bucket).remove([objectPath]).catch(()=>null);
+   if(!cleanup||cleanup.error)return reply(503,{ok:false,error:'PRIVATE_IMAGE_CLEANUP_FAILED'});
    return reply(400,{ok:false,error:committed.error||'CARD_IMAGE_COMMIT_DENIED'});
   }
   // Old private assets are retained for explicit retention and rollback review.
@@ -121,5 +133,5 @@ Deno.serve(async request=>{
   const safe=new Set(['INVALID_IMAGE_DATA','IMAGE_SIZE_INVALID','INVALID_WEBP',
    'INVALID_WEBP_LENGTH','UNSUPPORTED_WEBP_CONTAINER','IMAGE_DIMENSIONS_INVALID']);
   return reply(400,{ok:false,error:safe.has(message)?message:'INVALID_REQUEST'});
- }
+ }finally{await sb.close().catch(()=>{});}
 });
