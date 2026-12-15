@@ -2,7 +2,7 @@ name: Account deletion UI browser check
 on:
   push:
     branches: [app/ios-deletion-requests-tab]
-    paths: [.github/workflows/ios-deletion-browser.yml, mobile/ios/account-deletion/ios-deletion-browser-check.cjs]
+    paths: [.github/workflows/ios-deletion-browser.yml, mobile/ios/account-deletion/**, account-deletion.html, admin-dashboard.html]
 permissions:
   contents: read
 jobs:
