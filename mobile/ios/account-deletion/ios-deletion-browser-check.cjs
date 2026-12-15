@@ -1,0 +1,30 @@
+const {chromium}=require('playwright');
+const fs=require('fs');
+const assert=require('assert/strict');
+const dir=process.cwd(), path=s=>dir+'/mobile/ios/account-deletion/'+s;
+(async()=>{
+ const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+ const page=await browser.newPage();
+ await page.route('**/*',route=>route.abort());
+ await page.setContent('<main><div id="customers"><h3>إدارة العملاء</h3><div>سجل العملاء</div></div><a data-admin-section="customers"></a></main>');
+ await page.evaluate(()=>{
+   window.KintoAdminSessionV147={read:()=>({token:'synthetic'})};
+   window.ensureCustomerSupabase=async()=>({rpc:async(name)=>name==='kinto_ios_admin_deletion_queue_v1'?{data:{ok:true,pending_count:2,items:[{request_id:1,customer_name:'عميل تجريبي',customer_phone:'0000',customer_id:'fixture',customer_code:'T',requested_at:'2026-01-01'}]}}:{error:{message:'blocked'}}});
+ });
+ await page.addScriptTag({content:fs.readFileSync(path('ios-deletion-admin.js'),'utf8')});
+ await page.addScriptTag({content:fs.readFileSync(path('ios-deletion-tab.js'),'utf8')});
+ await page.waitForSelector('[data-deletion-tab]');
+ await page.waitForFunction(()=>document.querySelector('[data-deletion-tab] span').textContent==='2');
+ await page.click('[data-deletion-tab]');
+ await page.waitForFunction(()=>document.querySelector('[data-deletion-admin]')?.innerText.includes('عميل تجريبي'));
+ assert.equal(await page.locator('[data-deletion-admin]').isVisible(),true);
+ const page2=await browser.newPage();await page2.route('**/*',route=>route.abort());
+ await page2.setContent(fs.readFileSync(dir+'/account-deletion.html','utf8').replace(/<script[\s\S]*?<\/script>/gi,''));
+ await page2.evaluate(()=>{window.KintoCustomerSessionV150={read:()=>({token:'fixture'})}});
+ await page2.addScriptTag({content:fs.readFileSync(path('ios-deletion-candidate.js'),'utf8')});
+ await page2.addScriptTag({content:fs.readFileSync(path('ios-deletion-page.js'),'utf8')});
+ assert.equal(await page2.locator('[data-kinto-delete-account] button').count(),1);
+ assert.equal(await page2.locator('#deletionRequest').isVisible(),false);
+ console.log('PASS: admin badge/queue and signed-in customer interface render in Chromium; mocked data only');
+ await browser.close();
+})().catch(e=>{console.error(e);process.exit(1)});
