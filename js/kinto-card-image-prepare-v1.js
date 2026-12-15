@@ -37,7 +37,7 @@ async function stripWebpMetadata(blob){
  return new Blob([riff,image],{type:'image/webp'});
 }
 async function prepare(file,win,masks){
- if(!Array.isArray(masks)||masks.length<1||masks.length>12||masks.some(mask=>
+ if(!Array.isArray(masks)||masks.length>12||masks.some(mask=>
   ![mask.x,mask.y,mask.width,mask.height].every(Number.isInteger)||
   mask.x<0||mask.y<0||mask.width<1||mask.height<1||
   mask.x+mask.width>100||mask.y+mask.height>100))throw Error('CARD_IMAGE_REDACTION_REQUIRED');
