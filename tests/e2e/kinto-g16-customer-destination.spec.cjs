@@ -18,10 +18,13 @@ test('optional customer view on mobile and desktop with no polling or retained c
  await page.getByRole('button',{name:'نسخ رقم التحويل'}).click();
  expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe('TEST-1');
  const dialog=page.getByRole('dialog');
- await expect(dialog.getByText('✓ تم النسخ')).toBeVisible();
+ const copied=dialog.getByRole('button',{name:'تم النسخ'});
+ await expect(copied).toBeVisible();
+ expect(await copied.evaluate(b=>getComputedStyle(b,'::before').borderBottomWidth)).toBe('3px');
  await expect(dialog.getByRole('button',{name:'نسخ رقم التحويل'})).toBeVisible();
  await dialog.getByText('نسخ الاسم').click();
  await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toBe('مستفيد اختبار 1');
+ await expect(copied).toBeVisible();
  await expect(dialog.getByText(/حساب معتمد من إدارة/)).toBeVisible();
  const photo=dialog.getByAltText('صورة بطاقة التحويل المعتمدة');
  const width=await photo.evaluate(img=>img.clientWidth);
@@ -44,10 +47,20 @@ test('optional customer view on mobile and desktop with no polling or retained c
  await expect(page.getByLabel('رقم التحويل')).toHaveValue('TEST-1');
  await expect(dialog.getByAltText('شعار KINTO الرسمي')).toBeVisible();
  expect(await dialog.evaluate(node=>node.scrollHeight<=node.clientHeight)).toBe(true);
+ for(const btn of await dialog.locator('.g16-destination-value button').all()){
+  await expect(btn).toHaveCSS('white-space','nowrap');
+  expect(await btn.evaluate(b=>b.scrollWidth<=b.clientWidth&&b.clientHeight===44)).toBe(true);
+ }
  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:undefined}));
  await dialog.getByRole('button',{name:'نسخ رقم التحويل',exact:true}).click();
  await expect(dialog.getByRole('status')).toContainText('يدويًا');
  await expect(page.getByLabel('رقم التحويل')).toHaveJSProperty('selectionEnd',6);
+ await expect(copied).toHaveCount(0);
+ await dialog.locator('h2').click();
+ await expect(dialog).toBeVisible();
+ await page.mouse.click(5,5);
+ await expect(dialog).toBeHidden();
+ await expect(page.locator('dialog.g16-destination-dialog textarea')).toHaveCount(0);
 });
 test('address row is split equally with no change to menu height or address behavior',async({page})=>{
  for(const width of [360,1280]){

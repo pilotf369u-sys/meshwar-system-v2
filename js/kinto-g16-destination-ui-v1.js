@@ -74,7 +74,18 @@
   if(!session())return;
   const modal=element('dialog');modal.className='g16-destination-dialog';modal.dir='rtl';
   modal.setAttribute('aria-label','تعليمات التحويل');
-  let lifetime;
+  let lifetime,startedOutside=false;
+  function outside(event){
+   if(event.target!==modal)return false;
+   const rect=modal.getBoundingClientRect();
+   return event.clientX<rect.left||event.clientX>=rect.right||
+    event.clientY<rect.top||event.clientY>=rect.bottom;
+  }
+  modal.addEventListener('pointerdown',event=>{startedOutside=outside(event)});
+  modal.addEventListener('click',event=>{
+   if(startedOutside&&outside(event))modal.close();
+   startedOutside=false;
+  });
   modal.addEventListener('close',()=>{lifetime?.abort();modal.replaceChildren()});
   const open=button('تعليمات التحويل',async()=>{
    const token=session();
@@ -117,17 +128,24 @@
      const input=element('textarea');input.rows=2;input.value=value;input.readOnly=true;input.dir='auto';
      const original='نسخ '+label;
      let timer;
+     function resetCopy(){
+      clearTimeout(timer);
+      copy.classList.remove('g16-copied');
+      copy.textContent=original;
+     }
      const copy=button(original,async()=>{
       if(signal.aborted||session()!==token)return;
-      clearTimeout(timer);
+      resetCopy();
       try{
        await navigator.clipboard.writeText(value);
        if(signal.aborted)return;
        clearTimeout(timer);
-       copy.textContent='✓ تم النسخ';status.textContent='';
-       timer=setTimeout(()=>{copy.textContent=original},1800);
+       copy.classList.add('g16-copied');
+       copy.textContent='تم النسخ';status.textContent='';
+       timer=setTimeout(resetCopy,3000);
       }catch{
-       copy.textContent=original;input.select();status.textContent='حدد النص وانسخه يدويًا.';
+       if(signal.aborted)return;
+       resetCopy();input.select();status.textContent='حدد النص وانسخه يدويًا.';
       }
      });
      copy.setAttribute('aria-live','polite');

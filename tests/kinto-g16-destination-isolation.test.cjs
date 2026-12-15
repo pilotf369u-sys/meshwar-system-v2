@@ -41,7 +41,7 @@ test('protected baseline permits only the exact dashboard loaders and new Edge d
 
 test('customer dialog changes leave deployed dashboards, configuration and other application code untouched',()=>{
  const event=process.env.GITHUB_EVENT_PATH&&JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));
- const main=event?.pull_request?.base?.sha||'298d7cbd327e003ac8363fb41fd66623c885c097';
+ const main=event?.pull_request?.base?.sha||'9cdbecac221a9d78c2f75b7ca71dad0cf39ffda7';
  const allowed=new Set([
   'js/kinto-g16-destination-ui-v1.js','css/kinto-g16-destination-v1.css',
   'tests/kinto-g16-destination-isolation.test.cjs','tests/e2e/kinto-g16-customer-destination.spec.cjs'
