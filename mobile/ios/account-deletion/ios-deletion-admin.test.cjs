@@ -91,16 +91,17 @@ test('prepared notification needs a deliberate admin acknowledgement', async () 
   if(name==='kinto_ios_ack_deletion_notice_v1') return {data:{ok:true,state:'sent'}};
   throw Error('unexpected');
  }});
+ let countRefreshes=0;
  const oldConfirm=globalThis.confirm;
  try {
-  globalThis.KintoDeletionAdminCandidate.mount({document,container,readAdminSession:()=>({token:'admin'}),getClient});
+  globalThis.KintoDeletionAdminCandidate.mount({document,container,readAdminSession:()=>({token:'admin'}),getClient,onQueueChange:()=>{countRefreshes++}});
   const [, , , , refreshNotices, noticeStatus, list]=container.children[0].children;
   await refreshNotices.click(); const row=list.children[0];
   assert.match(row.children[1].href,/^https:\/\/wa[.]me\/905551234567/);
   globalThis.confirm=()=>false; await row.children[2].click();
-  assert.equal(calls.length,1);
+  assert.equal(calls.length,1); assert.equal(countRefreshes,0);
   globalThis.confirm=()=>true; await row.children[2].click();
-  assert.equal(calls.length,2); assert.equal(calls[1].args.p_sent,true);
+  assert.equal(calls.length,2); assert.equal(calls[1].args.p_sent,true); assert.equal(countRefreshes,1);
   assert.match(noticeStatus.textContent,/تأكيد الإرسال/);
  } finally { globalThis.confirm=oldConfirm; }
 });
