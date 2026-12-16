@@ -15,15 +15,16 @@ async function bounded(req){
 const valid=(s,max)=>typeof s==='string' && s.trim().length && s.length<=max && !/[<>\x00-\x1f]/.test(s)
 export async function handle(req,geo,env,send){
  const origin=req.headers.get('origin')
- if(!origin?.startsWith('https://') || !env('SIGNUP_ORIGINS')?.split(',').map(s=>s.trim()).includes(origin))return new Response(null,{status:403})
- const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'content-type','Access-Control-Allow-Methods':'POST,OPTIONS','Cache-Control':'no-store','Vary':'Origin'}
+ const local=origin==='http://localhost:8765'
+ if((!local&&!origin?.startsWith('https://')) || !env('SIGNUP_ORIGINS')?.split(',').map(s=>s.trim()).includes(origin))return new Response(null,{status:403})
+ const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'content-type, authorization','Access-Control-Allow-Methods':'POST,OPTIONS','Cache-Control':'no-store','Vary':'Origin'}
  if(req.method==='OPTIONS')return new Response(null,{headers})
  const reply=(data,status=200)=>Response.json(data,{status,headers})
  const fail=()=>reply({ok:false},400)
  try{
   if(req.method!=='POST'||!req.headers.get('content-type')?.startsWith('application/json'))return fail()
   const b=await bounded(req), key=env('SUPABASE_SERVICE_ROLE_KEY'), api=env('DWILIO_KEY')
-  const site=env('TURNSTILE_SITE_KEY'), secret=env('TURNSTILE_SECRET'), salt=env('SIGNUP_PEPPER')
+  const site=env(local?'TRIAL_SITE_KEY':'TURNSTILE_SITE_KEY'), secret=env(local?'TRIAL_SECRET':'TURNSTILE_SECRET'), salt=env('SIGNUP_PEPPER')
   const configured=key&&api&&site&&secret&&salt&&env('SIGNUP_ARMED')==='yes'&&salt.length>=32
   if(!configured)return b.action==='status'?reply({enabled:false}):fail()
   async function post(url,body,extra={}){

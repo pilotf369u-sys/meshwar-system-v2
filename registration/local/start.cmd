@@ -1,0 +1,5 @@
+@echo off
+cd /d "%~dp0"
+echo KINTO local signup test - close this window to stop.
+powershell.exe -NoLogo -NoProfile -Command "$ErrorActionPreference='Stop'; $body=[IO.File]::ReadAllBytes((Join-Path (Get-Location) 'index.html')); $server=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,8765); $server.Start(); try{Start-Process 'http://localhost:8765/'; while($true){$c=$server.AcceptTcpClient(); try{$s=$c.GetStream();$s.ReadTimeout=2500;$reader=[IO.StreamReader]::new($s);$first=$reader.ReadLine();$valid=$false;while($line=$reader.ReadLine()){if($line -eq 'Host: localhost:8765'){$valid=$true}}; if($valid -and $first -eq 'GET / HTTP/1.1'){$nl=[Environment]::NewLine;$h=[Text.Encoding]::ASCII.GetBytes((@('HTTP/1.1 200 OK','Content-Type: text/html; charset=utf-8','Cache-Control: no-store','X-Frame-Options: DENY','Connection: close',('Content-Length: '+$body.Length),'','') -join $nl));$s.Write($h,0,$h.Length);$s.Write($body,0,$body.Length)}}catch{}finally{$c.Close()}}}finally{$server.Stop()}"
+pause
