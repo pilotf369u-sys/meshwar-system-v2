@@ -20,6 +20,7 @@ with sync_playwright() as p:
   page.set_default_timeout(3000)
   page.goto('https://preview.invalid/register.html')
   page.wait_for_selector('#signup')
+  assert not page.is_visible('#otpNotice')
   assert page.locator('#country option').count()==249
   page.select_option('#state','بغداد')
   page.select_option('#country','TR')
@@ -28,6 +29,9 @@ with sync_playwright() as p:
   for k,v in dict(name='اختبار',phone='٠٧٧٠١٢٣٤٥٦٧',secondary='07700000002',address='عنوان وهمي',password='fakepass123',confirm='fakepass123').items():page.fill('[name='+k+']',v)
   assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
   page.click('#submitBtn');page.wait_for_selector('#code')
+  notice=page.inner_text('#otpNotice')
+  assert all(t in notice for t in ['KINTO','Dwilio','5 دقائق','لا تشاركه'])
+  assert page.is_visible('#brand') and page.evaluate('document.documentElement.scrollWidth<=innerWidth')
   assert 'password' not in calls[-1] and calls[-1]['phone']=='9647701234567'
   page.fill('#code','000000');page.click('#submitBtn');page.wait_for_selector('text=تعذر تأكيد')
   page.fill('#code','123456');page.click('#submitBtn');page.wait_for_selector('text=تم إنشاء')

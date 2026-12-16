@@ -52,7 +52,7 @@ nav{max-width:550px;margin:auto;color:#ffe393;text-align:center;font-size:14px}n
 <label>كلمة المرور (8 أحرف على الأقل) <span class="req" aria-hidden="true">*</span><input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
 <label>تأكيد كلمة المرور <span class="req" aria-hidden="true">*</span><input name="confirm" type="password" required autocomplete="new-password"></label>
 <div id="captcha"></div><small role="status" id="captchaMessage"></small></fieldset>
-<section hidden id="check"><p id="destination"></p><label>رمز واتساب المكوّن من 6 أرقام <span class="req" aria-hidden="true">*</span><input inputmode="numeric" dir="ltr" autocomplete="one-time-code" id="code" maxlength="6"></label></section>
+<section hidden id="check"><div id="otpNotice" role="status" style="background:#edf6ee;border-inline-start:4px solid #17704e;border-radius:10px;padding:14px">عند التسجيل الفعلي، سنرسل رمز تحقق <strong dir="ltr">KINTO</strong> إلى واتساب الخاص بك عبر شريكنا <strong dir="ltr">Dwilio</strong>.<div id="destination" dir="auto" style="margin-block:6px;font-weight:bold"></div>الرمز صالح لمدة 5 دقائق. لا تشاركه مع أي شخص.</div><label>رمز واتساب المكوّن من 6 أرقام <span class="req" aria-hidden="true">*</span><input inputmode="numeric" dir="ltr" autocomplete="one-time-code" id="code" aria-describedby="otpNotice" maxlength="6"></label></section>
 <button id="submitBtn">إرسال رمز التحقق عبر واتساب</button>
 <button type="button" id="edit" hidden>تصحيح البيانات أو إعادة الإرسال</button></form>
 <footer><a href="#">تسجيل الدخول</a><a href="#">التسجيل عبر الدعم</a></footer></main>
