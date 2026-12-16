@@ -20,7 +20,27 @@ button:active{transform:translateY(0)}
 p{text-align:center;margin:18px 0 0;color:#94a3b8;font-size:13px}a{color:#38bdf8;text-decoration:none;font-weight:700}a:hover{color:#7dd3fc}.role-chooser{display:none;margin:10px 0 2px;padding:10px;border:1px solid rgba(251,191,36,.25);border-radius:12px;background:rgba(2,6,23,.55)}.role-chooser.show{display:block}.role-chooser-title{text-align:center;font-size:12px;color:#cbd5e1;margin-bottom:7px}.role-options{display:flex;gap:7px;flex-wrap:wrap}.role-options button{width:auto;flex:1 1 44%;margin:0;padding:9px 8px;font-size:13px;background:rgba(15,23,42,.95)}.role-options button.selected{border-color:#fbbf24;box-shadow:0 0 0 2px rgba(251,191,36,.15)}
 @media(max-width:520px){body{padding:14px}.box{padding:28px 20px;border-radius:20px}h2{font-size:24px}}
 </style>
-<script src="js/kinto-customer-phone.js?v=1"></script></head><body><div class="box"><img id="loginBrandLogo" class="login-logo" src="images/kinto-header-logo-v158.jpeg" alt="KINTO"><h2>تسجيل الدخول</h2><form id="loginForm"><input type="text" id="phone" autocomplete="username" enterkeyhint="next" placeholder="رقم الهاتف أو كود الدخول"><input type="password" id="password" autocomplete="current-password" enterkeyhint="go" placeholder="كلمة المرور"><div id="loginRoleChooser" class="role-chooser" aria-live="polite"><div class="role-chooser-title">هذا الرقم مرتبط بأكثر من صفة — اختر طريقة الدخول</div><div id="loginRoleOptions" class="role-options"></div></div><button id="loginSubmitBtn" type="submit">دخول</button></form><p><a id="loginSupportLink" href="index.html?openRegistration=1">ليس لديك حساب؟ سجّل حسابك عبر الدعم</a></p></div>
+<script src="js/kinto-customer-phone.js?v=1"></script></head><body><div class="box"><img id="loginBrandLogo" class="login-logo" src="images/kinto-header-logo-v158.jpeg" alt="KINTO"><h2>تسجيل الدخول</h2><form id="loginForm"><input type="text" id="phone" autocomplete="username" enterkeyhint="next" placeholder="رقم الهاتف أو كود الدخول"><input type="password" id="password" autocomplete="current-password" enterkeyhint="go" placeholder="كلمة المرور"><div id="loginRoleChooser" class="role-chooser" aria-live="polite"><div class="role-chooser-title">هذا الرقم مرتبط بأكثر من صفة — اختر طريقة الدخول</div><div id="loginRoleOptions" class="role-options"></div></div><button id="loginSubmitBtn" type="submit">دخول</button></form><section style="text-align:center;margin-top:18px;font-size:14px" aria-label="إنشاء حساب">
+<strong>ليس لديك حساب؟</strong>
+<a id="signupWa" hidden href="kinto-signup-trial.html" style="color:#a7f3d0"><span style="display:block;margin:10px 0;padding:12px 6px;background:#064e3b;border:1px solid #10b981;border-radius:12px;font-weight:bold">إنشاء حساب برمز واتساب</span><small>تجربة للرقم المعتمد فقط</small></a>
+<small id="signupState" role="status" style="display:block;margin-top:8px;color:#cbd5e1">جارٍ التحقق من توفر التسجيل…</small>
+<p style="margin:12px 0 18px"><a id="loginSupportLink" href="index.html?openRegistration=1">التسجيل عبر الدعم</a></p></section>
+<script>
+(()=>{
+const api=async data=>(await fetch('https://hsmmbloouskqdnptiiad.supabase.co/functions/v1/kinto-signup',{method:'POST',headers:{Authorization:'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhzbW1ibG9vdXNrcWRucHRpaWFkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU4MzU2OTksImV4cCI6MjEwMTQxMTY5OX0.o3okV4GsP_qedVGEYqFrz_VyddoVwo3eAZN0z9BasWw','Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(26000)})).json()
+const link=document.getElementById('signupWa'),msg=document.getElementById('signupState')
+async function check(){
+link.hidden=true
+try{
+ const result=await api({action:'status'})
+ link.hidden=result.enabled!==true
+ msg.textContent=link.hidden?'التسجيل برمز واتساب متوقف حالياً':''
+}catch{msg.textContent='تعذر التحقق من توفر التسجيل برمز واتساب'}
+}
+check()
+window.addEventListener('pageshow',e=>{if(e.persisted)check()})
+})()
+</script></div>
 <script src="js/kinto-world-staff-session-v1.js?v=20261023-integrated"></script>
 <script src="js/employee-session-v143.js?v=20260921-v143"></script>
 <script src="js/admin-session-v147.js?v=20260922-v147"></script>
