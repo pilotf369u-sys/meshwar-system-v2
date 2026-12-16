@@ -22,25 +22,11 @@ p{text-align:center;margin:18px 0 0;color:#94a3b8;font-size:13px}a{color:#38bdf8
 </style>
 <script src="js/kinto-customer-phone.js?v=1"></script></head><body><div class="box"><img id="loginBrandLogo" class="login-logo" src="images/kinto-header-logo-v158.jpeg" alt="KINTO"><h2>تسجيل الدخول</h2><form id="loginForm"><input type="text" id="phone" autocomplete="username" enterkeyhint="next" placeholder="رقم الهاتف أو كود الدخول"><input type="password" id="password" autocomplete="current-password" enterkeyhint="go" placeholder="كلمة المرور"><div id="loginRoleChooser" class="role-chooser" aria-live="polite"><div class="role-chooser-title">هذا الرقم مرتبط بأكثر من صفة — اختر طريقة الدخول</div><div id="loginRoleOptions" class="role-options"></div></div><button id="loginSubmitBtn" type="submit">دخول</button></form><section style="text-align:center;margin-top:18px;font-size:14px" aria-label="إنشاء حساب">
 <strong>ليس لديك حساب؟</strong>
-<a id="signupWa" hidden href="kinto-signup-trial.html" style="color:#a7f3d0"><span style="display:block;margin:10px 0;padding:12px 6px;background:#064e3b;border:1px solid #10b981;border-radius:12px;font-weight:bold">إنشاء حساب برمز واتساب</span><small>تجربة للرقم المعتمد فقط</small></a>
-<small id="signupState" role="status" style="display:block;margin-top:8px;color:#cbd5e1">جارٍ التحقق من توفر التسجيل…</small>
-<p style="margin:12px 0 18px"><a id="loginSupportLink" href="index.html?openRegistration=1">التسجيل عبر الدعم</a></p></section>
-<script>
-(()=>{
-const api=async data=>(await fetch('https://hsmmbloouskqdnptiiad.supabase.co/functions/v1/kinto-signup',{method:'POST',headers:{Authorization:'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhzbW1ibG9vdXNrcWRucHRpaWFkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU4MzU2OTksImV4cCI6MjEwMTQxMTY5OX0.o3okV4GsP_qedVGEYqFrz_VyddoVwo3eAZN0z9BasWw','Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(26000)})).json()
-const link=document.getElementById('signupWa'),msg=document.getElementById('signupState')
-async function check(){
-link.hidden=true
-try{
- const result=await api({action:'status'})
- link.hidden=result.enabled!==true
- msg.textContent=link.hidden?'التسجيل برمز واتساب متوقف حالياً':''
-}catch{msg.textContent='تعذر التحقق من توفر التسجيل برمز واتساب'}
-}
-check()
-window.addEventListener('pageshow',e=>{if(e.persisted)check()})
-})()
-</script></div>
+<a id="signupWa" href="kinto-signup-trial.html" style="display:flex;align-items:center;justify-content:center;gap:9px;margin:12px 0;background:linear-gradient(115deg,#60ed99,#25d366);color:#032e21;border-radius:14px;font-size:16px;font-weight:800;min-height:52px;box-shadow:0 6px 19px #25d36630;text-decoration:none">
+<svg width="25" height="25" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" d="M3.7 17.1A9.8 9.8 0 1 1 7.1 20.5L2 22Z"/><path fill="currentColor" d="M8.3 6.4c-.6 0-1.9 1.3-1.9 2.8 0 3.2 5.2 8.4 9 8.4 1.4 0 2.6-1.1 2.6-2.5 0-.4-2.8-1.8-3.2-1.7l-1.4 1.5a9 9 0 0 1-4.1-4l1.1-1.4-1.3-3z"/></svg>
+إنشاء حساب عبر واتساب</a>
+<p style="margin:12px 0 18px"><a id="loginSupportLink" style="color:#b8c9df;font-size:13px" href="index.html?openRegistration=1">التسجيل عبر الدعم</a></p></section>
+<script>if(location.hostname==='www.shopkinto.com')document.getElementById('signupWa').href='https://shopkinto.com/kinto-signup-trial.html'</script></div>
 <script src="js/kinto-world-staff-session-v1.js?v=20261023-integrated"></script>
 <script src="js/employee-session-v143.js?v=20260921-v143"></script>
 <script src="js/admin-session-v147.js?v=20260922-v147"></script>
