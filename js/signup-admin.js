@@ -8,13 +8,15 @@
   return data
  }
  const sel=id=>panel.querySelector('#su'+id)
+ function listVisibility(){sel('List').parentElement.hidden=sel('Mode').value!=='test'}
+ sel('Mode').onchange=listVisibility;listVisibility()
  async function refresh(settings=null){
   const x=await rpc(settings)
   trial=!!x.trial_end
-  sel('Trial').textContent=trial?'اختبار لرقم عراقي واحد حتى '+new Date(x.trial_end).toLocaleString('ar-IQ',{timeZone:'Asia/Baghdad'})+' بتوقيت بغداد. يتوقف بعد نجاح التسجيل. الفتح العام وتعليق الحماية غير متاحين أثناء الاختبار.':''
+  sel('Trial').textContent=trial?'اختبار لرقم عراقي واحد حتى '+new Date(x.trial_end).toLocaleString('ar-IQ',{timeZone:'Asia/Baghdad'})+' بتوقيت بغداد. يتوقف بعد نجاح التسجيل. الفتح العام وتعليق الحماية غير متاحين أثناء الاختبار.':({open:'التسجيل متاح لأرقام واتساب العراقية',off:'التسجيل عبر واتساب متوقف',test:'التسجيل مخصص لأرقام الاختبار'})[x.mode]
   sel('Mode').disabled=sel('Stop').disabled=false
   sel('Mode').querySelector('[value=open]').disabled=trial
-  sel('Mode').value=x.mode;sel('Cap').value=x.cap;sel('List').value=x.allowed.join('\n')
+  sel('Mode').value=x.mode;sel('Cap').value=x.cap;sel('List').value=x.allowed.join('\n');listVisibility()
   sel('Usage').textContent='محاولات اليوم بما فيها المحجوبة '+x.used+' / '+x.cap+' — تسجيلات ناجحة '+x.completed
   sel('Log').textContent=(x.events||[]).map(e=>new Date(e.ts).toLocaleString('ar-IQ')+' · '+e.status+' · محاولات التحقق '+e.tries).join('\n')
   manual=x.manual_pause===true
@@ -54,14 +56,16 @@
    for(const el of nodes){
     const wa=verified.has(el.dataset.signupId)
     el.dataset.wa=String(wa)
-    el.textContent=wa?'تسجيل واتساب':'يدوي أو سابق'
+    el.title=wa?'تسجيل موثّق عبر واتساب':'تسجيل يدوي أو سابق'
+    el.setAttribute('aria-label',el.title)
+    el.textContent=wa?'✓ واتساب':'يدوي أو سابق'
    }
   }catch{nodes.forEach(el=>el.textContent='المصدر غير متاح')}
  }
  if(body){new MutationObserver(badges).observe(body,{childList:true});badges()}
  panel.ontoggle=async()=>{if(panel.open)try{sel('Msg').textContent='';sel('Save').disabled=true;await refresh();sel('Save').disabled=false}catch{sel('Msg').textContent='تعذر تحميل إعدادات التسجيل.'}}
  sel('Save').onclick=async()=>{
-  const mode=sel('Mode').value,allowed=sel('List').value.split(/[\s,،]+/).filter(Boolean),cap=Number(sel('Cap').value)
+  const mode=sel('Mode').value,allowed=mode!=='test'?[]:sel('List').value.split(/[\s,،]+/).filter(Boolean),cap=Number(sel('Cap').value)
   if(trial&&mode==='test'&&allowed.length!==1){sel('Msg').textContent='أدخل رقم اختبار واحداً فقط';return}
   if(mode==='test'&&!allowed.length||allowed.some(x=>!/^9647\d{9}$/.test(x))||!Number.isInteger(cap)||cap<1||cap>10000)return sel('Msg').textContent='تحقق من السقف وقائمة الاختبار.'
   if(!confirm('حفظ وضع التسجيل المحدد؟ ستنتهي رموز التسجيل الجارية.'))return
