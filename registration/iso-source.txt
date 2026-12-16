@@ -1,0 +1,9 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: iso-codes
+Upstream-Contact: Dr. Tobias Quathamer <toddy@debian.org>
+Source: https://salsa.debian.org/iso-codes-team/iso-codes
+
+Files: *
+Copyright: © 2001-2008 Alastair McKinstry
+           © 2004-2016 Christian Perrier
+           © 2005-2025 Dr. Tobias Quathamer
