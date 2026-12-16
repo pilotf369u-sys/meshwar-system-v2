@@ -50,7 +50,9 @@ begin
   p->>'country',nullif(p->>'state',''),p->>'address',nullif(p->>'secondary','')) returning id into uid;
   insert into verified(customer,contact_email,age_group,gender) values(uid,nullif(trim(p->>'email'),''),nullif(p->>'ageGroup',''),nullif(p->>'gender',''));
   update requests set status='created' where id=r.id;
-  update config set mode='off',allowed='{}',epoch=epoch+1;
+  update config set mode='off',allowed='{}',epoch=epoch+1
+   where singleton=true and mode='test' and epoch=c.epoch and allowed=array[ph];
+  if not found then raise exception 'SIGNUP_TRIAL_CHANGED'; end if;
  else return '{}'::jsonb; end if;
  return '{"ok":true}'::jsonb;
 end $$;
