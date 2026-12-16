@@ -13,25 +13,38 @@
   sel('Mode').value=x.mode;sel('Cap').value=x.cap;sel('List').value=x.allowed.join('\n')
   sel('Usage').textContent='محاولات اليوم بما فيها المحجوبة '+x.used+' / '+x.cap+' — تسجيلات ناجحة '+x.completed
   sel('Log').textContent=(x.events||[]).map(e=>new Date(e.ts).toLocaleString('ar-IQ')+' · '+e.status+' · محاولات التحقق '+e.tries).join('\n')
-  paused=x.paused===true
-  sel('Guard').textContent=x.mode==='off'?'التسجيل متوقف':paused?'الحماية معلّقة حتى '+new Date(x.emergency_until).toLocaleTimeString('ar-IQ'):'التحقق مطلوب قبل إرسال الرمز'
-  sel('Pause').disabled=x.mode==='off'
+  manual=x.manual_pause===true
+  warning(manual)
+  paused=manual||x.paused===true
+  sel('Manual').disabled=manual||x.mode==='off'
+  sel('Manual').hidden=manual
+  sel('Guard').textContent=x.mode==='off'?'التسجيل متوقف':manual?'الحماية متوقفة يدوياً حتى تعيد تشغيلها':paused?'الحماية معلّقة حتى '+new Date(x.emergency_until).toLocaleTimeString('ar-IQ'):'التحقق مطلوب قبل إرسال الرمز'
+  sel('Pause').disabled=!manual&&x.mode==='off'
   sel('Pause').textContent=paused?'إعادة الحماية فوراً':'تعليق الحماية ١٥ دقيقة'
   clearTimeout(timer)
-  if(paused)timer=setTimeout(()=>{sel('Guard').textContent='انتهت المهلة، أعد فتح الإعدادات للتحقق';sel('Pause').disabled=true},Math.max(0,Date.parse(x.emergency_until)-Date.now()))
+  if(paused&&!manual)timer=setTimeout(()=>{sel('Guard').textContent='انتهت المهلة، أعد فتح الإعدادات للتحقق';sel('Pause').disabled=true},Math.max(0,Date.parse(x.emergency_until)-Date.now()))
  }
- let paused=false,timer
+ let paused=false,manual=false,timer
+ function warning(active){
+  sel('Warning').textContent=active?'⚠ حماية Turnstile متوقفة يدوياً':''
+ }
+ sel('Manual').onclick=async()=>{
+  if(!confirm('إيقاف Turnstile دون مهلة حتى تعيد تشغيله؟ قد يزيد استهلاك الرسائل. ستنتهي الرموز الجارية ويبقى تحقق واتساب إلزامياً.'))return
+  sel('Manual').disabled=sel('Pause').disabled=true
+  try{await refresh({pause:'manual'});sel('Msg').textContent='تم إيقاف الحماية يدوياً'}catch{sel('Warning').textContent='تعذر تأكيد حالة الحماية. أعد فتح الإعدادات.'}
+ }
  sel('Pause').onclick=async()=>{
   if(!confirm('تغيير حماية التسجيل؟ ستنتهي رموز التسجيل الجارية ويبقى رمز واتساب إلزامياً.'))return
-  sel('Pause').disabled=true
+  sel('Manual').disabled=sel('Pause').disabled=true
   try{await refresh({pause:!paused});sel('Msg').textContent='تم تحديث الحماية'}catch{sel('Msg').textContent='تعذر التأكد من الحالة. أعد فتح الإعدادات.'}
  }
  const body=document.getElementById('custTableBody')
  async function badges(){
   const nodes=[...body.querySelectorAll('[data-signup-id]')]
-  if(!nodes.length)return
+  if(!nodes.length&&!window.KintoAdminSessionV147?.read()?.token)return
   try{
    const x=await rpc({visible:nodes.map(el=>el.dataset.signupId)})
+   warning(x.manual_pause===true)
    if(!Array.isArray(x.verified))throw Error()
    const verified=new Set(x.verified)
    for(const el of nodes){
