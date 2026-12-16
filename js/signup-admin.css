@@ -13,3 +13,12 @@
 #signupAdmin #suWarning:not(:empty){display:block;color:#922915;background:#ffeddd;padding:6px 10px;border-radius:6px;margin-top:6px}
 #signupAdmin #suManual{background:#942e21}
 #signupAdmin button[hidden]{display:none}
+
+#customers #custTableBody [data-signup-id]:not(:empty){font:10px/15px Tahoma,Arial!important;padding:0 4px!important;border-radius:5px!important;white-space:nowrap!important;margin:3px auto 0!important;max-width:none!important}
+#customers #custTableBody [data-wa=false]{background:#8294a42b!important;color:inherit!important}
+#customers #custTableBody .waPhone{display:inline-flex;align-items:center;gap:3px;direction:ltr;white-space:nowrap;vertical-align:middle}
+#customers #custTableBody a.waContact{display:inline-flex!important;align-items:center;justify-content:center;width:25px;height:25px;padding:0!important;vertical-align:middle;border-radius:50%;background:#25d3661c!important;color:#1abd67!important}
+#customers #custTableBody a.waContact:is(:hover,:focus-visible){background:#25d366!important;color:#052b1d!important}
+#signupAdmin label[hidden]{display:none!important}
+#signupAdmin :is(input,textarea,select,option){background:#fff!important;color:#153d31!important}
+#signupAdmin #suTrial{font-weight:bold}
