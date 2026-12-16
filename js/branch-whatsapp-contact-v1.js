@@ -8,16 +8,14 @@
 (function(){
 'use strict';
 
-function digits(value){
-  return String(value||'').replace(/[^0-9]/g,'');
-}
+
 
 function shipmentPhone(order){
   return String(order?._customer_phone||order?.customer_phone||'').trim();
 }
 
-function whatsappLink(phone){
-  const number=digits(phone);
+function whatsappLink(phone,country){
+  const number=window.KintoCustomerPhone?.whatsapp(phone,country);
   if(!number)return null;
   const a=document.createElement('a');
   a.className='mw-branch-whatsapp-link';
@@ -40,7 +38,7 @@ function decorateOrderRows(){
     if(!row||row.querySelector('.mw-branch-whatsapp-primary'))continue;
     const customerCell=row.children?.[2];
     if(!customerCell)continue;
-    const link=whatsappLink(shipmentPhone(order));
+    const link=whatsappLink(shipmentPhone(order),order._contactCountry||order.customer_country);
     if(!link)continue;
     const wrap=document.createElement('span');
     wrap.className='contact-mini mw-branch-whatsapp-primary';
@@ -56,7 +54,7 @@ function decorateScanCard(){
   const card=document.getElementById('scanResultCard');
   const customerBox=card?.querySelector('.scan-item');
   if(!customerBox||customerBox.querySelector('.mw-branch-whatsapp-primary'))return;
-  const link=whatsappLink(shipmentPhone(order));
+  const link=whatsappLink(shipmentPhone(order),order._contactCountry||order.customer_country);
   if(!link)return;
   const wrap=document.createElement('span');
   wrap.className='contact-mini mw-branch-whatsapp-primary';
