@@ -1,0 +1,15 @@
+#signupAdmin{border:1px solid #bdcebf;border-radius:14px;padding:16px;background:#f7faf6;color:#103e32;margin-block:14px;font:15px/1.7 Tahoma,Arial;text-align:right;direction:rtl}
+#signupAdmin summary{cursor:pointer;font-weight:bold;font-size:17px}
+#signupAdmin label{display:block;margin:10px 0}
+#signupAdmin :is(input,select,textarea){display:block;width:100%;max-width:100%;box-sizing:border-box;background:white;color:#103e32;font:inherit;padding:8px;border:1px solid #bfcdc6;border-radius:8px;margin:3px 0}
+#signupAdmin button{background:#0b513d;color:white;font:inherit;border-radius:8px;border:none;padding:8px 14px;margin:4px;cursor:pointer}
+#signupAdmin #suStop{color:#972a1a;background:#fff1ec;border:1px solid #dd9d8c}
+#signupAdmin #suUsage{font-size:14px}
+#signupAdmin pre:empty,#signupAdmin p:empty{display:none}
+#signupAdmin #suMsg{font-weight:bold}
+#customers [data-signup-id]:not(:empty){display:block;margin:4px auto;padding:2px 6px;border-radius:8px;background:#e8ecf0;color:#30445a;font:12px/1.6 Tahoma,Arial;width:fit-content}
+#customers [data-wa=true]{background:#cef5de!important;color:#075239!important}
+#signupAdmin button:disabled{opacity:.55;cursor:default}
+#signupAdmin #suWarning:not(:empty){display:block;color:#922915;background:#ffeddd;padding:6px 10px;border-radius:6px;margin-top:6px}
+#signupAdmin #suManual{background:#942e21}
+#signupAdmin button[hidden]{display:none}
