@@ -21,6 +21,12 @@ self.addEventListener('fetch',event=>{
   if(req.method!=='GET')return;
   const url=new URL(req.url);
   if(url.origin!==self.location.origin)return;
+  const relative=url.href.split('?')[0].slice(self.registration.scope.length);
+  if(url.href.startsWith(self.registration.scope)&&['','index.html','login.html','customer-signup.html','js/public-customer-navigation-v157.js'].includes(relative)){
+    const fresh=fetch(req,{cache:'no-cache'});
+    event.respondWith(req.mode==='navigate'?fresh.catch(async()=>await caches.match(OFFLINE)||Response.error()):fresh);
+    return;
+  }
   if(req.mode==='navigate'){
     event.respondWith(fetch(req).catch(async()=>{
       const cached=await caches.match(OFFLINE);
