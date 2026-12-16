@@ -34,6 +34,8 @@ try{
   sync()
  }
  country.onchange=refresh;alt.onchange=dial.onchange=sync;country.value='IQ';refresh()
+ const emergency=status.emergency===true
+ if(!emergency){
  const script=document.createElement('script')
  script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
  await new Promise((resolve,reject)=>{script.onload=resolve;script.onerror=reject;document.head.append(script)})
@@ -41,6 +43,7 @@ try{
  const resetMessage=t=>{challenge=null;notice.textContent=t}
  say('')
  widget=turnstile.render('#captcha',{sitekey:status.site,action:'signup',size:'flexible',callback:t=>{challenge=t;notice.textContent=''},'expired-callback':()=>resetMessage('انتهت صلاحية التحقق، انتظر تجديده.'),'error-callback':()=>{resetMessage('تعذر التحقق. تحقق من الاتصال أو استخدم التسجيل عبر الدعم.');return true},'timeout-callback':()=>resetMessage('انتهت المهلة، أعد التحقق.')})
+ }else say('')
  form.hidden=false
  const edit=el('edit'),btn=el('submitBtn')
  function stage(){
@@ -50,7 +53,7 @@ try{
   btn.textContent=id?'تأكيد الرمز وإنشاء الحساب':'إرسال رمز التحقق عبر واتساب'
   if(id){el('destination').textContent='أُرسل الرمز إلى +'+phone;el('code').focus()}
  }
- edit.onclick=()=>{id=null;stage();say('');turnstile.reset(widget)}
+ edit.onclick=()=>{id=null;stage();say('');if(!emergency)turnstile.reset(widget)}
  setInterval(()=>{const s=Math.ceil((until-Date.now())/1000);if(!id)btn.textContent=s>0?'إعادة الإرسال بعد '+s+' ثانية':'إرسال رمز التحقق عبر واتساب'},1000)
  form.onsubmit=async event=>{
   event.preventDefault()
@@ -80,13 +83,13 @@ try{
   if(data.secondary.trim()&&!backup)return say('تحقق من الهاتف الاحتياطي ومفتاح الدولة.')
   const secondary=backup?'+'+backup:''
   if(!id&&Date.now()<until)return say('انتظر انتهاء العد التنازلي.')
-  if(!id&&!challenge)return say('أكمل التحقق أولاً.')
+  if(!id&&!emergency&&!challenge)return say('أكمل التحقق أولاً.')
   if(id&&!/^\d{6}$/.test(digits(el('code').value)))return say('أدخل ستة أرقام.')
   btn.disabled=edit.disabled=true;el('fields').disabled=true;say('جاري التحقق…')
   try{
    if(!id){
     phone=primary
-    const res=await api({action:'send',device,phone,challenge})
+    const res=await api({action:'send',device,phone,challenge,emergency})
     if(!res.id)throw Error()
     id=res.id;until=Date.now()+60000;stage();say('')
    }else{
@@ -95,6 +98,6 @@ try{
     form.reset();form.hidden=true;say('تم إنشاء حسابك. سجّل الدخول برقمك العراقي بصيغة 07 وكلمة المرور.')
    }
   }catch{say(id?'تعذر تأكيد التسجيل. تحقق من الرمز أو تواصل مع الدعم.':'تعذر إرسال الرمز. إذا كان لديك حساب سجّل الدخول أو تواصل مع الدعم.')}
-  finally{el('fields').disabled=!!id;btn.disabled=edit.disabled=false;challenge=null;if(!id)turnstile.reset(widget)}
+  finally{el('fields').disabled=!!id;btn.disabled=edit.disabled=false;challenge=null;if(!id&&!emergency)turnstile.reset(widget)}
  }
 }catch{form.hidden=true;say('التسجيل الذاتي غير متاح حالياً. يمكنك التسجيل عبر الدعم.')}

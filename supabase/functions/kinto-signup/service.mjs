@@ -35,22 +35,29 @@ export async function handle(req,geo,env,send){
    return res.json()
   }
   if(b.action==='status'){
-   const {enabled}=await step('status')
-   return reply(enabled?{enabled,site}:{enabled:false})
+   const {enabled,emergency}=await step('status')
+   return reply(enabled?{enabled,site,emergency}:{enabled:false})
   }
   if(!['send','verify'].includes(b.action)||typeof b.phone!=='string'||!/^9647\d{9}$/.test(b.phone)||!valid(b.device,80))return fail()
   const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(salt+s)))).join('-')
   const phone=b.phone, p={phone,device:await hash(b.device)}
   const provider=(route,data)=>post('https://api.dwilio.com/api/'+route,data,{Authorization:'Bearer '+api})
   if(b.action==='send'){
-   if(!valid(b.challenge,2048))return fail()
+   const emergency=b.emergency===true
+   if(emergency){
+    const state=await step('status')
+    if(!state.enabled||state.emergency!==true)return fail()
+   }else if(!valid(b.challenge,2048))return fail()
    const ip=req.headers.get('x-forwarded-for')?.split(',').pop().trim()
    if(!ip||!/^[0-9a-f:.]{2,45}$/i.test(ip))return fail()
+   let replay
+   if(!emergency){
    const cf=await post('https://challenges.cloudflare.com/turnstile/v0/siteverify',{secret,response:b.challenge})
    const check=await cf.json()
    if(!cf.ok||check.success!==true||check.hostname!==new URL(origin).hostname||check.action!=='signup')return fail()
-   const replay=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(b.challenge))),x=>x.toString(16).padStart(2,'0')).join('')
-   const {id}=await step('start',{...p,ip:await hash('ip:'+ip),challenge_hash:replay})
+   replay=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(b.challenge))),x=>x.toString(16).padStart(2,'0')).join('')
+   }
+   const {id}=await step('start',{...p,emergency,ip:await hash('ip:'+ip),challenge_hash:replay})
    if(!id)return fail()
    const res=await provider('sms',{phone,channel:'whatsapp'})
    if(res.status!==202||!(await res.json()).messageId||!(await step('sent',{...p,id})).ok)return fail()

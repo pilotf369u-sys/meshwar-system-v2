@@ -21,13 +21,18 @@ with sync_playwright() as p:
   print(w,'login controls PASS')
   page.goto('about:blank')
   fragment=Path('admin-dashboard.html').read_text().split('<details id="signupAdmin">')[1].split('</details>')[0]
-  page.set_content('<section id="customers"><details id="signupAdmin">'+fragment+'</details></section>')
-  page.add_script_tag(content="""let config={mode:'off',allowed:[],cap:30};const KintoAdminSessionV147={read:()=>({token:'test'})};async function ensureCustomerSupabase(){return {rpc:async(_,args)=>({data:Object.assign(config,args.settings)})}}""")
+  page.set_content('<section id="customers"><details id="signupAdmin">'+fragment+'</details><table><tbody id="custTableBody"><tr><td><small data-signup-id="a"></small></td></tr></tbody></table></section>')
+  page.add_script_tag(content="""let config={mode:'off',allowed:[],cap:30};const KintoAdminSessionV147={read:()=>({token:'test'})};async function ensureCustomerSupabase(){return {rpc:async(_,args)=>({data:args.settings?.visible?{verified:['a']}:Object.assign(config,args.settings,{paused:args.settings?.pause===true,emergency_until:new Date(Date.now()+900000).toISOString()})})}}""")
   page.add_script_tag(path='js/signup-admin.js')
   page.on('dialog',lambda d:d.accept())
+  page.wait_for_selector('text=تسجيل واتساب')
+  page.evaluate('''custTableBody.innerHTML='<tr><td><small data-signup-id="b"></small></td></tr>' ''')
+  page.wait_for_selector('text=يدوي أو سابق')
   page.click('summary');page.select_option('#suMode','test');page.fill('#suList','9647700000001')
   page.click('#suSave');page.wait_for_selector('text=تم حفظ الإعدادات')
   assert page.evaluate('config.mode')=='test'
+  page.click('#suPause');page.wait_for_selector('text=إعادة الحماية فوراً')
+  page.click('#suPause');page.wait_for_selector('text=تعليق الحماية ١٥ دقيقة')
   page.click('#suStop');page.wait_for_selector('text=تم إيقاف التسجيل الذاتي')
   assert page.evaluate('config.mode')=='off'
   print(w,'admin widget PASS')
