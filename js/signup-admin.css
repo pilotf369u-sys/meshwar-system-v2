@@ -1,0 +1,9 @@
+#signupAdmin{border:1px solid #bdcebf;border-radius:14px;padding:16px;background:#f7faf6;color:#103e32;margin-block:14px;font:15px/1.7 Tahoma,Arial;text-align:right;direction:rtl}
+#signupAdmin summary{cursor:pointer;font-weight:bold;font-size:17px}
+#signupAdmin label{display:block;margin:10px 0}
+#signupAdmin :is(input,select,textarea){display:block;width:100%;max-width:100%;box-sizing:border-box;background:white;color:#103e32;font:inherit;padding:8px;border:1px solid #bfcdc6;border-radius:8px;margin:3px 0}
+#signupAdmin button{background:#0b513d;color:white;font:inherit;border-radius:8px;border:none;padding:8px 14px;margin:4px;cursor:pointer}
+#signupAdmin #suStop{color:#972a1a;background:#fff1ec;border:1px solid #dd9d8c}
+#signupAdmin #suUsage{font-size:14px}
+#signupAdmin pre:empty,#signupAdmin p:empty{display:none}
+#signupAdmin #suMsg{font-weight:bold}

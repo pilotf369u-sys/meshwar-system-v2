@@ -1,311 +1,39 @@
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MeshWar - تسجيل حساب جديد</title>
-    <style>
-        body {
-            font-family: 'Arial', sans-serif;
-            background-color: #f4f6f9;
-            color: #333;
-            margin: 0;
-            padding: 20px;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            min-height: 100vh;
-            box-sizing: border-box;
-        }
-        
-        .register-container, .verify-container {
-            background: white;
-            padding: 35px;
-            border-radius: 16px;
-            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.05);
-            width: 100%;
-            max-width: 500px;
-            box-sizing: border-box;
-            border-top: 5px solid #cc0000;
-        }
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>إنشاء حساب | KINTO</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#082920;color:#10382c;font:16px/1.6 Tahoma,Arial}main{margin:4vh auto;width:min(94%,520px);background:#fffdf5;border-radius:22px;padding:clamp(16px,5vw,32px);border-top:5px solid #eac86a}b{letter-spacing:4px}h1{font-size:24px;margin:8px 0}label{display:block;margin-top:9px;font-size:14px}input,select,button{font:inherit;border-radius:10px;padding:10px;width:100%;border:1px solid #bbcbc4;background:white;color:inherit}button{margin:9px 0;background:#0a4939;color:white;cursor:pointer}button:disabled{opacity:.6}small{display:block;color:#52655e;margin:8px 0}a{color:#145443}#msg{color:#913322}footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}#code{letter-spacing:.5em;text-align:center}
+body{min-height:100vh;background:linear-gradient(155deg,#123e31,#062219);margin:0;padding:12px}main{margin:10px auto;width:min(100%,550px);box-shadow:0 14px 45px #0003}main b{display:inline-block;color:#0b4937;font-size:19px}input,button,select{font-size:16px;min-width:0}input:focus,select:focus{outline:2px solid #b28e3d}#edit{background:transparent;color:#0a4939}button{font-weight:bold}footer{font-size:14px}#msg:empty{display:none}fieldset{margin:0}
+header,.tel{display:flex;align-items:center;gap:12px}header{border-bottom:1px solid #dedcca;padding-bottom:14px;margin-bottom:14px}header img{width:74px;height:74px;object-fit:contain;border-radius:15px}header h1{margin:0;font-size:21px}header small{margin:2px 0;font-size:13px}.tel{direction:ltr;gap:8px}.tel select{width:102px;flex-shrink:0}.tel input{flex:1}select{cursor:pointer}input::placeholder{font-size:14px;color:#77867e}label{font-weight:600;margin:9px 0 0}fieldset input,fieldset select{margin-top:4px;padding:9px;font-weight:400}#state,#country{max-width:100%}#submitBtn{margin-top:18px}main{padding:clamp(14px,4vw,26px)}
+@media(min-width:560px){fieldset:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:2px 12px}fieldset>*{grid-column:1/-1}fieldset label:nth-of-type(2),fieldset label:nth-of-type(3),fieldset label:nth-of-type(8),fieldset label:nth-of-type(9){grid-column:auto;min-width:0}}
+.demographics{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0 12px}.demographics label{min-width:0}.req{color:#b42318;font-weight:bold;font-size:17px;line-height:1}</style>
+<main><header><img id="brand" src="https://hsmmbloouskqdnptiiad.supabase.co/storage/v1/object/public/site-hero-media/hero/0a46f2d9-117d-4a38-af2e-03e515101790.jpg" alt="KINTO"><div><h1>إنشاء حساب جديد</h1><small>الحقول المعلّمة بنجمة <span class="req">*</span> مطلوبة</small></div></header>
+<p id="msg" role="status">نتحقق من توفر التسجيل…</p>
+<form method="post" hidden id="signup">
+<fieldset style="padding:0;border:0;min-width:0" id="fields">
+<label>الاسم الكامل <span class="req" aria-hidden="true">*</span><input name="name" required maxlength="100" autocomplete="name"></label>
+<label>الدولة <span class="req" aria-hidden="true">*</span><select id="country" required></select></label>
+<label>المحافظة أو الولاية <span class="req" aria-hidden="true">*</span><select id="state" required></select></label>
+<label for="waPhone">رقم واتساب <span class="req" aria-hidden="true">*</span></label><div class="tel"><select aria-label="مفتاح واتساب" id="dial" required></select><input aria-label="رقم واتساب" dir="ltr" id="waPhone" name="phone" type="tel" required placeholder="770 000 0000" autocomplete="tel-national"></div>
+<small id="coverage">التحقق الفعلي متاح حالياً لأرقام العراق فقط.</small>
+<label for="altPhone">الهاتف الاحتياطي (اختياري)</label><div class="tel"><select aria-label="مفتاح الهاتف الاحتياطي" id="altDial"></select><input id="altPhone" name="secondary" dir="ltr" type="tel" placeholder="770 000 0000"></div>
+<label>البريد الإلكتروني (اختياري)<input name="email" type="email" dir="ltr" maxlength="254" autocomplete="email" placeholder="name@example.com"></label>
+<div class="demographics">
+<label>الفئة العمرية (اختياري)<select id="ageGroup" name="ageGroup"><option value="">اختر الفئة</option><option value="under18">أقل من 18 سنة</option><option value="18-24">من 18 إلى 24</option><option value="25-34">من 25 إلى 34</option><option value="35-44">من 35 إلى 44</option><option value="45-54">من 45 إلى 54</option><option value="55+">55 سنة فأكثر</option></select></label>
+<label>الجنس (اختياري)<select id="gender" name="gender"><option value="">اختر الجنس</option><option value="male">ذكر</option><option value="female">أنثى</option></select></label></div>
+<label>العنوان التفصيلي وأقرب نقطة دالة <span class="req" aria-hidden="true">*</span><input name="address" required maxlength="350"></label>
+<small>لتغيير الدولة أو المحافظة أو العنوان بعد التسجيل، تواصل مع الإدارة. اختيار الدولة لا يضمن توفر التوصيل إليها.</small>
 
-        .verify-container {
-            display: none; /* مخفية حتى يتم الضغط على إرسال الكود */
-        }
-        
-        .logo-area {
-            text-align: center;
-            margin-bottom: 25px;
-        }
-        
-        .logo-area h2 {
-            color: #cc0000;
-            margin: 0;
-            font-size: 26px;
-            font-weight: bold;
-        }
-        
-        .logo-area p {
-            color: #666;
-            margin-top: 5px;
-            font-size: 14px;
-        }
-        
-        .form-group {
-            margin-bottom: 20px;
-        }
-        
-        .form-group label {
-            display: block;
-            margin-bottom: 8px;
-            font-weight: bold;
-            font-size: 14px;
-            color: #4a5568;
-        }
-
-        .required-star {
-            color: #cc0000;
-            margin-right: 3px;
-        }
-        
-        .form-group input, .form-group select {
-            width: 100%;
-            padding: 12px 15px;
-            border: 1px solid #e2e8f0;
-            border-radius: 8px;
-            font-size: 15px;
-            box-sizing: border-box;
-            transition: border-color 0.2s, box-shadow 0.2s;
-            background-color: #f8fafc;
-        }
-        
-        .form-group input:focus, .form-group select:focus {
-            outline: none;
-            border-color: #cc0000;
-            background-color: white;
-            box-shadow: 0 0 0 3px rgba(204, 0, 0, 0.1);
-        }
-
-        .phone-container {
-            display: flex;
-            gap: 10px;
-        }
-
-        .phone-container select {
-            width: 170px; /* مساحة ممتازة لعرض أسماء الدول بوضوح */
-            font-weight: bold;
-        }
-
-        .phone-container input {
-            flex: 1;
-        }
-        
-        .btn-action {
-            width: 100%;
-            background-color: #cc0000;
-            color: white;
-            border: none;
-            padding: 14px;
-            border-radius: 8px;
-            font-size: 16px;
-            font-weight: bold;
-            cursor: pointer;
-            transition: background-color 0.2s, transform 0.1s;
-            margin-top: 10px;
-        }
-        
-        .btn-action:hover {
-            background-color: #990000;
-        }
-
-        .btn-action:active {
-            transform: scale(0.98);
-        }
-
-        .code-inputs {
-            display: flex;
-            justify-content: space-between;
-            gap: 10px;
-            direction: ltr;
-            margin: 20px 0;
-        }
-
-        .code-inputs input {
-            width: 50px;
-            height: 50px;
-            text-align: center;
-            font-size: 22px;
-            font-weight: bold;
-            border: 1px solid #e2e8f0;
-            border-radius: 8px;
-            background-color: #f8fafc;
-        }
-
-        .code-inputs input:focus {
-            outline: none;
-            border-color: #cc0000;
-            box-shadow: 0 0 0 3px rgba(204, 0, 0, 0.1);
-            background-color: white;
-        }
-        
-        .form-footer {
-            text-align: center;
-            margin-top: 25px;
-            font-size: 14px;
-            color: #718096;
-        }
-        
-        .form-footer a {
-            color: #003366;
-            text-decoration: none;
-            font-weight: bold;
-        }
-    </style>
-</head>
-<body>
-
-    <div class="register-container" id="registerStep">
-        <div class="logo-area">
-            <h2>منصة MeshWar</h2>
-            <p>أنشئ حسابك لتلقي رمز التفعيل عبر الواتساب فوراً</p>
-        </div>
-        
-        <form id="registerForm" onsubmit="handleRegister(event)">
-            <div class="form-group">
-                <label for="fullName">الاسم الكامل <span class="required-star">*</span></label>
-                <input type="text" id="fullName" placeholder="الاسم الثنائي أو الثلاثي" required>
-            </div>
-            
-            <div class="form-group">
-                <label for="phone">رقم الهاتف <span class="required-star">*</span></label>
-                <div class="phone-container">
-                    <select id="countryCode" required>
-                        <option value="+964" selected>العراق (+964)</option>
-                        <option value="+90">تركيا (+90)</option>
-                        <option value="+966">السعودية (+966)</option>
-                        <option value="+971">الإمارات (+971)</option>
-                        <option value="+965">الكويت (+965)</option>
-                        <option value="+974">قطر (+974)</option>
-                        <option value="+968">عُمان (+968)</option>
-                        <option value="+973">البحرين (+973)</option>
-                        <option value="+962">الأردن (+962)</option>
-                        <option value="+961">لبنان (+961)</option>
-                        <option value="+963">سوريا (+963)</option>
-                        <option value="+20">مصر (+20)</option>
-                        <option value="+212">المغرب (+212)</option>
-                        <option value="+213">الجزائر (+213)</option>
-                        <option value="+216">تونس (+216)</option>
-                        <option value="+218">ليبيا (+218)</option>
-                        <option value="+970">فلسطين (+970)</option>
-                        <option value="+967">اليمن (+967)</option>
-                        <option value="+249">السودان (+249)</option>
-                        <option value="+1">أمريكا / كندا (+1)</option>
-                        <option value="+44">بريطانيا (+44)</option>
-                        <option value="+49">ألمانيا (+49)</option>
-                        <option value="+33">فرنسا (+33)</option>
-                        <option value="+31">هولندا (+31)</option>
-                        <option value="+46">السويد (+46)</option>
-                        <option value="+34">إسبانيا (+34)</option>
-                        <option value="+39">إيطاليا (+39)</option>
-                        <option value="+61">أستراليا (+61)</option>
-                        <option value="+7">روسيا (+7)</option>
-                        <option value="+86">الصين (+86)</option>
-                    </select>
-                    <input type="tel" id="phone" placeholder="7701234567" required pattern="[0-9]{7,12}">
-                </div>
-            </div>
-
-            <div class="form-group">
-                <label for="email">البريد الإلكتروني (اختياري)</label>
-                <input type="email" id="email" placeholder="example@mail.com (ليس إجبارياً)">
-            </div>
-            
-            <div class="form-group">
-                <label for="address">العنوان الكامل <span class="required-star">*</span></label>
-                <input type="text" id="address" placeholder="المحافظة - المنطقة - العنوان" required>
-            </div>
-            
-            <div class="form-group">
-                <label for="password">كلمة المرور <span class="required-star">*</span></label>
-                <input type="password" id="password" placeholder="أدخل كلمة مرور لحسابك" required>
-            </div>
-            
-            <button type="submit" class="btn-action">إرسال كود التفعيل عبر الواتساب</button>
-        </form>
-        
-        <div class="form-footer">
-            لديك حساب بالفعل؟ <a href="#" onclick="alert('سيتم ربط صفحة تسجيل الدخول قريباً')">تسجيل الدخول</a>
-        </div>
-    </div>
-
-    <div class="verify-container" id="verifyStep">
-        <div class="logo-area">
-            <h2>تأكيد رقم الهاتف</h2>
-            <p id="verifyMessage">تم إرسال رمز تفعيل مكون من 6 أرقام إلى حسابك في الواتساب</p>
-        </div>
-        
-        <form id="verifyForm" onsubmit="handleVerify(event)">
-            <label style="font-weight: bold; font-size: 14px; color: #4a5568;">أدخل رمز التفعيل المتكون من 6 أرقام:</label>
-            
-            <div class="code-inputs">
-                <input type="text" maxlength="1" required onkeyup="moveNext(this, 'c2')">
-                <input type="text" id="c2" maxlength="1" required onkeyup="moveNext(this, 'c3')">
-                <input type="text" id="c3" maxlength="1" required onkeyup="moveNext(this, 'c4')">
-                <input type="text" id="c4" maxlength="1" required onkeyup="moveNext(this, 'c5')">
-                <input type="text" id="c5" maxlength="1" required onkeyup="moveNext(this, 'c6')">
-                <input type="text" id="c6" maxlength="1" required>
-            </div>
-            
-            <button type="submit" class="btn-action">تأكيد الرمز والدخول إلى النظام</button>
-        </form>
-        
-        <div class="form-footer">
-            لم يصلك الكود؟ <a href="#" onclick="resendCode()">إعادة إرسال عبر الواتساب</a>
-        </div>
-    </div>
-
-    <script>
-        // إرسال البيانات والتحول لصفحة الكود
-        function handleRegister(event) {
-            event.preventDefault();
-            
-            const name = document.getElementById('fullName').value;
-            const countryCode = document.getElementById('countryCode').value;
-            const phoneNumber = document.getElementById('phone').value;
-            const fullPhone = countryCode + phoneNumber;
-            
-            document.getElementById('verifyMessage').innerText = `تم إرسال رمز التفعيل المكون من 6 أرقام عبر الواتساب إلى الرقم: ${fullPhone}`;
-            
-            // ==========================================
-            // [ملاحظة للمستقبل والربط الفعلي لربط الواتساب الحقيقي]:
-            // هنا يتم إرسال طلب للاستضافة (Back-End API) لتقوم بالاتصال بـ Twilio أو UltraMsg وبث الرسالة.
-            // مثال برمجي مصغر للربط الفعلي:
-            // fetch('/api/send-whatsapp', { method: 'POST', body: JSON.stringify({ phone: fullPhone }) });
-            // ==========================================
-            
-            document.getElementById('registerStep').style.display = 'none';
-            document.getElementById('verifyStep').style.display = 'block';
-        }
-
-        // الانتقال التلقائي للمربع التالي أثناء كتابة الكود
-        function moveNext(current, nextId) {
-            if (current.value.length >= 1) {
-                document.getElementById(nextId).focus();
-            }
-        }
-
-        // دالة محاكاة إعادة الإرسال
-        function resendCode() {
-            alert('جاري توليد كود جديد وإرساله عبر السيرفر إلى حسابك في الواتساب...');
-        }
-
-        // التحقق النهائي من الكود
-        function handleVerify(event) {
-            event.preventDefault();
-            alert('تم تأكيد الحساب بنجاح بنسبة 100%! \nأهلاً بك في نظام MeshWar الحقيقي.');
-            // الخطوة القادمة: سيتم التوجيه التلقائي لصفحة لوحة تحكم حساب الزبون (dashboard.html)
-        }
-    </script>
-
-</body>
-</html>
+<label>كلمة المرور (8 أحرف على الأقل) <span class="req" aria-hidden="true">*</span><input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+<label>تأكيد كلمة المرور <span class="req" aria-hidden="true">*</span><input name="confirm" type="password" required autocomplete="new-password"></label>
+<div id="captcha"></div><small role="status" id="captchaMessage"></small></fieldset>
+<section hidden id="check"><p id="destination"></p><label>رمز واتساب المكوّن من 6 أرقام <span class="req" aria-hidden="true">*</span><input inputmode="numeric" dir="ltr" autocomplete="one-time-code" id="code" maxlength="6"></label></section>
+<button id="submitBtn">إرسال رمز التحقق عبر واتساب</button>
+<button type="button" id="edit" hidden>تصحيح البيانات أو إعادة الإرسال</button></form>
+<footer><a href="login.html">تسجيل الدخول</a><a href="index.html?openRegistration=1">التسجيل عبر الدعم</a></footer></main>
+<script type="module" src="js/signup.mjs"></script><script>
+fetch('https://hsmmbloouskqdnptiiad.supabase.co/rest/v1/rpc/get_site_settings',{method:'POST',headers:{apikey:'sb_publishable_6_IDhNRdtxboDuCfBeAulQ_RRrBqpFH','Content-Type':'application/json'},body:'{}'}).then(r=>r.json()).then(data=>{
+ const settings=Array.isArray(data)?data[0]:data
+ const url=new URL(settings.brand_logo_url)
+ if(url.protocol==='https:') document.getElementById('brand').src=url.href
+}).catch(()=>{})
+</script></html>
