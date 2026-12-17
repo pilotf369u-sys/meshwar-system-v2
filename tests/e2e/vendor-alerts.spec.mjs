@@ -198,3 +198,37 @@ test('loud chime has three stronger notes and persists after reload',async({page
  await page.reload();
  await expect(vendor.locator('#orderTone')).toHaveValue('loud');
 });
+
+test('confirmed segment with old timestamps rings on arrival, one and three minutes using the live interval',async({page})=>{
+ await installMocks(page);
+ const vendor=await openVendor(page,{authenticated:true});
+ await vendor.locator('#alertOptions summary').click();
+ await expect(vendor.locator('#vendorSound')).toHaveAttribute('aria-pressed','true');
+ await frameWindow(page,()=>{
+   const api=window.MeshwarVendorRuntime;
+   const original=AudioContext.prototype.createOscillator;
+   window.notes=0;
+   AudioContext.prototype.createOscillator=function(){window.notes++;return original.call(this)};
+   const now=Date.now();
+   const segment=api.getOrders().find(o=>o._v95SegmentId);
+   if(!segment)throw Error('missing segment');
+   const paid={...segment,id:'seg-new',_v95SegmentId:'seg-new',_v95OrderId:'new-order',status:'بانتظار التسديد',confirmed_at:new Date(now-600000).toISOString()};
+   window.goTo=sec=>{Date.now=()=>now+sec*1000};
+   api.setOrders([paid]);
+   window.refreshPaid=()=>api.setOrders([{...paid}]);
+ });
+ await expect(vendor.locator('#waitingOrders')).toContainText('(1)');
+ expect(await frameWindow(page,()=>window.notes)).toBe(2);
+ await frameWindow(page,()=>{window.goTo(40);window.refreshPaid()});
+ expect(await frameWindow(page,()=>window.notes)).toBe(2);
+ await frameWindow(page,()=>window.goTo(61));
+ await expect.poll(()=>frameWindow(page,()=>window.notes),{timeout:9000}).toBe(4);
+ await frameWindow(page,()=>window.goTo(181));
+ await expect.poll(()=>frameWindow(page,()=>window.notes),{timeout:9000}).toBe(6);
+ await frameWindow(page,()=>{
+   const api=window.MeshwarVendorRuntime;
+   const row=api.getOrders()[0];
+   api.setOrders([{...row,status:'مخزن الشركة'}]);
+ });
+ await expect(vendor.locator('#waitingOrders')).toBeHidden();
+});

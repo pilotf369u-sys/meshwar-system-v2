@@ -4,7 +4,14 @@
  const el=id=>document.getElementById(id);
  const waiting=new Map();
  const keyOf=o=>String(o._v95OrderId||o.id);
- const pending=o=>/^(بانتظار الموافقة|بانتظار موافقة التاجر|بانتظار رد الموظف|انتظار رد الموظف|طلب جديد|جديد|pending|pending_approval)$/i.test(String(o.status||'').trim());
+ function pending(o){
+   const status=String(o.status||'').replace(/[\u200e\u200f\u061c]/g,'').trim().replace(/\s+/g,' ');
+   // Paid store segments can retain the original payment label until the merchant acts.
+   if(/^(بانتظار التسديد|بانتظار الدفع|تم التسديد|تم الدفع)$/.test(status)){
+     return Boolean(o._v95SegmentId&&o.confirmed_at)||o._v94Paid===true;
+   }
+   return /^(?:ب?انتظار (?:الموافقة|موافقة التاجر|موافقة المتجر|رد الموظف|رد التاجر)|طلب جديد|جديد|pending(?:[ _-]approval)?)$/i.test(status);
+ }
  let queued=false;
  function scheduleTick(){
    if(queued)return;
@@ -37,7 +44,7 @@
    try{
      if(!audio){
        audio=new (window.AudioContext||window.webkitAudioContext)();
-       audio.onstatechange=update;
+       audio.onstatechange=()=>{update();if(audio?.state==='running')scheduleTick()};
      }
      await audio.resume();
    }catch{ if(!audio)toggle().textContent='الصوت غير مدعوم';return }
@@ -84,11 +91,16 @@
  });
  function tick(){
    if(!store||el('dashboardView').classList.contains('hidden'))return;
-   let reminder=0;
+   const now=Date.now(),due=[];
+   const enabled=el('repeatTone').checked&&!muted;
    for(const item of waiting.values()){
-     const minutes=Math.max(0,Math.floor((Date.now()-item.start)/60000));
-     const level=minutes>=3?2:minutes>=1?1:0;
-     if(level>item.level){item.level=level;reminder=Math.max(reminder,level)}
+     const minutes=Math.max(0,Math.floor((now-item.start)/60000));
+     const elapsed=now-item.arrived;
+     const level=elapsed>=180000?2:elapsed>=60000?1:0;
+     if(level>item.level){
+       if(!enabled)item.level=level;
+       else due.push({item,level});
+     }
      const badge=el('wait-'+item.id);
      if(badge){
        badge.dataset.age=minutes>=10?'10':minutes>=5?'5':'0';
@@ -96,9 +108,17 @@
        if(badge.textContent!==label)badge.textContent=label;
      }
    }
-   if(reminder&&el('repeatTone').checked)ring(reminder===2);
+   if(!due.length)return;
+   if(audio?.state!=='running'){
+     if(audio?.state==='suspended'&&!document.hidden)audio.resume().catch(()=>{});
+     return;
+   }
+   ring(due.some(entry=>entry.level===2));
+   for(const {item,level} of due)item.level=level;
  }
  setInterval(tick,5000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)scheduleTick()});
+ window.addEventListener('pageshow',scheduleTick);
  window.vendorOrderSnapshot=(id,rows)=>{
    const initial=store!==id;
    if(initial){
@@ -120,10 +140,12 @@
      if(!pending(row))continue;
      current.add(key);
      if(!waiting.has(key)){
-       const start=Date.parse(row.confirmed_at||row.created_at)||Date.now();
-       const age=initial?Date.now()-start:0;
-       waiting.set(key,{id:row.id,start,level:age>=180000?2:age>=60000?1:0});
-     }
+       const now=Date.now();
+       const start=Math.min(now,Date.parse(row.confirmed_at||row.created_at)||now);
+       const arrived=initial?start:now;
+       const age=now-arrived;
+       waiting.set(key,{id:row.id,start,arrived,level:age>=180000?2:age>=60000?1:0});
+     }else waiting.get(key).id=row.id;
    }
    for(const key of waiting.keys())if(!current.has(key))waiting.delete(key);
    const bar=el('waitingOrders');
