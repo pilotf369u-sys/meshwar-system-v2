@@ -16,7 +16,14 @@
  };
  const labels={reply:'بانتظار الرد',payment:'بانتظار الدفع',proof:'وصولات للمراجعة',paid:'تم التسديد',customer:'بانتظار العميل',mine:'مهامي',all:'المعالجة والإسناد',late:'تأخير ١٠ دقائق',stats:'أداء الموظفين'};
  const defaults={reply:'loud',payment:'bell',proof:'proof',paid:'done'};
- const notes={bell:[659,880],soft:[440,554],loud:[880,1175,880],proof:[784,988,1319],done:[523,784]};
+ // Each note is [frequency in Hz, offset in seconds, decay in seconds].
+ const notes={
+   loud:[[988,0,.17],[988,.20,.17],[988,.40,.17]],
+   bell:[[659,0,.44],[440,.49,.57]],
+   proof:[[1319,0,.14],[1760,.15,.16],[1319,.55,.14],[1760,.70,.16]],
+   done:[[392,0,.24],[494,.15,.24],[587,.30,.24],[784,.45,.68]],
+   soft:[[523,0,.75]]
+ };
  let actor='',auth='',team=[],tasks=new Map(),baseline=false,offset=0,selected='',loading=false,again=false,refreshTimer,renderStamp='',lastLate='';
  let ctx,muted=false,desktop=false,repeat=true,tones={...defaults},next=0;
  const strip=node('div',null,'task-strip'),options=node('div',null,'task-options'),list=node('div',null,'task-list'),status=node('span');
@@ -57,14 +64,15 @@
    if(!seq||muted&&!test)return true;
    if(ctx?.state!=='running')return false;
    const start=Math.max(ctx.currentTime,next);
-   next=start+seq.length*.19+.22;
-   seq.forEach((hz,i)=>{
-     const at=start+i*.19,o=ctx.createOscillator(),g=ctx.createGain();
+   next=start+Math.max(...seq.map(([,offset,duration])=>offset+duration))+.22;
+   seq.forEach(([hz,offset,duration])=>{
+     const at=start+offset,o=ctx.createOscillator(),g=ctx.createGain();
+     o.type=name==='loud'||name==='done'?'triangle':'sine';
      o.frequency.value=hz;
      const peak=name==='loud'?.42:name==='soft'?.09:.19;
      g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(peak*(strong?1.3:1),at+.015);
-     g.gain.exponentialRampToValueAtTime(.0001,at+.34);
-     o.connect(g).connect(ctx.destination);o.start(at);o.stop(at+.35);
+     g.gain.exponentialRampToValueAtTime(.0001,at+duration);
+     o.connect(g).connect(ctx.destination);o.start(at);o.stop(at+duration+.01);
    });
    return true;
  }
@@ -85,7 +93,7 @@
    panel.append(summary,controls);options.replaceChildren(sound,panel);soundState();
    for(const key of Object.keys(defaults)){
      const label=node('label',labels[key]),select=node('select');
-     for(const [value,text] of Object.entries({loud:'جرس عالٍ',bell:'جرس',soft:'هادئة',proof:'وصل',done:'نجاح',off:'صامت'}))select.add(new Option(text,value));
+     for(const [value,text] of Object.entries({loud:'٣ نبضات عالية',bell:'جرس هابط',soft:'رنة هادئة',proof:'رنتان مزدوجتان',done:'لحن نجاح صاعد',off:'صامت'}))select.add(new Option(text,value));
      select.value=tones[key];select.onchange=()=>{tones[key]=select.value;persist()};
      label.append(select,button('تجربة',async()=>{await resume();play(key,false,true)}));controls.append(label);
    }

@@ -90,6 +90,21 @@ for(const coupon of [false,true])for(const mobile of [false,true])test(`employee
    await expect(row).toHaveAttribute('data-task-kind','proof');
    await expect(panel.locator('[data-list=proof]')).toContainText('(1)');
    await expect(frame.locator('#messageNotificationDropdown')).toBeHidden();
+   await panel.locator('summary').click();
+   const previews=panel.locator('.task-options button').filter({hasText:'تجربة'});
+   for(const [i,pattern] of [[988,988,988],[659,440],[1319,1760,1319,1760],[392,494,587,784]].entries()){
+     await win.evaluate(()=>{
+       window.preview=[];
+       const proto=OscillatorNode.prototype;
+       if(!window.originalStart)window.originalStart=proto.start;
+       proto.start=function(at){
+         window.preview.push(this.frequency.value);
+         return window.originalStart.call(this,at);
+       };
+     });
+     await previews.nth(i).click();
+     await expect.poll(()=>win.evaluate(()=>window.preview)).toEqual(pattern);
+   }
  }
  // Exercise navigation and reloading in the complete shipped iframe, with every late override loaded.
  await frame.locator('[data-pipeline="all"]').click();
