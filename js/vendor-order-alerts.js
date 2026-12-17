@@ -1,0 +1,150 @@
+(()=>{
+ 'use strict';
+ let audio, nextTone=0, store, seen=new Set(), muted=false;
+ const el=id=>document.getElementById(id);
+ const waiting=new Map();
+ const keyOf=o=>String(o._v95OrderId||o.id);
+ const pending=o=>/^(بانتظار الموافقة|بانتظار موافقة التاجر|بانتظار رد الموظف|انتظار رد الموظف|طلب جديد|جديد|pending|pending_approval)$/i.test(String(o.status||'').trim());
+ let queued=false;
+ function scheduleTick(){
+   if(queued)return;
+   queued=true;
+   queueMicrotask(()=>{queued=false;tick()});
+ }
+ const preference=key=>'kinto.vendor.'+store+'.'+key;
+ function save(key,value){try{localStorage.setItem(preference(key),value)}catch{}}
+ function read(key){try{return localStorage.getItem(preference(key))}catch{return null}}
+ window.showWaitingOrders=()=>{
+   const input=el('vendorOrderSmartSearch');
+   if(input){input.value='';input.dispatchEvent(new Event('input',{bubbles:true}))}
+   window.setVendorTab('orders');window.setVendorOrderFilter('pending');
+   el('vendorSound').scrollIntoView({block:'center'});
+ };
+ document.addEventListener('change',e=>{
+   if(e.target.id==='orderTone')save('tone',e.target.value);
+   if(e.target.id==='repeatTone')save('repeat',String(e.target.checked));
+ });
+ const toggle=()=>document.getElementById('vendorSound');
+ function update(){
+   const button=toggle();
+   if(!button)return;
+   const on=!muted&&audio?.state==='running';
+   button.textContent=on?'🔔 صوت الطلبات مفعّل':'🔕 تفعيل صوت الطلبات';
+   button.setAttribute('aria-pressed',String(on));
+ }
+ async function unlock(force=false){
+   if((muted&&!force)||audio?.state==='running')return;
+   try{
+     if(!audio){
+       audio=new (window.AudioContext||window.webkitAudioContext)();
+       audio.onstatechange=update;
+     }
+     await audio.resume();
+   }catch{ if(!audio)toggle().textContent='الصوت غير مدعوم';return }
+   update();
+ }
+ function ring(strong=false,test=false){
+   if((muted&&!test)||audio?.state!=='running')return;
+   const start=Math.max(audio.currentTime,nextTone);
+   nextTone=start+0.65;
+   for(const [offset,hz] of (el('orderTone').value==='soft'?[[0,440],[0.16,554]]:[[0,659],[0.16,880]])){
+     const at=start+offset, tone=audio.createOscillator(), volume=audio.createGain();
+     tone.frequency.value=hz;
+     volume.gain.setValueAtTime(0,at);
+     volume.gain.linearRampToValueAtTime(strong?0.26:0.16,at+0.015);
+     volume.gain.exponentialRampToValueAtTime(0.0001,at+0.35);
+     tone.connect(volume).connect(audio.destination);
+     tone.start(at);tone.stop(at+0.36);
+   }
+ }
+ document.addEventListener('click',async event=>{
+   if(event.target.closest('#testTone')){await unlock(true);ring(false,true);return}
+   if(!event.target.closest('#vendorSound'))return unlock();
+   muted=Boolean(!muted&&audio?.state==='running');save('mute',String(muted));
+   if(muted){await audio.close();audio=null;nextTone=0}
+   else{await unlock();ring()}
+   update();
+ });
+ function tick(){
+   if(!store||el('dashboardView').classList.contains('hidden'))return;
+   let reminder=0;
+   for(const item of waiting.values()){
+     const minutes=Math.max(0,Math.floor((Date.now()-item.start)/60000));
+     const level=minutes>=3?2:minutes>=1?1:0;
+     if(level>item.level){item.level=level;reminder=Math.max(reminder,level)}
+     const badge=el('wait-'+item.id);
+     if(badge){
+       badge.dataset.age=minutes>=10?'10':minutes>=5?'5':'0';
+       const label=minutes?'بانتظار الموافقة · '+minutes+' د':'بانتظار الموافقة · الآن';
+       if(badge.textContent!==label)badge.textContent=label;
+     }
+   }
+   if(reminder&&el('repeatTone').checked)ring(reminder===2);
+ }
+ setInterval(tick,5000);
+ window.vendorOrderSnapshot=(id,rows)=>{
+   const initial=store!==id;
+   if(initial){
+     store=id;seen.clear();waiting.clear();
+     muted=read('mute')==='true';
+     el('orderTone').value=read('tone')==='soft'?'soft':'bell';
+     el('repeatTone').checked=read('repeat')!=='false';
+     update();
+   }
+   const current=new Set();
+   for(const row of rows){
+     const key=keyOf(row);
+     if(!seen.has(key)&&!initial)ring();
+     seen.add(key);
+     if(!pending(row))continue;
+     current.add(key);
+     if(!waiting.has(key)){
+       const start=Date.parse(row.confirmed_at||row.created_at)||Date.now();
+       const age=initial?Date.now()-start:0;
+       waiting.set(key,{id:row.id,start,level:age>=180000?2:age>=60000?1:0});
+     }
+   }
+   for(const key of waiting.keys())if(!current.has(key))waiting.delete(key);
+   const bar=el('waitingOrders');
+   bar.hidden=!waiting.size;
+   const name=window.MeshwarVendorRuntime.getStore()?.store_name?.trim();
+   bar.textContent=(name?'KINTO | '+name:'KINTO')+' · بانتظار الموافقة ('+waiting.size+') — عرض الطلبات';
+   scheduleTick();
+   window.KintoDeviceAlerts?.snapshot(id,rows);
+ };
+ window.vendorOrderContact=(order,all,esc,isDeliveredOrder)=>{
+   const status=String(order.status||'').trim();
+   let stage='';
+   if(all&&!isDeliveredOrder(status)&&!/رفض|مرفوض|مرتجع|إرجاع|ارجاع|ملغي|ملغى|cancel|return|reject/i.test(status)){
+     stage=/تم الشحن|مخزن محلي|مندوب|توزيع داخلي|قيد التوصيل|shipped|in_transit|out_for_delivery/i.test(status)?'shipped':'pending';
+   }
+   const age=pending(order)?`<span class="wait-age" id="wait-${esc(order.id)}">بانتظار الموافقة</span>`:'';
+   if(age)scheduleTick();
+   return `${age}<button type="button" class="vendor-whatsapp" data-stage="${stage}" data-contact="${esc(order.id)}">واتساب</button>`;
+ };
+ document.addEventListener('click',async event=>{
+   const button=event.target.closest('[data-contact].vendor-whatsapp');
+   if(!button)return;
+   event.stopPropagation();
+   const runtime=window.MeshwarVendorRuntime;
+   const row=runtime.getOrders().find(o=>String(o.id)===button.dataset.contact);
+   if(!row)return;
+   const tab=window.open('about:blank','_blank');
+   if(!tab)return runtime.showNotice('اسمح بفتح نافذة واتساب ثم أعد المحاولة.',true);
+   tab.opener=null;
+   button.disabled=true;
+   try{
+     const {normalizeOrderDetails}=runtime.labelHelpers;
+     const d=normalizeOrderDetails(row.details);
+     let c=row._v95SegmentId?await window.KintoVendorLabelCustomer(row):normalizeOrderDetails(d.customer_snapshot||d.customer);
+     if(!row._v95SegmentId&&!c.phone&&!c.customer_phone&&!d.phone&&!d.customer_phone){
+       c=await window.KintoBundleV93?.hydrateCustomer?.(row)||c;
+     }
+     if(!button.isConnected||!runtime.getOrders().includes(row)){tab.close();return}
+     const number=window.KintoCustomerPhone.whatsapp(c.phone||c.customer_phone||d.customer_phone||d.phone||row.customer_phone,c.country||c.country_name||d.country||d.customer_country);
+     if(!number){tab.close();runtime.showNotice('رقم الزبون غير متاح أو غير صالح لواتساب.',true);return}
+     tab.location.replace('https://wa.me/'+number);
+   }catch{tab.close();runtime.showNotice('تعذّر فتح واتساب. تحقق من جلسة المتجر وأعد المحاولة.',true)}
+   finally{button.disabled=false}
+ },true);
+})();

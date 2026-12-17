@@ -82,6 +82,23 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
   <link rel="stylesheet" href="css/vendor-desktop-sidebar.css?v=20261202-inventory-index-v1">
   <script defer src="js/vendor-desktop-sidebar.js?v=20261202-v2"></script>
 <link rel="stylesheet" href="css/kinto-storefront-ads.css?v=20261210-v2">
+<script src="js/kinto-customer-phone.js"></script>
+<script src="js/vendor-order-alerts.js?v=2"></script>
+<style>
+#ordersBody tr:has([data-stage="pending"]){outline:2px solid #dc143c;outline-offset:-2px}
+#ordersBody tr:has([data-stage="shipped"]){outline:2px solid #eab308;outline-offset:-2px}
+#ordersBody .vendor-whatsapp{background:#047857;color:white;border-radius:8px;padding:5px 12px;font-weight:700;margin:4px auto;display:block}
+#ordersBody .vendor-whatsapp:hover{background:#065f46}
+#waitingOrders:not([hidden]){display:block;width:100%;padding:7px;background:#ffe8aa;color:#562d04;font-weight:700}
+#alertOptions summary{cursor:pointer;font-weight:700;font-size:13px}
+#alertOptions[open]{width:100%}
+#alertOptions>div{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:12px 0;font-size:13px}
+#alertOptions button,#orderTone{background:#075e54;color:white;padding:6px 10px;border-radius:8px}
+.wait-age{display:block;margin:4px auto;font-size:11px;border-radius:8px;padding:3px 6px;color:white;background:#047857}
+.wait-age[data-age="5"]{background:#b45309}
+.wait-age[data-age="10"]{background:#be123c}
+</style>
+<script defer src="js/vendor-device-alerts.js"></script>
 </head>
 <body class="min-h-screen text-slate-100 transition-colors duration-300">
 
@@ -113,6 +130,7 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
         <button type="button" onclick="vendorLogout()" class="rounded-xl border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-sm font-bold text-rose-200">تسجيل الخروج</button>
       </div>
     </div>
+  <button type="button" id="waitingOrders" hidden onclick="showWaitingOrders()"></button>
   </header>
 
   <main class="mx-auto max-w-[1500px] p-4 md:p-6">
@@ -235,7 +253,13 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
     </section>
     <section id="vendorTab-orders" class="vendor-tab-panel active">
       <div class="glass rounded-3xl p-4 md:p-5">
-        <div class="vendor-orders-heading mb-3 flex flex-wrap items-center justify-between gap-2"><div><h2 class="vendor-text text-lg font-black">إدارة الطلبات</h2><p class="vendor-muted mt-1 text-xs text-slate-400">عرض كامل للطلبات مع فلاتر سريعة حسب الحالة، بدون تمرير أفقي.</p></div><button onclick="loadOrders()" class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-black">تحديث الطلبات</button></div>
+        <div class="vendor-orders-heading mb-3 flex flex-wrap items-center justify-between gap-2"><div><h2 class="vendor-text text-lg font-black">إدارة الطلبات</h2><p class="vendor-muted mt-1 text-xs text-slate-400">عرض كامل للطلبات مع فلاتر سريعة حسب الحالة، بدون تمرير أفقي.</p></div><details id="alertOptions"><summary>إعدادات التنبيهات</summary>
+<div><label>النغمة <select id="orderTone"><option value="bell">جرس</option><option value="soft">هادئة</option></select></label>
+<button type="button" id="testTone">تجربة الصوت</button>
+<label><input id="repeatTone" type="checkbox" checked> تذكير بعد دقيقة و٣ دقائق ما دام الطلب بانتظار الموافقة</label>
+<button type="button" id="enablePush">تفعيل إشعارات الجهاز</button>
+<small id="pushState" role="status"></small></div></details>
+<button type="button" id="vendorSound" aria-pressed="false" class="rounded-lg border border-white/10 px-3 py-2 text-xs font-black">🔕 تفعيل صوت الطلبات</button><button onclick="loadOrders()" class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-black">تحديث الطلبات</button></div>
         <div class="vendor-order-filters" aria-label="فلترة الطلبات">
           <button type="button" class="vendor-order-filter active" data-order-filter="all" onclick="setVendorOrderFilter('all')">الكل <span class="vendor-order-count" data-order-count="all">0</span></button>
           <button type="button" class="vendor-order-filter" data-order-filter="pending" onclick="setVendorOrderFilter('pending')">بانتظار الموافقة <span class="vendor-order-count" data-order-count="pending">0</span></button>
@@ -606,10 +630,10 @@ function vendorOrderGoodsAmount(order){
     ? esc(money(amount,goods.currency))
     : '<span aria-label="المبلغ غير متاح">—</span>';
   const name=String(goods?.customer_name||'').trim();
-  return `<span class="vendor-order-goods"><span>مبلغ الطلب</span><bdi dir="ltr">${value}</bdi></span>${name?`<bdi class="vendor-order-customer" title="${esc(name)}">${esc(name)}</bdi>`:''}`;
+  return `<span class="vendor-order-goods"><span>مبلغ الطلب</span><bdi dir="ltr">${value}</bdi></span>${name?`<bdi class="vendor-order-customer" title="${esc(name)}">${esc(name)}</bdi>`:''}${vendorOrderContact(order,activeVendorOrderFilter==='all',esc,isDeliveredOrder)}`;
 }
 function renderVendorOrders(){const body=$('ordersBody');if(!body)return;updateVendorOrderCounters();const visible=orders.filter(vendorOrderMatchesFilter);body.innerHTML=visible.map(o=>{const image=vendorOrderProductImage(o),thumb=image?`<img loading="lazy" decoding="async" src="${esc(image)}" alt="${esc(orderProductName(o))}" class="mx-auto h-14 w-14 rounded-xl border border-amber-400/20 bg-white/5 object-contain p-1" onerror="this.style.display='none'">`:'---';return `<tr class="border-b border-white/5" data-vendor-order-id="${esc(o.id)}"><td data-label="الصورة">${thumb}</td><td data-label="رقم الطلب"><div class="font-bold">${esc(o.order_code||String(o.id).slice(0,8))}</div><div class="vendor-muted text-xs text-slate-500">${new Date(o.created_at).toLocaleString('ar')}</div></td><td data-label="المنتج">${esc(orderProductName(o))}</td><td data-label="الكمية">${orderQuantity(o)}</td><td data-label="عدد الطرود"><span class="rounded-full border border-amber-400/20 bg-amber-500/10 px-2 py-1 text-xs font-black text-amber-200">${orderParcelsCount(o)}</span></td><td data-label="المحافظة / المدينة"><div class="vendor-order-location">${esc(orderCity(o))}${vendorOrderGoodsAmount(o)}</div></td><td data-label="الحالة"><span class="rounded-full border border-white/10 bg-white/5 px-2 py-1 text-xs">${esc(o.status||'انتظار رد الموظف')}</span></td><td data-label="توصيل مجاني">—</td><td data-label="الإجراء"><div class="flex flex-wrap gap-2"><button type="button" onclick="printShippingLabel('${esc(o.id)}')" class="rounded-lg border border-sky-400/30 bg-sky-500/10 px-3 py-2 text-xs font-black text-sky-200 transition hover:bg-sky-500/20">🖨️ طباعة الملصق</button><button type="button" onclick="openVendorOrderDetails('${esc(o.id)}')" class="rounded-lg border border-violet-400/30 bg-violet-500/10 px-3 py-2 text-xs font-black text-violet-200 transition hover:bg-violet-500/20">تفاصيل</button></div></td></tr>`}).join('')||'<tr><td colspan="9" class="p-6 text-center text-slate-400">لا توجد طلبات ضمن هذا التصنيف.</td></tr>'}
-async function loadOrders(){if(window.parent!==window)return loadDashboardOrders();if(!vendorStore)return;try{const currentStoreId=String(vendorStore.id||'').trim();if(!currentStoreId)throw new Error('معرّف المتجر الحالي غير صالح.');const{data,error}=await sb.from('orders').select('id,order_code,total_price,currency,status,created_at,details').order('created_at',{ascending:false}).limit(500);if(error)throw error;orders=(data||[]).filter(o=>{const d=normalizeOrderDetails(o?.details);return String(d?.source||'')==='local_store'&&String(d?.store_id||'').trim()===currentStoreId});await loadVendorOrderGoodsAmounts(orders,vendorNotifSessionV399()?.token);renderVendorOrders();renderFinance();renderStats()}catch(e){console.error('Vendor orders load error:',e);showNotice('تعذر تحميل الطلبات: '+(e.message||e),true)}}
+async function loadOrders(){if(window.parent!==window)return loadDashboardOrders();if(!vendorStore)return;try{const currentStoreId=String(vendorStore.id||'').trim();if(!currentStoreId)throw new Error('معرّف المتجر الحالي غير صالح.');const{data,error}=await sb.from('orders').select('id,order_code,total_price,currency,status,created_at,details').order('created_at',{ascending:false}).limit(500);if(error)throw error;orders=(data||[]).filter(o=>{const d=normalizeOrderDetails(o?.details);return String(d?.source||'')==='local_store'&&String(d?.store_id||'').trim()===currentStoreId});await loadVendorOrderGoodsAmounts(orders,vendorNotifSessionV399()?.token);vendorOrderSnapshot(currentStoreId,orders);renderVendorOrders();renderFinance();renderStats()}catch(e){console.error('Vendor orders load error:',e);showNotice('تعذر تحميل الطلبات: '+(e.message||e),true)}}
 async function kintoVendorPaidInvoiceProof(order,token){
   const orderId=String(order?._v95OrderId||order?.id||''),storeId=String(vendorStore?.id||'').trim(),details=normalizeOrderDetails(order?.details);
   if(!token||!orderId||!storeId||!kintoVendorInvoiceSourceAllowed(details)||String(details?.store_id||'').trim()!==storeId)return false;
@@ -709,7 +733,7 @@ window.MeshwarVendorRuntime={
   loadVendorOrderGoodsAmounts,
   vendorOrderGoodsAmount,
   labelHelpers:{normalizeOrderDetails,orderCity,orderQuantity,orderParcelsCount},
-  setOrders:value=>{orders=Array.isArray(value)?value:[]},
+  setOrders:value=>{orders=Array.isArray(value)?value:[];vendorOrderSnapshot(vendorStore?.id,orders)},
   money,
   financeCurrency,
   showNotice,

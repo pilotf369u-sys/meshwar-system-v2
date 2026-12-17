@@ -1,0 +1,133 @@
+import {test,expect} from '@playwright/test';
+import {installMocks,openVendor,frameWindow} from './helpers.mjs';
+
+test('vendor order borders, contact and sound',async({page})=>{
+ await installMocks(page);
+ const vendor=await openVendor(page);
+ const row=vendor.locator('#ordersBody tr').filter({hasText:'MW-5664'});
+ await expect(row).toHaveCSS('outline-color','rgb(220, 20, 60)');
+ await vendor.locator('[data-order-filter="pending"]').click();
+ await expect(row).toHaveCSS('outline-style','none');
+ await vendor.locator('[data-order-filter="all"]').click();
+ await frameWindow(page,()=>{
+   const order=window.MeshwarVendorRuntime.getOrders().find(o=>o.order_code==='MW-5664');
+   order.details.customer={phone:'٠٧٧٠١٢٣٤٥٦٧'};
+   window.open=()=>({location:{replace:url=>window.contact=url}});
+ });
+ await vendor.locator("#vendorOrderSmartSearch").fill("MW-5664");
+ await row.locator('.vendor-whatsapp').click();
+ expect(await frameWindow(page,()=>window.contact)).toBe('https://wa.me/9647701234567');
+ for(const [status,stage] of [['تجهيز شحن','pending'],['تم الشحن','shipped'],['تم التسليم','']]){
+   await frameWindow(page,status=>{
+     window.MeshwarVendorRuntime.getOrders().find(o=>o.order_code==='MW-5664').status=status;
+     window.renderVendorOrders();
+   },status);
+   await expect(row.locator('.vendor-whatsapp')).toHaveAttribute('data-stage',stage);
+ }
+ await expect(vendor.locator('#vendorSound')).toHaveAttribute('aria-pressed','true');
+ expect(await frameWindow(page,()=>{
+   const api=window.MeshwarVendorRuntime;
+   let tones=0;
+   const original=AudioContext.prototype.createOscillator;
+   AudioContext.prototype.createOscillator=function(){tones++;return original.call(this)};
+   const rows=api.getOrders();
+   api.setOrders(rows);
+   api.setOrders([...rows,{id:'new1'},{id:'new2'}]);
+   api.setOrders([...rows,{id:'new1',status:'تم الشحن'}]);
+   return tones;
+ })).toBe(4);
+});
+
+test('contact uses the authorized segment customer',async({page})=>{
+ await installMocks(page);
+ const vendor=await openVendor(page,{authenticated:true});
+ await frameWindow(page,()=>{
+   window.open=()=>({location:{replace:url=>window.contact=url}});
+ });
+ await vendor.locator('#ordersBody tr').filter({hasText:'KN-009501'}).locator('.vendor-whatsapp').click();
+ await expect.poll(()=>frameWindow(page,()=>window.contact)).toBe('https://wa.me/9647700000000');
+});
+
+test('store name and late indicator remain available across tabs',async({page})=>{
+ await installMocks(page);
+ const vendor=await openVendor(page);
+ await expect(vendor.locator('#waitingOrders')).toContainText('KINTO | MeshWar E2E Store');
+ await vendor.locator('#vendorTabBtn-products').click();
+ await vendor.locator('#waitingOrders').click();
+ await expect(vendor.locator('[data-order-filter="pending"]')).toHaveClass(/active/);
+ await expect(vendor.locator('#wait-o-pending')).toHaveAttribute('data-age','0');
+ await vendor.locator('#alertOptions summary').click();
+ await vendor.locator('#orderTone').selectOption('soft');
+ await vendor.locator('#testTone').click();
+ await vendor.locator('#repeatTone').uncheck();
+ await frameWindow(page,()=>{
+  const api=window.MeshwarVendorRuntime;
+  api.setOrders(api.getOrders().map(o=>({...o,status:'تم الشحن'})));
+ });
+ await expect(vendor.locator('#waitingOrders')).toBeHidden();
+});
+
+test('one and three minute reminders stop on acceptance',async({page})=>{
+ await installMocks(page);
+ await page.addInitScript(()=>{
+  const schedule=window.setInterval;
+  window.setInterval=(fn,ms,...rest)=>{
+   if(fn.name==='tick'&&ms===5000)window.alertTick=fn;
+   return schedule(fn,ms,...rest);
+  };
+ });
+ const vendor=await openVendor(page);
+ await vendor.locator('#alertOptions summary').click();
+ await expect(vendor.locator('#vendorSound')).toHaveAttribute('aria-pressed','true');
+ expect(await frameWindow(page,()=>{
+   const api=window.MeshwarVendorRuntime,now=Date.now(),rows=api.getOrders();
+   const counts=[];
+   const original=AudioContext.prototype.createOscillator;
+   let n=0;
+   AudioContext.prototype.createOscillator=function(){n++;return original.call(this)};
+   const fresh={id:'temp',created_at:new Date(now).toISOString(),status:'بانتظار الموافقة'};
+   api.setOrders([fresh]);
+   for(const seconds of [0,61,70,181,650]){
+     Date.now=()=>now+seconds*1000;
+     window.alertTick();
+     counts.push(n);
+   }
+   api.setOrders([{...fresh,id:'new',created_at:new Date(now+650000).toISOString()}]);
+   api.setOrders([{...fresh,id:'new',status:'تمت الموافقة'}]);
+   Date.now=()=>now+900000;
+   window.alertTick();
+   counts.push(n);
+   return counts;
+ })).toEqual([2,4,4,6,6,8]);
+});
+
+test('admin sees overdue stores and response rates',async({page})=>{
+ await page.setContent('<div class="active-section" id="orders"><h3>الطلبات</h3></div>');
+ await page.evaluate(()=>{
+   window.KintoAdminSessionV147={read:()=>({token:'admin'})};
+   window.ensureCustomerSupabase=async()=>({rpc:async()=>({data:[{name:'متجر النور',store_id:'one',accepted:3,rejected:1,late:1,codes:['A20'],minutes:4}]})});
+ });
+ await page.addScriptTag({path:'js/admin-vendor-alerts.js'});
+ await page.evaluate(()=>window.dispatchEvent(new Event('load')));
+ await page.getByRole('button',{name:/متجر النور/}).click();
+ await expect(page.locator('table')).toContainText('A20');
+ await expect(page.locator('table')).toContainText('75٪');
+});
+
+test('notification opens only an order in the current merchant list',async({page})=>{
+ await installMocks(page);
+ const vendor=await openVendor(page,{authenticated:true});
+ await expect(vendor.locator('#ordersBody')).toContainText('KN-009501');
+ const link=async id=>{
+   await page.evaluate(id=>history.replaceState({},'', '?vendorOrder='+encodeURIComponent(id)),id);
+   await frameWindow(page,()=>{
+     const api=window.MeshwarVendorRuntime;
+     window.KintoDeviceAlerts.snapshot(api.getStore().id,api.getOrders());
+   });
+ };
+ await link('not-in-this-store');
+ await expect(vendor.locator('#vendorOrderDetailsModal')).toBeHidden();
+ await link('global-e2e-1');
+ await expect(vendor.locator('#vendorOrderDetailsModal')).toHaveClass(/flex/);
+ await expect(vendor.frameLocator('#vendorStoreInvoiceFrame').locator('body')).toContainText('SIP-9501');
+});
