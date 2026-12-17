@@ -14,14 +14,21 @@
  }
  const supported=!!native||'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
  const runtime=()=>window.MeshwarVendorRuntime;
- let storeId,enabled=false,opened=false;
+ let storeId,enabled=false,opened=false,local=false;
+ const localKey=()=> 'kinto.vendor.'+storeId+'.desktop';
+ function desktop(on){
+   local=on;
+   try{localStorage.setItem(localKey(),on?'1':'0')}catch{}
+   status(on?'إشعارات الجهاز مفعّلة ما دامت اللوحة مفتوحة.':'إشعارات الجهاز متوقفة');
+ }
  const session=()=>window.MeshwarVendorV94?.session()?.token;
  function status(message){
    state.textContent=message;
-   button.textContent=enabled?'إيقاف إشعارات الجهاز':'تفعيل إشعارات الجهاز';
+   button.textContent=enabled||local?'إيقاف إشعارات الجهاز':'تفعيل إشعارات الجهاز';
    button.disabled=!supported;
  }
  async function subscribe(){
+   if(local&&!enabled){desktop(false);return}
    button.disabled=true;
    let subscription;
    try{
@@ -44,7 +51,7 @@
      subscription=await worker.pushManager.getSubscription();
      if(!enabled&&!subscription){
        const {data,error}=await runtime().sb.rpc('vendor_push_key_v1',{p_session_token:token});
-       if(error||!data)throw Error();
+       if(error||!data){desktop(true);return}
        subscription=await worker.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:data});
      }
      if(!subscription){enabled=false;status('الإشعارات متوقفة');return}
@@ -53,14 +60,30 @@
      if(enabled)await subscription.unsubscribe();
      enabled=!enabled;
      status(enabled?'الإشعارات مفعّلة لهذا المتجر على الجهاز':'الإشعارات متوقفة');
-   }catch{status('تعذّر ربط الإشعارات. تحقق من الإذن وإعدادات KINTO.')}
+   }catch{
+     if(!native&&!enabled&&window.Notification?.permission==='granted'){desktop(true);return}
+     status('تعذّر ربط الإشعارات. تحقق من الإذن وإعدادات KINTO.')}
    finally{button.disabled=!supported}
  }
  button.onclick=subscribe;
  status(supported?'إذن الجهاز متاح عند الطلب':'إشعارات الويب غير مدعومة هنا. افتح KINTO بمتصفح يدعمها.');
- window.KintoDeviceAlerts={snapshot(id,rows){
+ window.KintoDeviceAlerts={
+   enable(){if(!local&&!enabled&&supported&&!button.disabled)subscribe()},
+   async notify(order){
+     if(!local||enabled||!session()||!document.hidden||window.Notification?.permission!=='granted')return;
+     const name=runtime().getStore()?.store_name?.trim();
+     const title=name?'KINTO | '+name:'KINTO';
+     const options={body:'طلب جديد — اضغط لعرض التفاصيل',tag:'vendor-'+order,data:{vendorOrder:order},dir:'rtl',lang:'ar'};
+     try{
+       const worker=await navigator.serviceWorker.getRegistration();
+       if(worker?.active){await worker.showNotification(title,options);return}
+       const message=new Notification(title,options);
+       message.onclick=()=>{window.focus();openOrder(order,runtime().getOrders());message.close()};
+     }catch{status('تعذّر عرض إشعار الجهاز. تحقق من إعدادات المتصفح.')}
+   },
+   snapshot(id,rows){
    if(id!==storeId){
-     storeId=id;enabled=false;
+     storeId=id;enabled=false;local=false;
      if(supported){
        if(native){
          status('فعّل إشعارات KINTO للجهاز');
@@ -71,6 +94,7 @@
          }).catch(()=>{});
        }else{
        status(Notification.permission==='denied'?'الإذن محظور في إعدادات الجهاز':'فعّل الإشعارات لهذه الجلسة');
+       try{if(Notification.permission==='granted'&&localStorage.getItem(localKey())==='1')desktop(true)}catch{}
        navigator.serviceWorker.getRegistration().then(r=>r?.pushManager.getSubscription()).then(async sub=>{
          if(!sub||!session())return;
          const {data}=await runtime().sb.rpc('vendor_device_v1',{p_session_token:session(),p_device:sub.toJSON(),p_enable:null});
@@ -82,14 +106,16 @@
    if(opened)return;
    const params=new URLSearchParams(window.parent.location.search);
    const order=params.get('vendorOrder');
-   if(!order)return;
+   if(order&&openOrder(order,rows))opened=true;
+ }};
+ function openOrder(order,rows){
    const row=rows.find(o=>String(o._v95OrderId||o.id)===order);
    if(!row)return;
-   opened=true;
    queueMicrotask(()=>{
      window.setVendorTab('orders');
      if(row._v95SegmentId)window.openV94VendorOrderDetails(row.id);
      else runtime().nativeOpenVendorOrderDetails(row.id);
    });
- }};
+   return true;
+ }
 })();

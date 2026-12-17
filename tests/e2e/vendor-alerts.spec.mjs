@@ -131,3 +131,42 @@ test('notification opens only an order in the current merchant list',async({page
  await expect(vendor.locator('#vendorOrderDetailsModal')).toHaveClass(/flex/);
  await expect(vendor.frameLocator('#vendorStoreInvoiceFrame').locator('body')).toContainText('SIP-9501');
 });
+
+test('welcome plays sound even when notification permission is denied',async({page})=>{
+ await installMocks(page);
+ await page.addInitScript(()=>{
+   window.asks=0;
+   Notification.requestPermission=async()=>{window.asks++;return 'denied'};
+ });
+ const vendor=await openVendor(page);
+ await expect(vendor.locator('#alertWelcome')).toBeVisible();
+ expect(await frameWindow(page,()=>window.asks)).toBe(0);
+ await vendor.locator('#startAlerts').click();
+ await expect(vendor.locator('#vendorSound')).toHaveAttribute('aria-pressed','true');
+ await expect(vendor.locator('#pushState')).toContainText('السماح');
+ expect(await frameWindow(page,()=>window.asks)).toBe(1);
+ await page.reload();
+ await expect(vendor.locator('#ordersBody tr').first()).toBeAttached();
+ await expect(vendor.locator('#alertWelcome')).toBeHidden();
+});
+
+test('desktop fallback notifies only on new orders when minimized',async({page})=>{
+ await installMocks(page);
+ await page.addInitScript(()=>{
+   Object.defineProperty(Notification,'permission',{value:'granted'});
+   Notification.requestPermission=async()=>'granted';
+   window.alerts=[];
+   const worker={active:true,pushManager:{getSubscription:async()=>null},showNotification:async(title,options)=>window.alerts.push([title,options.tag])};
+   Object.defineProperty(navigator,'serviceWorker',{value:{register:async()=>worker,getRegistration:async()=>worker,ready:Promise.resolve(worker)}});
+ });
+ const vendor=await openVendor(page);
+ await vendor.locator('#startAlerts').click();
+ await expect(vendor.locator('#pushState')).toContainText('اللوحة مفتوحة');
+ await frameWindow(page,()=>{
+   const api=window.MeshwarVendorRuntime;
+   Object.defineProperty(document,'hidden',{value:true});
+   const rows=[...api.getOrders(),{id:'new-order',status:'جديد'}];
+   api.setOrders(rows);api.setOrders(rows);
+ });
+ await expect.poll(()=>frameWindow(page,()=>window.alerts)).toEqual([['KINTO | MeshWar E2E Store','vendor-new-order']]);
+});

@@ -58,6 +58,19 @@
    }
  }
  document.addEventListener('click',async event=>{
+   if(event.target.closest('#laterAlerts')){
+     el('alertWelcome').hidden=true;
+     try{sessionStorage.setItem(preference('later'),'1')}catch{}
+     return;
+   }
+   if(event.target.closest('#startAlerts')){
+     el('alertWelcome').hidden=true;
+     save('welcome','done');save('mute','false');muted=false;
+     el('alertOptions').open=true;
+     const ready=unlock(true);
+     window.KintoDeviceAlerts?.enable();
+     await ready;ring(false,true);return;
+   }
    if(event.target.closest('#testTone')){await unlock(true);ring(false,true);return}
    if(!event.target.closest('#vendorSound'))return unlock();
    muted=Boolean(!muted&&audio?.state==='running');save('mute',String(muted));
@@ -87,6 +100,9 @@
    if(initial){
      store=id;seen.clear();waiting.clear();
      muted=read('mute')==='true';
+     let later=false;
+     try{later=sessionStorage.getItem(preference('later'))==='1'}catch{}
+     el('alertWelcome').hidden=muted||later||read('welcome')==='done';
      el('orderTone').value=read('tone')==='soft'?'soft':'bell';
      el('repeatTone').checked=read('repeat')!=='false';
      update();
@@ -94,7 +110,7 @@
    const current=new Set();
    for(const row of rows){
      const key=keyOf(row);
-     if(!seen.has(key)&&!initial)ring();
+     if(!seen.has(key)&&!initial){ring();window.KintoDeviceAlerts?.notify(key)}
      seen.add(key);
      if(!pending(row))continue;
      current.add(key);

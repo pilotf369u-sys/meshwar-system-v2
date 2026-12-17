@@ -18,7 +18,7 @@
    if(!orders.classList.contains('active-section'))document.querySelector('[onclick*="\'orders\'"]')?.click();
    report.open=true;report.scrollIntoView({block:'center'});warning.hidden=true;
  };
- let previous='',busy=false,session='';
+ let unavailable=false,previous='',busy=false,session='';
  const token=()=>window.KintoAdminSessionV147?.read()?.token||'';
  const cell=(row,text,tag='td')=>{
    const item=document.createElement(tag);
@@ -29,12 +29,13 @@
    if(auth!==session){
      previous='';body.replaceChildren();warning.hidden=true;session=auth;report.hidden=true;
    }
-   if(!auth||busy||document.hidden)return;
+   if(unavailable||!auth||busy||document.hidden)return;
    busy=true;
    try{
      const sb=await window.ensureCustomerSupabase();
      const {data,error}=await sb.rpc('admin_vendor_response_v1',{p_session_token:auth});
      if(token()!==auth)return;
+     if(error?.code==='PGRST202')unavailable=true;
      if(error||!Array.isArray(data))throw Error();
      const count=data.reduce((n,r)=>n+Number(r.late),0);
      summary.textContent='استجابة المتاجر خلال آخر ٣٠ يومًا · متأخرة الآن ('+count+')';
