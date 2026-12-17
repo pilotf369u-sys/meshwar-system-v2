@@ -11,11 +11,17 @@ test('vendor order borders, contact and sound',async({page})=>{
  await vendor.locator('[data-order-filter="all"]').click();
  await frameWindow(page,()=>{
    const order=window.MeshwarVendorRuntime.getOrders().find(o=>o.order_code==='MW-5664');
+   window.MeshwarVendorRuntime.getStore().phone='07709999999';
    order.details.customer={phone:'٠٧٧٠١٢٣٤٥٦٧'};
    window.open=()=>({location:{replace:url=>window.contact=url}});
  });
  await vendor.locator("#vendorOrderSmartSearch").fill("MW-5664");
  await row.locator('.vendor-whatsapp').click();
+ await expect(vendor.locator('#contactPhone')).toHaveText('07709999999');
+ await vendor.locator('#merchantContact button[value="cancel"]').click();
+ expect(await frameWindow(page,()=>window.contact)).toBeUndefined();
+ await row.locator('.vendor-whatsapp').click();
+ await vendor.locator('#openCustomerChat').click();
  expect(await frameWindow(page,()=>window.contact)).toBe('https://wa.me/9647701234567');
  for(const [status,stage] of [['تجهيز شحن','pending'],['تم الشحن','shipped'],['تم التسليم','']]){
    await frameWindow(page,status=>{
@@ -45,6 +51,8 @@ test('contact uses the authorized segment customer',async({page})=>{
    window.open=()=>({location:{replace:url=>window.contact=url}});
  });
  await vendor.locator('#ordersBody tr').filter({hasText:'KN-009501'}).locator('.vendor-whatsapp').click();
+ await expect(vendor.locator('#contactOrder')).toHaveText('KN-009501');
+ await vendor.locator('#openCustomerChat').click();
  await expect.poll(()=>frameWindow(page,()=>window.contact)).toBe('https://wa.me/9647700000000');
 });
 
@@ -169,4 +177,24 @@ test('desktop fallback notifies only on new orders when minimized',async({page})
    api.setOrders(rows);api.setOrders(rows);
  });
  await expect.poll(()=>frameWindow(page,()=>window.alerts)).toEqual([['KINTO | MeshWar E2E Store','vendor-new-order']]);
+});
+
+test('loud chime has three stronger notes and persists after reload',async({page})=>{
+ await installMocks(page);
+ const vendor=await openVendor(page);
+ await vendor.locator('#alertOptions summary').click();
+ await frameWindow(page,()=>{
+   window.peaks=[];
+   const ramp=AudioParam.prototype.linearRampToValueAtTime;
+   AudioParam.prototype.linearRampToValueAtTime=function(value,time){
+     window.peaks.push(value);return ramp.call(this,value,time);
+   };
+ });
+ for(const tone of ['soft','bell','loud']){
+   await vendor.locator('#orderTone').selectOption(tone);
+   await vendor.locator('#testTone').click();
+ }
+ await expect.poll(()=>frameWindow(page,()=>window.peaks)).toEqual([.16,.16,.16,.16,.42,.42,.42]);
+ await page.reload();
+ await expect(vendor.locator('#orderTone')).toHaveValue('loud');
 });

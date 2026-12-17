@@ -46,12 +46,16 @@
  function ring(strong=false,test=false){
    if((muted&&!test)||audio?.state!=='running')return;
    const start=Math.max(audio.currentTime,nextTone);
-   nextTone=start+0.65;
-   for(const [offset,hz] of (el('orderTone').value==='soft'?[[0,440],[0.16,554]]:[[0,659],[0.16,880]])){
+   const toneName=el('orderTone').value;
+   const loud=toneName==='loud';
+   const notes=loud?[[0,880],[0.21,1175],[0.42,880]]:toneName==='soft'?[[0,440],[0.16,554]]:[[0,659],[0.16,880]];
+   const peak=loud?(strong?0.55:0.42):(strong?0.26:0.16);
+   nextTone=start+(loud?0.9:0.65);
+   for(const [offset,hz] of notes){
      const at=start+offset, tone=audio.createOscillator(), volume=audio.createGain();
      tone.frequency.value=hz;
      volume.gain.setValueAtTime(0,at);
-     volume.gain.linearRampToValueAtTime(strong?0.26:0.16,at+0.015);
+     volume.gain.linearRampToValueAtTime(peak,at+0.015);
      volume.gain.exponentialRampToValueAtTime(0.0001,at+0.35);
      tone.connect(volume).connect(audio.destination);
      tone.start(at);tone.stop(at+0.36);
@@ -103,7 +107,8 @@
      let later=false;
      try{later=sessionStorage.getItem(preference('later'))==='1'}catch{}
      el('alertWelcome').hidden=muted||later||read('welcome')==='done';
-     el('orderTone').value=read('tone')==='soft'?'soft':'bell';
+     const selected=read('tone');
+     el('orderTone').value=['soft','loud'].includes(selected)?selected:'bell';
      el('repeatTone').checked=read('repeat')!=='false';
      update();
    }
@@ -138,13 +143,31 @@
    if(age)scheduleTick();
    return `${age}<button type="button" class="vendor-whatsapp" data-stage="${stage}" data-contact="${esc(order.id)}">واتساب</button>`;
  };
- document.addEventListener('click',async event=>{
+ document.addEventListener('click',event=>{
    const button=event.target.closest('[data-contact].vendor-whatsapp');
    if(!button)return;
    event.stopPropagation();
    const runtime=window.MeshwarVendorRuntime;
    const row=runtime.getOrders().find(o=>String(o.id)===button.dataset.contact);
    if(!row)return;
+   const merchant=runtime.getStore();
+   if(!merchant?.id)return;
+   const dialog=el('merchantContact');
+   el('contactStore').textContent=merchant.store_name||'KINTO';
+   el('contactOrder').textContent=row.order_code||String(row.id).slice(0,8);
+   el('contactPhone').textContent=String(merchant.phone||'').trim()||'غير متوفر';
+   const proceed=el('openCustomerChat');
+   dialog.onclose=()=>{proceed.onclick=null;el('contactPhone').textContent=''};
+   proceed.onclick=()=>{
+     dialog.close();
+     if(!button.isConnected||runtime.getStore()?.id!==merchant.id||!runtime.getOrders().includes(row)){
+       runtime.showNotice('تغيّرت بيانات الطلب، يرجى إعادة فتح المحادثة.',true);return;
+     }
+     openChat(runtime,row,button);
+   };
+   dialog.showModal();
+ },true);
+ async function openChat(runtime,row,button){
    const tab=window.open('about:blank','_blank');
    if(!tab)return runtime.showNotice('اسمح بفتح نافذة واتساب ثم أعد المحاولة.',true);
    tab.opener=null;
@@ -162,5 +185,5 @@
      tab.location.replace('https://wa.me/'+number);
    }catch{tab.close();runtime.showNotice('تعذّر فتح واتساب. تحقق من جلسة المتجر وأعد المحاولة.',true)}
    finally{button.disabled=false}
- },true);
+ }
 })();

@@ -83,7 +83,7 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
   <script defer src="js/vendor-desktop-sidebar.js?v=20261202-v2"></script>
 <link rel="stylesheet" href="css/kinto-storefront-ads.css?v=20261210-v2">
 <script src="js/kinto-customer-phone.js"></script>
-<script src="js/vendor-order-alerts.js?v=3"></script>
+<script src="js/vendor-order-alerts.js?v=4"></script>
 <style>
 #ordersBody tr:has([data-stage="pending"]){outline:2px solid #dc143c;outline-offset:-2px}
 #ordersBody tr:has([data-stage="shipped"]){outline:2px solid #eab308;outline-offset:-2px}
@@ -94,6 +94,13 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
 #alertWelcome p{margin:5px 0 10px}
 #alertWelcome button{padding:7px 12px;border-radius:9px;font-weight:700}
 #startAlerts{background:#066052;color:white}
+#merchantContact{margin:auto;width:min(92vw,410px);padding:22px;border:1px solid #247b65;border-radius:18px;background:#07342d;color:#fff;text-align:right;line-height:1.7}
+#merchantContact::backdrop{background:rgba(2,12,18,.72)}
+#merchantContact h2{font-size:18px;font-weight:800}
+#merchantContact p{font-size:14px;margin:10px 0}
+#merchantContact bdi{font-weight:700;color:#a7f3d0}
+#merchantContact button{padding:8px 14px;border-radius:9px;font-weight:700;border:1px solid #ffffff45}
+#merchantContact #openCustomerChat{background:#86efac;color:#052e24}
 #alertOptions summary{cursor:pointer;font-weight:700;font-size:13px}
 #alertOptions[open]{width:100%}
 #alertOptions>div{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:12px 0;font-size:13px}
@@ -122,6 +129,16 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
   </div>
 </section>
 
+<dialog id="merchantContact" dir="rtl" aria-labelledby="merchantContactTitle">
+  <h2 id="merchantContactTitle">مراسلة الزبون على واتساب</h2>
+  <p><strong id="contactStore"></strong> · طلب <bdi id="contactOrder"></bdi><br>
+  رقم المتجر المسجّل <bdi id="contactPhone"></bdi></p>
+  <p>الرسالة راح تنرسل من الحساب المفتوح في واتساب. تأكّد أنه حساب المتجر قبل الإرسال، لأن KINTO ما يقدر يبدّل الحساب تلقائياً.</p>
+  <form method="dialog">
+    <button type="button" id="openCustomerChat">فتح محادثة الزبون</button>
+    <button value="cancel" autofocus>إلغاء</button>
+  </form>
+</dialog>
 <div id="dashboardView" class="hidden min-h-screen">
   <header class="sticky top-0 z-40 border-b border-white/10 bg-slate-950/80 backdrop-blur-xl">
     <div class="mx-auto flex max-w-[1500px] items-center justify-between gap-3 px-4 py-3 md:px-6">
@@ -264,7 +281,7 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
     <section id="vendorTab-orders" class="vendor-tab-panel active">
       <div class="glass rounded-3xl p-4 md:p-5">
         <div class="vendor-orders-heading mb-3 flex flex-wrap items-center justify-between gap-2"><div><h2 class="vendor-text text-lg font-black">إدارة الطلبات</h2><p class="vendor-muted mt-1 text-xs text-slate-400">عرض كامل للطلبات مع فلاتر سريعة حسب الحالة، بدون تمرير أفقي.</p></div><details id="alertOptions"><summary>إعدادات التنبيهات</summary>
-<div><label>النغمة <select id="orderTone"><option value="bell">جرس</option><option value="soft">هادئة</option></select></label>
+<div><label>النغمة <select id="orderTone"><option value="bell">جرس</option><option value="soft">هادئة</option><option value="loud">جرس عالٍ</option></select></label>
 <button type="button" id="testTone">تجربة الصوت</button>
 <label><input id="repeatTone" type="checkbox" checked> تذكير بعد دقيقة و٣ دقائق ما دام الطلب بانتظار الموافقة</label>
 <button type="button" id="enablePush">تفعيل إشعارات الجهاز</button>
