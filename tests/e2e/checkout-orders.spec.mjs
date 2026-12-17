@@ -8,7 +8,7 @@ for(const mode of ['single','multi','failed','electronic'])test('checkout to ord
  const n=mode==='multi'?2:1;
  const orders=Array.from({length:n},(_,i)=>({id:'order'+i,order_code:'KN-00000'+i,status:'انتظار رد الموظف'}));
  await page.route('**/*',route=>route.fulfill({contentType:'text/html',body:`
-  <div hidden id="checkoutNotice"></div><span id="activeOrdersCount"></span><span id="historyOrdersCount"></span>
+  <section id="activeOrders"><div class="panel-card"><div class="panel-head"></div></div></section><div hidden id="checkoutNotice"></div><span id="activeOrdersCount"></span><span id="historyOrdersCount"></span>
   <table><tbody id="activeOrdersTableBody"></tbody><tbody id="historyOrdersTableBody"></tbody></table>`}));
  await page.goto('/store.html');
  await page.addScriptTag({content:`
@@ -34,7 +34,7 @@ for(const mode of ['single','multi','failed','electronic'])test('checkout to ord
   expect(await page.evaluate(()=>[window.opened,state.length,sessionStorage.length])).toEqual([true,2,0]);
   await expect(page).toHaveURL(/store.html$/);return;
  }
- await page.waitForURL('**/dashboard.html?customerId=user&tab=activeOrders',{timeout:4000});
+ await page.waitForURL('**/dashboard.html?customerId=user&tab=activeOrders&orderScope=local',{timeout:4000});
  expect(await page.evaluate(()=>JSON.parse(sessionStorage.remaining))).toEqual([{selected:false,product_id:'keep'}]);
  await page.addScriptTag({content:`
  const staffCustomerReadOnlyV151=false,currentCustomerOrdersGlobal=[{id:'old'},...${JSON.stringify(orders)}],
@@ -43,6 +43,13 @@ for(const mode of ['single','multi','failed','electronic'])test('checkout to ord
  ${panels}
  receiveCheckout('user');renderOrdersPanels();renderOrdersPanels();
  `});
+ await page.addStyleTag({path:'css/kinto-world-panels-v1.css'});
+ await page.addScriptTag({path:'js/kinto-world-panels-v1.js'});
+ await page.evaluate(()=>window.dispatchEvent(new CustomEvent('kinto-world-orders-loaded',{detail:{count:3}})));
+ await expect(page.locator('[data-scope=local]')).toHaveAttribute('aria-pressed','true');
+ await expect(page.locator('#kintoWorldEmbedded')).toBeHidden();
+ await page.locator('[data-scope=all]').click();
+ await expect(page.locator('[data-scope=all]')).toHaveAttribute('aria-pressed','true');
  await expect(page.locator('#checkoutNotice')).toContainText('بنجاح');
  await expect(page.locator('.checkout-new')).toHaveCount(n);
  await expect(page.locator('tr').first()).toContainText('1 انتظار رد الموظف');

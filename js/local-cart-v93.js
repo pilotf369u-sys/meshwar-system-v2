@@ -234,6 +234,7 @@ function showConfirmedOrders(customerId,refs){
  const url=new URL('dashboard.html',location.href);
  url.searchParams.set('customerId',customerId);
  url.searchParams.set('tab','activeOrders');
+ url.searchParams.set('orderScope','local');
  try{
   sessionStorage.setItem('kinto.checkout.'+customerId,JSON.stringify({refs,at:Date.now()}));
  }catch{}
