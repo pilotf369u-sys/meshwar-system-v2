@@ -1,0 +1,50 @@
+import {test,expect} from '@playwright/test';
+import fs from 'node:fs';
+const cart=fs.readFileSync('js/local-cart-v93.js','utf8');
+const dashboard=fs.readFileSync('dashboard.html','utf8');
+const checkout=cart.slice(cart.indexOf('async function removeSubmitted'),cart.indexOf('function ensureUi'));
+const panels=dashboard.slice(dashboard.indexOf('let checkoutRefs'),dashboard.indexOf('function renderCloudNotifications'));
+for(const mode of ['single','multi','failed','electronic'])test('checkout to orders '+mode,async({page})=>{
+ const n=mode==='multi'?2:1;
+ const orders=Array.from({length:n},(_,i)=>({id:'order'+i,order_code:'KN-00000'+i,status:'انتظار رد الموظف'}));
+ await page.route('**/*',route=>route.fulfill({contentType:'text/html',body:`
+  <div hidden id="checkoutNotice"></div><span id="activeOrdersCount"></span><span id="historyOrdersCount"></span>
+  <table><tbody id="activeOrdersTableBody"></tbody><tbody id="historyOrdersTableBody"></tbody></table>`}));
+ await page.goto('/store.html');
+ await page.addScriptTag({content:`
+ const mode=${JSON.stringify(mode)},orders=${JSON.stringify(orders)},scope={userId:'user'};
+ let checkoutBusy=false,cloudReady=true,cloudConflict=false,cloudDirty=false,cloudSyncing=false,cloudConfirmedItems,cloudServerRevision,cloudSavingSnapshot;
+ const stateItems=orders.map(o=>({store_id:o.id,product_id:o.id,quantity:1})).concat({selected:false,product_id:'keep'});
+ let state=stateItems;
+ const noop=()=>{},render=noop,notifyCart=noop,syncScope=noop,close=noop,open=()=>window.opened=true,alert=m=>window.error=m,
+ requireCustomerShopping=()=>true,selectedItems=()=>state.filter(x=>x.selected!==false),validateCheckoutStock=noop,
+ loadCustomer=()=>({id:'user'}),itemKey=x=>x.product_id,valid=()=>true,normalize=x=>x,cloudCustomerId=()=>scope.userId,
+ cloudSessionToken=()=>'session',shippingDestination=noop,group=items=>items.map(x=>[x]),subtotal=()=>0;
+ window.KintoPaymentP5V1={getMode:()=>mode==='electronic'?mode:'manual',checkout:({onPaid})=>onPaid({order_ids:orders.map(x=>x.id)})};
+ async function rest(path,{body}){
+  if(path.includes('checkout')){if(mode==='failed')throw Error('stock');return {orders}}
+  if(path.includes('get'))return {items:stateItems,revision:1};
+  sessionStorage.remaining=JSON.stringify(body.p_items);return {revision:2};
+ }
+ ${checkout}
+ `});
+ await page.evaluate(()=>{void checkout()});
+ if(mode==='failed'){
+  await expect.poll(()=>page.evaluate(()=>window.error)).toContain('stock');
+  expect(await page.evaluate(()=>[window.opened,state.length,sessionStorage.length])).toEqual([true,2,0]);
+  await expect(page).toHaveURL(/store.html$/);return;
+ }
+ await page.waitForURL('**/dashboard.html?customerId=user&tab=activeOrders',{timeout:4000});
+ expect(await page.evaluate(()=>JSON.parse(sessionStorage.remaining))).toEqual([{selected:false,product_id:'keep'}]);
+ await page.addScriptTag({content:`
+ const staffCustomerReadOnlyV151=false,currentCustomerOrdersGlobal=[{id:'old'},...${JSON.stringify(orders)}],
+ isHistoryStatus=()=>false,isCustomerVisibleOrder=()=>true,getOrderParcelsCount=()=>1,renderCustomerOrderBarcodes=()=>{},
+ activeOrderRow=(o,i)=>'<tr><td>'+i+' '+o.status+'</td></tr>';
+ ${panels}
+ receiveCheckout('user');renderOrdersPanels();renderOrdersPanels();
+ `});
+ await expect(page.locator('#checkoutNotice')).toContainText('بنجاح');
+ await expect(page.locator('.checkout-new')).toHaveCount(n);
+ await expect(page.locator('tr').first()).toContainText('1 انتظار رد الموظف');
+ if(n===2)await expect(page.locator('.checkout-new')).toHaveCount(0,{timeout:6500});
+});
