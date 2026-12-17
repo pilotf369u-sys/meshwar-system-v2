@@ -1,0 +1,28 @@
+#staffTasks{margin:10px 0;padding:9px;border:1px solid #8295aa55;border-radius:13px;font:600 12px/1.6 Tahoma,Arial,sans-serif}
+#staffTasks[hidden],#staffTasks [hidden],#taskEscalation[hidden]{display:none!important}
+#staffTasks .task-strip,#staffTasks .task-options,#staffTasks .task-line{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+#staffTasks button,#staffTasks select,#pipelineOrdersBody .task-tools button,#taskEscalation{cursor:pointer;font:inherit;color:inherit;background:transparent;width:auto;min-height:30px;border:1px solid #8798aa88;border-radius:9px;padding:5px 10px;margin:0}
+#staffTasks select option{color:#122333;background:white}
+#staffTasks .task-strip [data-list]{flex:1 1 125px;border-inline-start:4px solid var(--tone);font-weight:700}
+#staffTasks [data-list][aria-pressed=true],#staffTasks button:hover,#pipelineOrdersBody .task-tools button:hover{background:#8798aa35}
+#staffTasks summary{cursor:pointer;padding:5px}
+#staffTasks .task-options{margin-top:7px}
+#staffTasks .task-line{border-top:1px solid #8295aa44;padding:7px 1px}
+#staffTasks .task-line strong{min-width:85px}
+#staffTasks .task-list{max-height:280px;overflow:auto}
+#staffTasks .task-options label{display:flex;align-items:center;gap:5px;margin:0;color:inherit;font-size:12px}
+#staffTasks input[type=checkbox]{width:auto;margin:0}
+#staffTasks [role=status]:not(:empty){display:block;margin-top:6px}
+[data-task-kind=reply],[data-list=reply]{--tone:#e11d48}
+[data-task-kind=customer]{--tone:#38bdf8}
+[data-task-kind=payment],[data-list=payment]{--tone:#f59e0b}
+[data-task-kind=proof],[data-list=proof]{--tone:#b779ff}
+[data-task-kind=paid]{--tone:#22c55e}
+#pipelineOrdersBody tr[data-task-kind]{outline:2px solid var(--tone);outline-offset:-2px}
+#pipelineOrdersBody .task-tools{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px;font-size:11px;margin:4px 0}
+#pipelineOrdersBody .task-tools button{font-size:11px;padding:3px 6px;min-height:24px}
+#pipelineOrdersBody .task-tools [data-action=take],#staffTasks [data-action=take]{background:#086854;color:white}
+#pipelineOrdersBody .task-tools [data-action=proof]{background:#674196;color:white}
+#pipelineOrdersBody .task-tools .late,#staffTasks .late,#taskEscalation{background:#a01135;color:#fff;padding:4px 8px;border-radius:8px}
+#taskEscalation{position:fixed;bottom:16px;left:14px;z-index:999;max-width:90vw;font:700 13px Tahoma;padding:12px}
+@media(max-width:600px){#staffTasks .task-strip [data-list]{flex-basis:42%}#staffTasks .task-options label{flex:1 1 100%;justify-content:space-between}}

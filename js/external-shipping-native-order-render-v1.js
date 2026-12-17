@@ -134,7 +134,15 @@ function installEmployee(){
       }
       if(error)throw error;
       await Promise.all([loadPipelineOrders(),refreshPipelineCounts()]);
-    }catch(e){console.error('Order save error:',e);alert('تعذر الحفظ: '+(e.message||e))}
+      window.KintoTaskRefresh?.();
+    }catch(e){
+      if(String(e?.message||'').includes('TASK_BUSY')){
+        window.KintoTaskRefresh?.();
+        alert('الطلب قيد المعالجة عند موظف آخر. راجع المسؤول عن الطلب.');
+        return;
+      }
+      console.error('Order save error:',e);alert('تعذر الحفظ: '+(e.message||e))
+    }
   };
   setTimeout(()=>{employeeHeader();loadPipelineOrders?.()},0);
 }
