@@ -39,6 +39,23 @@ for(const coupon of [false,true])for(const mobile of [false,true])test(`employee
  await expect(row).toHaveAttribute('data-task-kind','reply');
  const destination=row.locator('.emp-destination');
  await expect(destination).toBeVisible();
+ await expect(row.locator('select[id^="status-"] + .emp-destination')).toBeVisible();
+ await expect(row).toHaveCSS("display",mobile?"grid":"table-row");
+ if(mobile){
+   for(const width of [320,768,393]){
+     await page.setViewportSize({width,height:851});
+     await expect(row).toHaveCSS("display","grid");
+     expect(await row.evaluate(el=>{
+       const wrap=el.closest(".table-wrap");
+       const root=el.ownerDocument.documentElement;
+       const card=el.getBoundingClientRect();
+       const bounds=[...el.querySelectorAll('button,select,input,a')].filter(c=>c.offsetWidth)
+         .map(c=>c.getBoundingClientRect());
+       return Math.max(root.scrollWidth-root.clientWidth,wrap.scrollWidth-wrap.clientWidth,
+         ...bounds.map(b=>Math.max(card.left-b.left,b.right-card.right)));
+     })).toBeLessThanOrEqual(1);
+   }
+ }
  await expect(destination).toContainText(coupon?'العراق · أربيل':'تركيا · إسطنبول');
  await expect(destination.locator('small')).toHaveCount(coupon?0:1);
  if(!mobile&&!coupon){

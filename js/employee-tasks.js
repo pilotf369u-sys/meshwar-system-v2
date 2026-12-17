@@ -172,7 +172,7 @@
      if(row.dataset.taskStamp===stamp)continue;
      row.dataset.taskStamp=stamp;
      row.querySelector('.task-tools')?.remove();
-     if(active)field.after(tools(t));
+     if(active)(field.parentElement.querySelector(".emp-destination")||field).after(tools(t));
    }
  }
  function render(){
