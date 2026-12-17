@@ -7,7 +7,7 @@ for(const coupon of [false,true])for(const mobile of [false,true])test(`employee
  await page.route('**/*',async route=>{
   const u=route.request().url();if(u.startsWith('http://127.0.0.1:4173'))return route.continue();
   if(u.includes('@supabase/supabase-js@2/+esm'))return route.fulfill({contentType:'text/javascript',body:`export function createClient(){
-  const rows=[{id:'00000000-0000-4000-8000-000000000020',order_code:'KN-FULLPAGE',customer_id:'c1',customer_name:'Test customer',status:'انتظار رد الموظف',total_price:${coupon?46000:100},reward_discount_amount:${coupon?3000:0},reward_discount_currency:'IQD',currency:'IQD',details:'{}',created_at:'2026-10-17'}];
+  const rows=[{id:'00000000-0000-4000-8000-000000000020',order_code:'KN-FULLPAGE',customer_id:'c1',customer_name:'Test customer',status:'انتظار رد الموظف',total_price:${coupon?46000:100},reward_discount_amount:${coupon?3000:0},reward_discount_currency:'IQD',currency:'IQD',details:${coupon?JSON.stringify(JSON.stringify({customer_location:{country:'العراق',province:'أربيل'}})):"'{}'"},created_at:'2026-10-17'}];
   class Query{constructor(table){this.table=table}select(){return this}order(){return this}limit(){return this}in(){return this}eq(){return this}or(){return this}range(){return this}then(a,b){return Promise.resolve({data:this.table==='orders'?rows:[],count:this.table==='orders'?rows.length:0,error:null}).then(a,b)}}
   return {from:t=>new Query(t),rpc:async(name,args)=>{if(name==='kinto_employee_tasks_v1'){
     window.taskTime??=Date.now();
@@ -21,7 +21,7 @@ for(const coupon of [false,true])for(const mobile of [false,true])test(`employee
     if(args.p_action==='release')t.holder=null;
     t.revision+='1';return {data:null}
   }
-  if(name==='employee_session_identity_v143')return {data:{ok:true,employee:{id:'${eid}',name:'Test employee',role:' موظف',permissions:{orders:true,branches:true,pricing:true,rewards:true}}}};if(name==='kinto_staff_directory_session_v1')return {data:[]};if(name==='kinto_customer_directory_session_v1')return {data:{rows:[{id:'c1',name:'Test customer',code:'C1'}],count:1}};if(name==='employee_chat_list_v61')return {data:{items:[]}};return {data:{}}},channel:()=>({on(){return this},subscribe(){return this}})}
+  if(name==='employee_session_identity_v143')return {data:{ok:true,employee:{id:'${eid}',name:'Test employee',role:' موظف',permissions:{orders:true,branches:true,pricing:true,rewards:true}}}};if(name==='kinto_staff_directory_session_v1')return {data:[]};if(name==='kinto_customer_directory_session_v1')return {data:{rows:[{id:'c1',name:'Test customer',code:'C1',country:'تركيا',state:'إسطنبول'}],count:1}};if(name==='employee_chat_list_v61')return {data:{items:[]}};return {data:{}}},channel:()=>({on(){return this},subscribe(){return this}})}
  }`});
   if(u.includes('jsbarcode'))return route.fulfill({contentType:'text/javascript',body:'window.JsBarcode=()=>{}'});
   return route.abort();
@@ -37,6 +37,18 @@ for(const coupon of [false,true])for(const mobile of [false,true])test(`employee
  await expect(panel.locator('[data-list=reply]')).toContainText('(1)');
  const row=frame.locator('#pipelineOrdersBody tr[data-task-order]').first();
  await expect(row).toHaveAttribute('data-task-kind','reply');
+ const destination=row.locator('.emp-destination');
+ await expect(destination).toBeVisible();
+ await expect(destination).toContainText(coupon?'العراق · أربيل':'تركيا · إسطنبول');
+ await expect(destination.locator('small')).toHaveCount(coupon?0:1);
+ if(!mobile&&!coupon){
+   const result=await destination.evaluate(el=>{
+     const render=el.ownerDocument.defaultView.employeeDeliveryLocation;
+     return render({details:{customer_location:{country:'العراق'}},_deliveryProfile:{country:'تركيا',state:'إسطنبول'}});
+   });
+   expect(result).toContain('المحافظة غير محددة');
+   expect(result).not.toContain('إسطنبول');
+ }
  await row.locator('[data-action=take]').click();
  await expect(row).toContainText('قيد معالجتك');
  await expect(panel.locator('[data-list=mine]')).toContainText('(1)');

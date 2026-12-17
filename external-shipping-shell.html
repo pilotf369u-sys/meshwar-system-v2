@@ -18,7 +18,7 @@
   const params=new URLSearchParams(location.search),screen=String(params.get('screen')||'').trim().toLowerCase(),target=allowed[screen];
   if(!target){location.replace('login.html?v='+BUILD);return}
   params.delete('screen');if(screen==='world_employee')params.set('orderScope','world');
-  params.set('_v',BUILD);
+  params.set('_v',screen==='employee'?BUILD+'-location1':BUILD);
   const qs=params.toString(),frame=document.getElementById('app');
   if(screen==='customer'){location.replace(target+(qs?'?'+qs:''));return}
   frame.src=target+(qs?'?'+qs:'');
@@ -96,7 +96,7 @@
       }
       if(screen==='employee'||screen==='admin'){
         const nativeRender=d.createElement('script');
-        nativeRender.src='js/external-shipping-native-order-render-v1.js?v=20261217-task-refresh';
+        nativeRender.src='js/external-shipping-native-order-render-v1.js?v=20261217-employee-location';
         nativeRender.dataset.meshwarScreen=screen;
         d.head.appendChild(nativeRender);
         return;
