@@ -55,3 +55,27 @@ for(const mode of ['single','multi','failed','electronic'])test('checkout to ord
  await expect(page.locator('tr').first()).toContainText('1 انتظار رد الموظف');
  if(n===2)await expect(page.locator('.checkout-new')).toHaveCount(0,{timeout:6500});
 });
+
+test('local approvals stay separate and invoice opens the individual decision',async({page})=>{
+ await page.setContent('<table><tbody></tbody></table>');
+ const extract=(from,to)=>dashboard.slice(dashboard.indexOf(from),dashboard.indexOf(to,dashboard.indexOf(from)));
+ await page.addScriptTag({content:`
+ const currentCustomerOrdersGlobal=[1,2].map(id=>({id,status:'بانتظار موافقة العميل',local_customer_first:true,total_price:100}));
+ const orderStatusStyle=()=>['red','white'],getOrderQuantity=()=>1,getOrderParcelsCount=()=>1,escapeHtml=String,
+ canCustomerEditStatus=()=>true,customerOrderMoneyBreakdown=()=>({grandTotal:100}),
+ openCustomerDecisionPage=(i,action)=>window.lastDecision=[i,action];
+ ${extract('function isWaitingCustomerApprovalStatus','\n')}
+ ${extract('function customerDecisionHtml','/* CUSTOMER_TRANSPARENT')}
+ ${extract('function activeOrderRow','function customerHistoryMoneyHtml')}
+ function paint(){document.querySelector('tbody').innerHTML=currentCustomerOrdersGlobal.map(activeOrderRow).join('')}
+ paint();
+ `});
+ await page.addScriptTag({path:'js/customer-my-orders-paid-invoice.js'});
+ await expect(page.locator('.awaiting-my-approval')).toHaveCount(2);
+ await page.locator('.btn-details').nth(1).click();
+ expect(await page.evaluate(()=>window.lastDecision)).toEqual([1,'approve']);
+ await page.evaluate(()=>{currentCustomerOrdersGlobal[1].status='انتظار رد الموظف';paint()});
+ await expect(page.locator('.awaiting-my-approval')).toHaveCount(1);
+ await expect(page.locator('tr').last().locator('.btn-approve')).toHaveCount(0);
+ await expect(page.locator('tr').first()).toContainText('بانتظار موافقتك');
+});

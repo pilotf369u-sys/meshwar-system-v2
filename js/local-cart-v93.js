@@ -269,7 +269,7 @@ async function checkout(){
    return{ok:true,p5:true};
   }
   if(paymentMode!=='manual')throw new Error(paymentMode==='unauthorized'?'الدفع الإلكتروني التجريبي متاح لحسابات اختبار مخوّلة فقط. لم يُرسل الطلب ولم تُمسح السلة.':paymentMode==='blocked'?'الدفع الإلكتروني أو الانتقال بين وضعي الدفع غير متاح حالياً. لم يُرسل الطلب ولم تُمسح السلة.':'تعذر التحقق من وضع الدفع. لم يُرسل الطلب اليدوي أو الإلكتروني؛ أعد المحاولة بعد استعادة الاتصال.');
-  const result=await rest('rpc/kinto_checkout_session_v1',{method:'POST',timeout:15000,body:{p_session_token:cloudSessionToken(),p_customer_shipping:shippingDestination(customer),p_items:rpcItems}}),orders=Array.isArray(result?.orders)?result.orders:[];
+  const result=await rest('rpc/kinto_checkout_session_v1_customer_first',{method:'POST',timeout:15000,body:{p_session_token:cloudSessionToken(),p_customer_shipping:shippingDestination(customer),p_items:rpcItems}}),orders=Array.isArray(result?.orders)?result.orders:[];
   if(orders.length!==expectedStores)throw new Error('لم يؤكد النظام إنشاء طلب مستقل لكل متجر.');
   const codes=orders.map(x=>String(x?.order_code||'').trim());if(codes.some(code=>!/^KN-\d{6,}$/.test(code))||new Set(codes).size!==codes.length)throw new Error('لم تُرجع قاعدة البيانات أرقام KN مستقلة وصالحة.');
   await removeSubmitted(submittedKeys);

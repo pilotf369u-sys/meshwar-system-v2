@@ -37,6 +37,21 @@ for(const coupon of [false,true])for(const mobile of [false,true])test(`employee
  await expect(panel.locator('[data-list=reply]')).toContainText('(1)');
  const row=frame.locator('#pipelineOrdersBody tr[data-task-order]').first();
  await expect(row).toHaveAttribute('data-task-kind','reply');
+ const checks=await row.evaluate(el=>{
+   const win=el.ownerDocument.defaultView;
+   function render(status,approved){
+     const holder=el.ownerDocument.createElement('tbody');
+     holder.innerHTML=win.orderRowHtml({id:'demo',status,created_at:'2026-01-01T00:00:00Z',
+       local_customer_first:true,local_customer_approved_at:approved,currency:'IQD',total_price:100,details:'{}'});
+     const select=holder.querySelector('select[id^="status-"]');
+     return [select.disabled,holder.querySelector('button[onclick^="saveOrderRow"]').disabled,
+       holder.querySelector('[data-task-start]')?.dataset.taskStart||null,
+       [...select.options].some(x=>x.value==='بانتظار موافقة العميل')];
+   }
+   return [render('بانتظار موافقة العميل',null),render('انتظار رد الموظف',new Date().toISOString())];
+ });
+ expect(checks[0]).toEqual([true,true,null,true]);
+ expect(checks[1]).toEqual([false,false,expect.any(String),false]);
  const destination=row.locator('.emp-destination');
  await expect(destination).toBeVisible();
  await expect(row.locator('select[id^="status-"] + .emp-destination')).toBeVisible();
