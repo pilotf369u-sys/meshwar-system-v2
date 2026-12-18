@@ -133,11 +133,14 @@
      update();
    }
    const current=new Set();
+   let newest=null,newestTime=-1;
    for(const row of rows){
      const key=keyOf(row);
      if(!seen.has(key)&&!initial){ring();window.KintoDeviceAlerts?.notify(key)}
      seen.add(key);
      if(!pending(row))continue;
+     const confirmed=Date.parse(row.confirmed_at||row.created_at)||0;
+     if(row.order_code&&confirmed>newestTime){newestTime=confirmed;newest=row.order_code}
      current.add(key);
      if(!waiting.has(key)){
        const now=Date.now();
@@ -151,7 +154,7 @@
    const bar=el('waitingOrders');
    bar.hidden=!waiting.size;
    const name=window.MeshwarVendorRuntime.getStore()?.store_name?.trim();
-   bar.textContent=(name?'KINTO | '+name:'KINTO')+' · بانتظار الموافقة ('+waiting.size+') — عرض الطلبات';
+   bar.textContent=(name?'KINTO | '+name:'KINTO')+' · بانتظار الموافقة ('+waiting.size+')'+(newest?' · الأحدث \u2066'+newest+'\u2069':'')+' — عرض الطلبات';
    scheduleTick();
    window.KintoDeviceAlerts?.snapshot(id,rows);
  };

@@ -232,3 +232,35 @@ test('confirmed segment with old timestamps rings on arrival, one and three minu
  });
  await expect(vendor.locator('#waitingOrders')).toBeHidden();
 });
+
+test('merchant sees a paid segment after reconnecting without a realtime event',async({page})=>{
+ await installMocks(page);
+ const vendor=await openVendor(page,{authenticated:true});
+ await expect(vendor.locator('#ordersBody tr').first()).toBeVisible();
+ await frameWindow(page,()=>{
+   const rt=window.MeshwarVendorRuntime,original=rt.sb.rpc.bind(rt.sb);
+   const fresh={segment_id:'new-paid',order_id:'new-id',order_code:'KN-999192',
+     store_status:'بانتظار التسديد',confirmed_at:new Date().toISOString(),
+     items_preview:[{product_name:'New item',quantity:1}],quantity_total:1,subtotal_local:100,currency:'IQD'};
+   window.fullLoads=0;
+   rt.sb.rpc=async(name,args)=>{
+     if(name==='vendor_list_order_segments'&&args.p_limit===1)return {data:[fresh]};
+     if(name==='vendor_list_order_segments_v163'){
+       window.fullLoads++;
+       const old=await original('vendor_list_order_segments',args);
+       return {data:[fresh,...old.data]};
+     }
+     return original(name,args);
+   };
+   window.dispatchEvent(new Event('online'));
+ });
+ const row=vendor.locator('#ordersBody tr').filter({hasText:'KN-999192'});
+ await expect(row).toHaveCount(1);
+ await expect(vendor.locator('#waitingOrders')).toContainText('KN-999192');
+ await expect(row.locator('select[data-vendor-segment-status] option:checked')).toContainText('بانتظار موافقتك');
+ await vendor.locator('[data-order-filter="pending"]').click();
+ await expect(row).toBeVisible();
+ const before=await frameWindow(page,()=>window.fullLoads);
+ await frameWindow(page,()=>window.dispatchEvent(new Event('online')));
+ expect(await frameWindow(page,()=>window.fullLoads)).toBe(before);
+});

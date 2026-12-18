@@ -101,8 +101,35 @@ function loadSegmentOrders(){
   return segmentLoadPromise;
 }
 
+// The store may not receive changes through Realtime. Check only the newest
+// confirmed segment and leave the current editor alone when nothing changed.
+let probing=false;
+async function checkConfirmedOrders(){
+  if(document.hidden||!navigator.onLine||probing||segmentLoadPromise)return;
+  const token=session()?.token,store=runtime.getStore()?.id;
+  if(!token||!store)return;
+  probing=true;
+  try{
+    const {data,error}=await runtime.sb.rpc('vendor_list_order_segments',{
+      p_session_token:token,p_limit:1,p_offset:0
+    });
+    if(session()?.token!==token||runtime.getStore()?.id!==store||segmentLoadPromise)return;
+    if(error||!Array.isArray(data))return;
+    if(document.activeElement?.matches('#ordersBody input,#ordersBody select,#ordersBody textarea'))return;
+    const latest=data[0]?.segment_id;
+    if(latest&&!runtime.getOrders().some(o=>String(o._v95SegmentId)===String(latest))){
+      await loadSegmentOrders();
+    }
+  }catch(e){console.warn('Vendor order refresh check failed',e)}
+  finally{probing=false}
+}
+setInterval(checkConfirmedOrders,15000);
+// The parent already refreshes on focus and visibility changes.
+window.addEventListener('online',checkConfirmedOrders);
+window.addEventListener('pageshow',e=>{if(e.persisted)checkConfirmedOrders()});
+
 function normalizedStatus(value){const status=String(value||'').trim();return LEGACY_STATUS_MAP[status]||status}
-function statusOptions(current){const selected=normalizedStatus(current),currentOption=VENDOR_OPERATIONAL_STATUSES.includes(selected)?'':`<option value="" selected disabled>الحالة الحالية — ${html(selected||'---')}</option>`;return currentOption+VENDOR_OPERATIONAL_STATUSES.map(status=>`<option value="${html(status)}" ${status===selected?'selected':''}>${html(status)}</option>`).join('')}
+function statusOptions(current,confirmed=false){const selected=normalizedStatus(current),currentOption=VENDOR_OPERATIONAL_STATUSES.includes(selected)?'':`<option value="" selected disabled>الحالة الحالية — ${html(confirmed&&selected==='بانتظار التسديد'?'بانتظار موافقتك':selected||'---')}</option>`;return currentOption+VENDOR_OPERATIONAL_STATUSES.map(status=>`<option value="${html(status)}" ${status===selected?'selected':''}>${html(status)}</option>`).join('')}
 function readOrderLocation(order){
   const details=parse(order?.details),location=parse(order?.customer_location||details?.customer_location)||{};
   const customer=parse(details?.customer)||{};
@@ -122,7 +149,7 @@ async function loadSegmentLocations(token){
   }
 }
 function orderLocation(o){return readOrderLocation(o).label||'غير محددة'}
-function statusControl(o){if(o._v95SegmentId&&session())return`<div class="mx-auto flex w-full max-w-[142px] flex-col gap-1 rounded-xl border border-emerald-400/25 bg-emerald-500/5 p-1.5 shadow-sm"><span class="text-[9px] font-bold text-emerald-300/80">حالة الشحنة</span><select aria-label="حالة حصة المتجر" data-vendor-segment-status="${html(o.id)}" onchange="setV94VendorStoreStatus('${html(o.id)}',this.value)" class="w-full rounded-lg border border-emerald-400/20 bg-slate-900 px-2 py-1.5 text-[11px] font-black text-emerald-100 outline-none">${statusOptions(o._v94StoreStatus||o.status)}</select></div>`;return`<span class="inline-flex rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-xs">${html(o.status||'')}</span>`}
+function statusControl(o){if(o._v95SegmentId&&session())return`<div class="mx-auto flex w-full max-w-[142px] flex-col gap-1 rounded-xl border border-emerald-400/25 bg-emerald-500/5 p-1.5 shadow-sm"><span class="text-[9px] font-bold text-emerald-300/80">حالة الشحنة</span><select aria-label="حالة حصة المتجر" data-vendor-segment-status="${html(o.id)}" onchange="setV94VendorStoreStatus('${html(o.id)}',this.value)" class="w-full rounded-lg border border-emerald-400/20 bg-slate-900 px-2 py-1.5 text-[11px] font-black text-emerald-100 outline-none">${statusOptions(o._v94StoreStatus||o.status,!!o.confirmed_at)}</select></div>`;return`<span class="inline-flex rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-xs">${html(o.status||'')}</span>`}
 function shippingCell(o){if(o._v95SegmentId&&session()){const control=shippingControlCache.get(String(o._v95SegmentId));if(control)return shippingTableControl(control,o._v95SegmentId);return'<span class="text-[10px] text-slate-400">جاري تحميل خيارات الشحن...</span>'}const d=parse(o.details),snapshot=parse(o.shipping_snapshot||d.shipping_snapshot),company=o.shipping_company_name||snapshot.company_name||snapshot.provider||snapshot.carrier_name||snapshot.shipping_company_name||d.shipping_company_name||d.shipping_provider||'بانتظار تحديد التاجر',snapshotFee=snapshot.delivery_fee??snapshot.cost??snapshot.shipping_cost??snapshot.amount,fee=Number(snapshotFee??o.delivery_fee??d.delivery_fee_local??d.delivery_fee)||0,currency=o.delivery_currency||snapshot.currency||snapshot.delivery_currency||d.delivery_currency||o.currency||'IQD';return`<div data-vendor-shipping-snapshot="${html(o._v95SegmentId||o.id)}" class="inline-flex min-w-[115px] flex-col items-center gap-1 rounded-xl border border-sky-400/20 bg-sky-500/5 px-2 py-1.5 shadow-sm"><div class="flex items-center gap-1 text-[11px] font-black text-sky-200"><span aria-hidden="true">🚚</span><span>${html(company)}</span></div>${company==='بانتظار تحديد التاجر'?'':`<div class="rounded-full bg-amber-400/10 px-2 py-0.5 text-[10px] font-black text-amber-200" dir="ltr">${html(runtime.money(fee,currency))}</div>`}</div>`}
 async function loadShippingRates(token){
   try{
