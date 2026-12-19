@@ -31,6 +31,10 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
     .vendor-main-tabs{max-width:100%;overflow-x:auto}.vendor-main-tab{min-width:130px}@media(max-width:720px){.vendor-main-tabs{display:flex;gap:.45rem}.vendor-main-tab{flex:0 0 auto;padding:.7rem .8rem;font-size:.78rem}}\n    .vendor-main-tab:hover{transform:translateY(-1px);border-color:rgba(56,189,248,.35);background:rgba(56,189,248,.08)}
     .vendor-main-tab.active{color:#fff;border-color:rgba(56,189,248,.55);background:linear-gradient(135deg,rgba(14,165,233,.28),rgba(79,70,229,.24));box-shadow:0 10px 30px rgba(14,165,233,.12)}
     .vendor-tab-panel{display:none}.vendor-tab-panel.active{display:block}
+    #vendorTab-orders .vendor-order-filters{flex-wrap:wrap!important}
+    #ordersBody [data-label="رقم الطلب"] .font-bold{display:inline-block;vertical-align:middle}
+    #ordersBody [data-label="رقم الطلب"] .vendor-receipt-slot{display:inline-flex;vertical-align:middle;margin-inline-start:4px}
+    #ordersBody [data-label="رقم الطلب"] .vendor-receipt-slot:empty{display:none}
     .vendor-order-filters{display:flex;flex-wrap:wrap;gap:.5rem;margin:.85rem 0 1rem}
     .vendor-order-filter{border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#cbd5e1;border-radius:999px;padding:.55rem .85rem;font-size:.78rem;font-weight:800;cursor:pointer;transition:.2s ease}
     .vendor-order-filter:hover{border-color:rgba(56,189,248,.35)}
@@ -292,6 +296,8 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
           <button type="button" class="vendor-order-filter" data-order-filter="pending" onclick="setVendorOrderFilter('pending')">بانتظار الموافقة <span class="vendor-order-count" data-order-count="pending">0</span></button>
           <button type="button" class="vendor-order-filter" data-order-filter="delivery" onclick="setVendorOrderFilter('delivery')">قيد التوصيل <span class="vendor-order-count" data-order-count="delivery">0</span></button>
           <button type="button" class="vendor-order-filter" data-order-filter="delivered" onclick="setVendorOrderFilter('delivered')">تم التسليم <span class="vendor-order-count" data-order-count="delivered">0</span></button>
+          <button type="button" class="vendor-order-filter" data-order-filter="received" onclick="setVendorOrderFilter('received')">✓ أكّد العميل الاستلام <span class="vendor-order-count" data-order-count="received">0</span></button>
+          <button type="button" class="vendor-order-filter" data-order-filter="awaitingReceipt" onclick="setVendorOrderFilter('awaitingReceipt')">بانتظار تأكيد العميل <span class="vendor-order-count" data-order-count="awaitingReceipt">0</span></button>
           <button type="button" class="vendor-order-filter" data-order-filter="returns" onclick="setVendorOrderFilter('returns')">المرتجعات <span class="vendor-order-count" data-order-count="returns">0</span></button>
         </div>
         <p class="vendor-orders-scope-note vendor-muted mb-3 text-xs text-slate-400">تظهر هنا طلبات هذا المتجر فقط من دورة الطلبات الرئيسية، مع إخفاء هاتف العميل وعنوانه التفصيلي حفاظًا على الخصوصية.</p>
@@ -491,7 +497,7 @@ function requireSecureVendorLogin(message){
   try{if(vendorOrdersRealtime)sb.removeChannel(vendorOrdersRealtime)}catch(e){console.warn('Vendor realtime cleanup:',e)}
   sessionStorage.removeItem('meshwar_vendor_store');
   sessionStorage.removeItem('meshwar_vendor_session_v95');
-  vendorStore=null;orders=[];products=[];
+  vendorStore=null;orders=[];products=[];receiptResults.clear();
   $('ordersBody').replaceChildren();
   $('productsBody').replaceChildren();
   $('dashboardView').classList.add('hidden');
@@ -658,8 +664,26 @@ function renderVendorNotifV399(){const box=$('vendorNotifList');if(!box)return;c
 async function loadVendorNotifV399(){const s=vendorNotifSessionV399();if(!s)return;const{data,error}=await sb.rpc('vendor_notifications_v391',{p_session_token:s.token,p_limit:100});if(error){console.warn('V399 notifications',error);return}vendorNotifRowsV399=data?.items||[];const unread=Number(data?.unread||0),b=$('vendorNotifBadge');if(b){b.textContent=String(unread);b.classList.toggle('hidden',unread<1)}renderVendorNotifV399()}
 async function vendorNotifActionV399(id,action){const s=vendorNotifSessionV399();if(!s)return requireSecureVendorLogin();const{error}=await sb.rpc('vendor_notification_action_v391',{p_session_token:s.token,p_notification_id:id,p_action:action});if(error)return showNotice('تعذر تحديث الإشعار: '+error.message,true);await loadVendorNotifV399()}
 function setVendorOrderFilter(filter){activeVendorOrderFilter=filter||'all';document.querySelectorAll('[data-order-filter]').forEach(btn=>btn.classList.toggle('active',btn.dataset.orderFilter===activeVendorOrderFilter));window.renderVendorOrders()}
-function updateVendorOrderCounters(){const keys=['all','pending','delivery','delivered','returns'];keys.forEach(key=>{const el=document.querySelector(`[data-order-count="${key}"]`);if(!el)return;const n=key==='all'?orders.length:orders.reduce((sum,o)=>{const prev=activeVendorOrderFilter;activeVendorOrderFilter=key;const hit=vendorOrderMatchesFilter(o);activeVendorOrderFilter=prev;return sum+(hit?1:0)},0);el.textContent=String(n);el.setAttribute('aria-label',`${n} طلب`)})}
-function vendorOrderMatchesFilter(o){const status=String(o?.status||'').trim();if(activeVendorOrderFilter==='all')return true;if(activeVendorOrderFilter==='delivered')return isDeliveredOrder(status);if(activeVendorOrderFilter==='returns')return /مرتجع|ارجاع|إرجاع|مرفوض|رفض|ملغي|ملغى|return/i.test(status);if(activeVendorOrderFilter==='delivery')return /مندوب|قيد التوصيل|تم الشحن|شحن|توزيع|فرع|delivery|courier/i.test(status)&&!isDeliveredOrder(status);if(activeVendorOrderFilter==='pending')return /انتظار|بانتظار|موافقة|تدقيق|جديد|pending|approval/i.test(status);return true}
+const receiptFilters=['received','awaitingReceipt'];
+let receiptResults=new Map();
+const receiptId=o=>String(o._v95OrderId||o.id);
+function applyVendorReceipts(results){
+  receiptResults=results;
+  if(receiptFilters.includes(activeVendorOrderFilter))window.renderVendorOrders();
+  else updateVendorOrderCounters();
+}
+function updateVendorOrderCounters(){
+  const unknown=orders.some(o=>isDeliveredOrder(o.status)&&!receiptResults.has(receiptId(o)));
+  const keys=['all','pending','delivery','delivered',...receiptFilters,'returns'];keys.forEach(key=>{const el=document.querySelector(`[data-order-count="${key}"]`);if(!el)return;
+    if(unknown&&receiptFilters.includes(key)){
+      el.textContent='…';el.setAttribute('aria-label','بانتظار التحقق من الاستلام');return;
+    }
+    const n=key==='all'?orders.length:orders.reduce((sum,o)=>{const prev=activeVendorOrderFilter;activeVendorOrderFilter=key;const hit=vendorOrderMatchesFilter(o);activeVendorOrderFilter=prev;return sum+(hit?1:0)},0);el.textContent=String(n);el.setAttribute('aria-label',`${n} طلب`)})}
+function vendorOrderMatchesFilter(o){const status=String(o?.status||'').trim();if(activeVendorOrderFilter==='all')return true;if(receiptFilters.includes(activeVendorOrderFilter)){
+  const id=receiptId(o);
+  return isDeliveredOrder(status)&&receiptResults.has(id)&&Boolean(receiptResults.get(id))===(activeVendorOrderFilter==='received');
+}
+if(activeVendorOrderFilter==='delivered')return isDeliveredOrder(status);if(activeVendorOrderFilter==='returns')return /مرتجع|ارجاع|إرجاع|مرفوض|رفض|ملغي|ملغى|return/i.test(status);if(activeVendorOrderFilter==='delivery')return /مندوب|قيد التوصيل|تم الشحن|شحن|توزيع|فرع|delivery|courier/i.test(status)&&!isDeliveredOrder(status);if(activeVendorOrderFilter==='pending')return /انتظار|بانتظار|موافقة|تدقيق|جديد|pending|approval/i.test(status);return true}
 async function loadVendorOrderGoodsAmounts(rows,token){
   const ids=[...new Set(rows.map(order=>order._v95OrderId||order.id).filter(Boolean))];
   if(!ids.length||!token)return;
@@ -786,7 +810,7 @@ window.MeshwarVendorRuntime={
   renderFinance,
   renderStats,
   updateVendorOrderCounters,
-  vendorOrderMatchesFilter,
+  vendorOrderMatchesFilter,applyVendorReceipts,
   closeVendorOrderDetails,
   nativeLoadOrders:loadOrders,
   nativeRenderVendorOrders:renderVendorOrders,
