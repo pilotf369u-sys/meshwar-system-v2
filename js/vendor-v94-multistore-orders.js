@@ -38,7 +38,8 @@ function projectSegment(row,storeId){
 async function fetchLegacy(storeId){
   const{data,error}=await runtime.sb.from('orders').select('id,order_code,reference_order_no,total_price,currency,status,created_at,details,shipping_company_name,delivery_fee,delivery_currency,shipping_snapshot').order('created_at',{ascending:false}).limit(500);
   if(error)throw error;
-  return(data||[]).map(o=>projectLegacyOrder(o,storeId)).filter(Boolean);
+  if(!Array.isArray(data))throw Error("Invalid legacy orders response");
+  return data.map(o=>projectLegacyOrder(o,storeId)).filter(Boolean);
 }
 
 async function performSegmentOrdersLoad(){
@@ -51,23 +52,19 @@ async function performSegmentOrdersLoad(){
     if(active){
       const[segmentResult,legacy]=await Promise.all([runtime.sb.rpc('vendor_list_order_segments_v163',{p_session_token:active.token,p_limit:200,p_offset:0}),fetchLegacy(storeId)]);let data=segmentResult.data,error=segmentResult.error;const needsLegacyProjection=!error&&!Array.isArray(data);if(needsLegacyProjection){const legacyResult=await runtime.sb.rpc('vendor_list_order_segments',{p_session_token:active.token,p_limit:200,p_offset:0});data=legacyResult.data;error=legacyResult.error;}
       if(error)throw error;
-      const segments=(data||[]).map(row=>projectSegment(row,storeId)),segmentOrderIds=new Set(segments.map(o=>String(o._v95OrderId||'')));
-      for(const row of segments){const original=legacy.find(o=>String(o.id)===String(row._v95OrderId));row._v66CampaignId=parse(original?.details).deal_campaign_id||null}
+      if(!Array.isArray(data))throw Error("Invalid order segments response");
+      const segments=data.map(row=>projectSegment(row,storeId)),segmentOrderIds=new Set(segments.map(o=>String(o._v95OrderId||'')));
+      const legacyById=new Map(legacy.map(row=>[String(row.id),row]));
+      for(const row of segments){const original=legacyById.get(String(row._v95OrderId));row._v66CampaignId=parse(original?.details).deal_campaign_id||null}
       const missingLocations=segments.filter(row=>!row.customer_location.label);
-      if(missingLocations.length){
-        const locations=needsLegacyProjection?new Map():await loadSegmentLocations(active.token);
-        const legacyById=new Map(legacy.map(row=>[String(row.id),row]));
-        for(const row of missingLocations){
-          const location=locations.get(String(row._v95SegmentId));
-          row.customer_location=location?.label?location:readOrderLocation(legacyById.get(String(row._v95OrderId)));
-        }
-      }
+      const locationRequest=missingLocations.length&&!needsLegacyProjection?loadSegmentLocations(active.token):null;
       if(segments.length){
         const ids=segments.map(row=>row._v95SegmentId);
         const [controls,rates]=await Promise.all([
           runtime.sb.rpc('vendor_list_order_shipping_controls',{p_session_token:active.token,p_segment_ids:ids}),
           loadShippingRates(active.token)
         ]);
+        if(session()?.token!==active.token)return;
         if(controls.error)throw controls.error;
         for(const [id,control] of Object.entries(controls.data||{})){
           shippingControlCache.set(id,{...control,ratesByCompany:rates});
@@ -75,6 +72,13 @@ async function performSegmentOrdersLoad(){
         for(const row of segments){
           const control=shippingControlCache.get(String(row._v95SegmentId));
           if(control?.delivery_payment_type)row.delivery_payment_type=control.delivery_payment_type;
+        }
+      }
+      if(missingLocations.length){
+        const locations=await locationRequest||new Map();
+        for(const row of missingLocations){
+          const location=locations.get(String(row._v95SegmentId));
+          row.customer_location=location?.label?location:readOrderLocation(legacyById.get(String(row._v95OrderId)));
         }
       }
       rows=[...segments,...legacy.filter(o=>o._v95Source==='legacy-local'||(o._v95Source==='legacy-global'&&o._v94Paid&&!segmentOrderIds.has(String(o.id))))];
@@ -89,6 +93,7 @@ async function performSegmentOrdersLoad(){
     if(session()?.token!==active.token)return;
     runtime.setOrders(rows);renderOrders();runtime.renderFinance();runtime.renderStats();window.MeshwarVendorOrderStatusContrastV18?.decorateStatuses(window);
   }catch(e){
+    if(session()?.token!==active.token||String(runtime.getStore()?.id)!==storeId)return;
     if(/(?:ORDER|VENDOR|STORE)_SESSION_(?:REQUIRED|INVALID|EXPIRED)/.test(String(e?.message||''))){clearSession();runtime.requireSecureLogin?.('انتهت جلسة المتجر الآمنة. سجّل الدخول مجدداً لتحديث الطلبات.');return}
     console.error('Vendor V95 segment load error',e);
     runtime.showNotice('تعذّر تحديث طلبات المتجر. اضغط «تحديث الطلبات» للمحاولة مرة أخرى.',true);
@@ -280,11 +285,11 @@ async function saveVendorHandoffDeduction(button){
 window.saveVendorHandoffDeduction=saveVendorHandoffDeduction;
 
 function renderOrders(){
-  const orders=runtime.getOrders();if(!orders.some(o=>o?._v94GlobalOrder))return runtime.nativeRenderVendorOrders();
+  const orders=runtime.getOrders();if(!orders.some(o=>o?._v94GlobalOrder)){lastOrdersMarkup='';return runtime.nativeRenderVendorOrders()}
   const body=document.getElementById('ordersBody');if(!body)return;runtime.updateVendorOrderCounters();
   const visible=orders.filter(runtime.vendorOrderMatchesFilter);
   const markup=visible.map(o=>{const d=parse(o.details),list=Array.isArray(d.items)?d.items:[],first=list[0]||{},names=list.slice(0,2).map(x=>x.product_name).filter(Boolean).join('، ')+(list.length>2?` +${list.length-2}`:''),image=first.product_image||'',thumb=image?`<img src="${html(image)}" class="mx-auto h-14 w-14 rounded-xl border border-amber-400/20 bg-white/5 object-contain p-1">`:'---';return `<tr class="border-b border-white/5 align-middle" data-vendor-segment-id="${html(o._v95SegmentId||'')}" data-vendor-order-id="${html(o._v95OrderId||o.id)}" data-segment-updated-at="${html(o._v99SegmentUpdatedAt||'')}"><td data-label="الصورة">${thumb}</td><td data-label="رقم الطلب"><div class="font-bold">${html(o.order_code||String(o.id).slice(0,8))}</div><div class="vendor-muted text-xs text-slate-500">${new Date(o.created_at).toLocaleString('ar')}</div></td><td data-label="المنتج">${html(names||d.product_name||'---')}</td><td data-label="الكمية">${Number(d.quantity||0)}</td><td data-label="عدد الطرود"><span class="rounded-full border border-amber-400/20 bg-amber-500/10 px-2 py-1 text-xs font-black text-amber-200">1</span></td><td data-label="المحافظة / المدينة"><div class="vendor-order-location"><span class="inline-flex max-w-[150px] items-center gap-1 rounded-lg bg-white/5 px-2 py-1 text-[11px] font-bold text-slate-200"><span aria-hidden="true">📍</span>${html(orderLocation(o))}</span>${runtime.vendorOrderGoodsAmount?.(o)||''}</div></td><td data-label="الشحن" class="min-w-[160px] px-1 align-middle">${shippingCell(o)}</td><td data-label="الحالة" class="min-w-[150px] px-1 align-middle">${statusControl(o)}</td><td data-label="توصيل مجاني">${handoffDeductionEditor(o)||'—'}</td><td data-label="الإجراء">${actionButtons(o)}</td></tr>`}).join('')||'<tr><td colspan="10" class="p-6 text-center text-slate-400">لا توجد طلبات تخص هذا المتجر ضمن التصنيف.</td></tr>';
-  if(markup!==lastOrdersMarkup){body.innerHTML=markup;lastOrdersMarkup=markup}
+  if(markup!==lastOrdersMarkup||!body.childElementCount){body.innerHTML=markup;lastOrdersMarkup=markup}
 }
 
 async function openDetails(id){
