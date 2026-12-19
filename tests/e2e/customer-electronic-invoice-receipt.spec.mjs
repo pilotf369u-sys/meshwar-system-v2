@@ -87,3 +87,43 @@ test('shows only attached photos and resolves private proof when opened',async({
  });
  await expect(page.locator('.customer-invoice-photos > button')).toHaveCount(2);
 });
+
+for(const width of [360,1200])test('delivered card receipt '+width,async({page})=>{
+ await page.setViewportSize({width,height:820});
+ await page.setContent('<section id="activeOrders"><table><tbody id="activeOrdersTableBody"></tbody></table></section>');
+ await page.addStyleTag({path:'css/customer-mobile-commerce-v178.css'});
+ await page.addStyleTag({content:html.split('<style id="customerGuidance">')[1].split('</style>')[0]});
+ await page.addScriptTag({content:functions});
+ await page.addScriptTag({path:'js/customer-card-receipt.js'});
+ await page.addScriptTag({content:`
+ const currentCustomerOrdersGlobal=['new','done','shipping'].map(id=>({id,status:id==='shipping'?'تم الشحن':'تم التسليم'}));
+ const getOrderQuantity=()=>1,escapeHtml=String,orderStatusStyle=()=>['red','white'],customerOrderMoneyBreakdown=()=>({grandTotal:1}),
+ customerDecisionHtml=()=>'---',siparisDisplayHtml=()=>'',getOrderSiparisNo=()=>'',getOrderParcelsCount=()=>1;
+ ${html.slice(html.indexOf('function activeOrderRow('),html.indexOf('function customerHistoryMoneyHtml('))}
+ window.saved=[];
+ window.KintoCustomerSessionV150={read:()=>({token:'test'})};
+ window.ensureCustomerPortalSupabase=async()=>({rpc:async(name,args)=>{
+   if(name==='customer_confirm_order_receipt_v60')saved.push(args.p_order_id);
+   return {data:{confirmed:args.p_order_id==='done'||saved.includes(args.p_order_id)}};
+ }});
+ window.KintoCustomerReviewsV135={hasPendingReview:id=>id==='new',activateReviewsTab:()=>window.review=true};
+ document.querySelector('tbody').innerHTML=currentCustomerOrdersGlobal.map(activeOrderRow).join('');
+ KintoCardReceipt.refresh();
+ `});
+ const button=page.locator('.card-confirm');
+ await expect(button).toHaveCount(1);
+ await expect(button).toBeVisible();
+ await expect(page.locator('tr').nth(1)).toContainText('أكّدت الاستلام');
+ await expect(page.locator('tr').nth(2).locator('.receipt-step')).toHaveCount(0);
+ expect(await button.evaluate(b=>getComputedStyle(b,'::after').animationName)).toBe('kintoGuide');
+ page.once('dialog',d=>d.dismiss());
+ await button.click();
+ expect(await page.evaluate(()=>saved)).toEqual([]);
+ page.once('dialog',d=>d.accept());
+ await button.click();
+ await expect(page.locator('.card-review')).toBeVisible();
+ await expect(button).toHaveCount(0);
+ expect(await page.evaluate(()=>saved)).toEqual(['new']);
+ await page.locator('.card-review').click();
+ expect(await page.evaluate(()=>window.review)).toBe(true);
+});
