@@ -116,11 +116,30 @@ for(const width of [360,1200])test('delivered card receipt '+width,async({page})
  await expect(page.locator('tr').nth(1)).toContainText('أكّدت الاستلام');
  await expect(page.locator('tr').nth(2).locator('.receipt-step')).toHaveCount(0);
  expect(await button.evaluate(b=>getComputedStyle(b,'::after').animationName)).toBe('kintoGuide');
- page.once('dialog',d=>d.dismiss());
- await button.click();
+ await page.evaluate(()=>{
+   window.currentCustomerCloud={};
+   window.KintoBundleV93={printInvoice:async order=>{
+     const popup=window.open('','_blank');
+     popup.document.body.innerHTML='<main class="invoice"><strong>'+order.id+'</strong></main>';
+     return popup;
+   }};
+   currentCustomerOrdersGlobal.reverse();
+ });
+ await page.addScriptTag({path:'js/customer-invoice-receipt.js'});
+ await page.addScriptTag({path:'js/customer-my-orders-paid-invoice.js'});
+ const open=async()=>{
+   const [popup]=await Promise.all([page.waitForEvent('popup'),button.click()]);
+   await expect(popup.locator('strong')).toHaveText('new');
+   await expect(popup.locator('.customer-delivery-confirm')).toBeVisible();
+   return popup;
+ };
+ const first=await open();
+ await first.close();
  expect(await page.evaluate(()=>saved)).toEqual([]);
- page.once('dialog',d=>d.accept());
- await button.click();
+ const invoice=await open();
+ await invoice.locator('.customer-delivery-confirm').click();
+ await expect(invoice.locator('.customer-delivery-review')).toBeVisible();
+ await invoice.close();
  await expect(page.locator('.card-review')).toBeVisible();
  await expect(button).toHaveCount(0);
  expect(await page.evaluate(()=>saved)).toEqual(['new']);

@@ -1,6 +1,6 @@
 (()=>{
  'use strict';
- const confirmed=new Set(),saving=new Set(),loading=new Map();
+ const confirmed=new Set(),loading=new Map();
  const body=()=>document.getElementById('activeOrdersTableBody');
  const visible=()=>body()?.querySelectorAll('tr:not([hidden]) [data-receipt-order]')||[];
  function draw(slot){
@@ -8,7 +8,7 @@
   if(!slot.isConnected)return;
   const done=confirmed.has(id),reviews=window.KintoCustomerReviewsV135;
   const review=done&&reviews?.hasPendingReview?.(id);
-  const state=review?'review':done?'done':saving.has(id)?'saving':'confirm';
+  const state=review?'review':done?'done':'confirm';
   if(slot.dataset.state===state)return;
   slot.dataset.state=state;
   slot.replaceChildren();
@@ -21,15 +21,21 @@
   const button=document.createElement('button');
   button.type='button';
   button.className=review?'card-review':'card-confirm';
-  button.textContent=review?'★ قيّم المنتجات':saving.has(id)?'جارٍ التأكيد…':'✓ تأكيد الاستلام';
-  button.disabled=state==='saving';
+  button.textContent=review?'★ قيّم المنتجات':'✓ مراجعة واستلام';
   button.onclick=review?event=>reviews.activateReviewsTab(event):async()=>{
-   const order=currentCustomerOrdersGlobal.find(o=>String(o.id)===id);
-   if(!order||order.status!=='تم التسليم'||saving.has(id)||confirmed.has(id)||window.KINTO_STAFF_CUSTOMER_READ_ONLY)return;
-   if(!confirm('هل استلمت الطلب '+(order.order_code||'')+' بالفعل؟'))return;
-   saving.add(id);draw(slot);
-   try{await confirmCustomerReceipt(order,null)}
-   finally{saving.delete(id);draw(slot)}
+   if(confirmed.has(id)||window.KINTO_STAFF_CUSTOMER_READ_ONLY)return;
+   const index=currentCustomerOrdersGlobal.findIndex(o=>String(o.id)===id&&o.status==='تم التسليم');
+   if(index<0||button.disabled)return;
+   button.disabled=true;
+   try{
+    const page=await window.openCustomerOrderInvoice(index);
+    if(page&&!page.closed&&!page._invoiceErrorV58){
+     page.document.getElementById('customerDeliveryConfirmation')?.scrollIntoView({block:'center'});
+    }
+   }catch(error){
+    console.warn('Receipt invoice unavailable',error);
+    alert('تعذر فتح الفاتورة. حاول مرة أخرى.');
+   }finally{button.disabled=false}
   };
   slot.append(button);
  }
@@ -41,7 +47,7 @@
  }
  async function check(slot){
   const id=slot.dataset.receiptOrder;
-  if(confirmed.has(id)||saving.has(id))return draw(slot);
+  if(confirmed.has(id))return draw(slot);
   try{
    if(!loading.has(id))loading.set(id,customerReceiptState({id}).finally(()=>loading.delete(id)));
    const result=await loading.get(id);
