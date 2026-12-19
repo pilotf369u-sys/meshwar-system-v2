@@ -104,11 +104,11 @@
           detailed.dataset.mwDetailedDescriptionV8='1';
           detailed.onload=()=>{
             const categories=document.createElement('script');
-            categories.src='js/local-store-categories-v9.js?v=20261201-category-logo-fit-v5';
+            categories.src='js/local-store-categories-v9.js?v=20261201-category-visibility-v1';
             categories.dataset.mwStoreCategoriesV9='1';
             categories.onload=()=>{
               const taxonomy=document.createElement('script');
-              taxonomy.src='js/local-store-taxonomy-persistence-v10.js?v=20261016-product-session-v1';
+              taxonomy.src='js/local-store-taxonomy-persistence-v10.js?v=20261201-category-visibility-v1';
               taxonomy.dataset.mwTaxonomyPersistenceV10='1';
               taxonomy.onload=()=>{
                 const globalSearch=document.createElement('script');

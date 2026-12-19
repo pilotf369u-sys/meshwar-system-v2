@@ -27,7 +27,7 @@
       const th=d.createElement('th');
       th.dataset.mwBarcodeHead='1';
       th.textContent='الباركود';
-      const first=headRow.children[0];
+      const first=headRow.querySelector('.vendor-inventory-product')||headRow.children[0];
       if(first)first.insertAdjacentElement('afterend',th);else headRow.appendChild(th);
     }
     d.querySelectorAll('#productsBody tr').forEach(row=>{
@@ -37,23 +37,24 @@
         td.dataset.mwBarcodeCell='1';
         td.className='text-center text-xs font-bold text-amber-200';
         td.setAttribute('dir','ltr');
-        const first=row.children[0];
+        const first=row.querySelector('.vendor-inventory-product')||row.children[0];
         if(first)first.insertAdjacentElement('afterend',td);else row.appendChild(td);
       }
     });
     d.querySelectorAll('#productsBody tr td[colspan]').forEach(td=>{
       const row=td.closest('tr');
-      if(row&&!row.querySelector('button[onclick*="editProduct("]'))td.colSpan=7;
+      if(row&&!row.querySelector('button[onclick*="editProduct("]'))td.colSpan=headRow?.cells.length||7;
     });
   }
 
   function filterExistingRows(win){
     const d=win.document;
     const q=String(d.getElementById('vendorSmartProductSearch')?.value||'').trim().toLowerCase();
+    const lowOnly=d.getElementById('lowStockBanner')?.getAttribute('aria-pressed')==='true';
     d.querySelectorAll('#productsBody tr').forEach(row=>{
       if(!row.querySelector('button[onclick*="editProduct("]'))return;
       const hay=String(row.dataset.mwSearch||row.textContent||'').toLowerCase();
-      row.style.display=!q||hay.includes(q)?'':'none';
+      row.style.display=(!lowOnly||row.dataset.lowStock==='true')&&(!q||hay.includes(q))?'':'none';
     });
   }
 
@@ -112,13 +113,40 @@
       if(name){const input=d.createElement('input');input.id='productBarcode';input.className='field';input.placeholder='الباركود';input.autocomplete='off';input.inputMode='numeric';name.insertAdjacentElement('afterend',input)}
     }
     ensureBarcodeColumn(win);
+    const lowStock=d.getElementById('lowStockBanner');
+    if(lowStock&&!lowStock.dataset.filterBound){
+      lowStock.dataset.filterBound='true';
+      lowStock.addEventListener('click',()=>{
+        const active=lowStock.getAttribute('aria-pressed')!=='true';
+        lowStock.setAttribute('aria-pressed',String(active));
+        lowStock.textContent=active?'عرض كل المنتجات':`⚠️ عرض المنتجات ذات المخزون المنخفض أو النافد (${lowStock.dataset.lowStockCount})`;
+        filterExistingRows(win);
+        window.MeshwarVendorThemePaginationV16?.applyPagination(win,'products',{reset:true});
+      });
+    }
     const productsPanel=d.getElementById('vendorTab-products'),tableWrap=productsPanel?.querySelector('.vendor-table-wrap');
     if(tableWrap&&!d.getElementById('vendorSmartProductSearch')){
-      const box=d.createElement('div');box.className='mb-3 rounded-2xl border border-amber-400/20 bg-amber-500/10 p-3';
-      box.innerHTML=`<div class="mb-2 text-xs font-black text-amber-200">🔎 بحث ذكي / ماسح باركود</div><input id="vendorSmartProductSearch" class="field" placeholder="امسح الباركود أو اكتب الباركود / اسم المنتج ثم Enter" autocomplete="off"><div id="vendorSmartProductSearchHint" class="mt-2 text-xs text-slate-400">البحث الفوري يخفي/يظهر الصفوف الأصلية دون إعادة بناء بيانات المخزون. Enter يفتح المنتج المطابق أو يبدأ إضافة باركود جديد.</div>`;
+      const box=d.createElement('div');box.className='vendor-product-search-box mb-3 rounded-2xl border border-amber-400/20 bg-amber-500/10 p-3';
+      box.innerHTML=`<div class="mb-2 text-xs font-black text-amber-200">🔎 بحث ذكي / ماسح باركود</div><button id="vendorProductCameraBtn" type="button" class="rounded-xl border border-sky-400/30 bg-sky-500/15 px-3 py-2 text-xs font-black text-sky-100">📷 مسح بالكاميرا</button><input id="vendorSmartProductSearch" class="field" placeholder="امسح الباركود أو اكتب الباركود / اسم المنتج ثم Enter" autocomplete="off"><div id="vendorSmartProductSearchHint" class="mt-2 text-xs text-slate-400">البحث الفوري يخفي/يظهر الصفوف الأصلية دون إعادة بناء بيانات المخزون. Enter يفتح المنتج المطابق أو يبدأ إضافة باركود جديد.</div>`;
       tableWrap.parentElement?.insertBefore(box,tableWrap);
       const input=d.getElementById('vendorSmartProductSearch');
       input?.addEventListener('input',()=>filterExistingRows(win));
+      d.getElementById('vendorProductCameraBtn')?.addEventListener('click',async()=>{
+        try{
+          const camera=window.MeshwarVendorOrderSmartSearchV13;
+          if(!camera)throw new Error('ماسح الباركود غير متاح.');
+          await camera.startCamera(win,{
+            inputId:'vendorSmartProductSearch',
+            title:'📷 مسح باركود المنتج',
+            normalize:value=>String(value??'').trim(),
+            onScan:value=>{
+              input.value=value;
+              filterExistingRows(win);
+              handleSearch(win,{barcodeOnly:true}).catch(error=>win.alert('تعذر تنفيذ البحث: '+(error?.message||error)));
+            }
+          });
+        }catch(error){win.alert('تعذر تشغيل الكاميرا الخلفية: '+(error?.message||error))}
+      });
       input?.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();handleSearch(win).catch(err=>{console.error(err);win.alert('تعذر تنفيذ البحث: '+(err?.message||err));refocusSearchInput(win)})}});
     }
   }
@@ -170,11 +198,17 @@
     }
   }
 
-  async function handleSearch(win){
+  async function handleSearch(win,{barcodeOnly=false}={}){
     const d=win.document,input=d.getElementById('vendorSmartProductSearch'),value=String(input?.value||'').trim();if(!value){refocusSearchInput(win);return}
     const sid=storeId(win);if(!sid)throw new Error('تعذر تحديد المتجر الحالي.');
     const exact=await rest(win,`local_products?select=id,product_name,barcode,stock_quantity&store_id=eq.${encodeURIComponent(sid)}&barcode=eq.${encodeURIComponent(value)}&limit=1`),byBarcode=Array.isArray(exact)?exact[0]:null;
     if(byBarcode){resetSearchInput(win);win.editProduct?.(byBarcode.id);return}
+    if(barcodeOnly){
+      const hint=d.getElementById('vendorSmartProductSearchHint');
+      if(hint)hint.textContent='لا يوجد منتج مطابق لهذا الباركود.';
+      refocusSearchInput(win);
+      return;
+    }
     const byName=await rest(win,`local_products?select=id,product_name,barcode,stock_quantity&store_id=eq.${encodeURIComponent(sid)}&product_name=ilike.${encodeURIComponent('%'+value+'%')}&limit=5`);
     if(Array.isArray(byName)&&byName.length===1){resetSearchInput(win);win.editProduct?.(byName[0].id);return}
     const looksBarcode=/^[A-Za-z0-9._-]{4,80}$/.test(value);

@@ -245,6 +245,7 @@
       const nextSignature = JSON.stringify(nextItems.map(item => [item.order_id, item.product_id || item.product_reference, item.review_id, item.review_status, item.ready_for_review]));
       const changed = nextSignature !== state.readySignature;
       state.items = nextItems;
+      window.KintoCardReceipt?.updateReviews();
       state.readySignature = nextSignature;
       if (changed) state.page = 1;
       const readyCount = state.items.filter(item => isReady(item) && !item.review_id).length;
@@ -707,6 +708,7 @@
     activateReviewsTab,
     refresh: loadReadyProducts,
     clearSession,
+    hasPendingReview: id => state.items.some(item => String(item.order_id) === String(id) && isReady(item) && !item.review_id),
     diagnostics: () => ({ ...state.lastReadyResult })
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true }); else boot();

@@ -38,3 +38,23 @@ self.addEventListener('fetch',event=>{
     event.respondWith(caches.match(LOGO).then(cached=>cached||fetch(req)));
   }
 });
+
+// Only route merchant messages to the local dashboard. It verifies the order against the signed-in store.
+self.addEventListener('push',event=>{
+  let data;
+  try{data=event.data.json()}catch{return}
+  if(data?.kind!=='vendor-order'||!/^[a-f0-9-]{36}$/i.test(data.order))return;
+  const name=String(data.store||'').trim().slice(0,80);
+  event.waitUntil(self.registration.showNotification(name?'KINTO | '+name:'KINTO',{
+    body:'طلب جديد — اضغط لعرض التفاصيل',dir:'rtl',lang:'ar',icon:LOGO,
+    tag:'vendor-'+data.order,data:{vendorOrder:data.order}
+  }));
+});
+self.addEventListener('notificationclick',event=>{
+  const id=event.notification.data?.vendorOrder;
+  if(!id)return;
+  event.notification.close();
+  const url=new URL('vendor-dashboard.html',self.registration.scope);
+  url.searchParams.set('vendorOrder',id);
+  event.waitUntil(self.clients.openWindow(url.href));
+});

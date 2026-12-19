@@ -85,7 +85,7 @@
     const d=win.document;if(d.getElementById('vendorOrderScannerModal'))return;
     const modal=d.createElement('div');modal.id='vendorOrderScannerModal';
     modal.style.cssText='display:none;position:fixed;inset:0;z-index:12000;background:rgba(2,6,23,.9);padding:16px;align-items:center;justify-content:center;';
-    modal.innerHTML='<div style="width:min(96vw,620px);background:#0f172a;color:#f8fafc;border:1px solid rgba(251,191,36,.28);border-radius:20px;padding:14px;box-shadow:0 24px 70px rgba(0,0,0,.55)"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px"><b>📷 مسح باركود الطلب</b><button type="button" id="vendorOrderScannerClose" style="border:0;border-radius:10px;background:#be123c;color:#fff;padding:7px 11px;font-weight:900;cursor:pointer">إغلاق</button></div><div id="vendorOrderScannerReader" style="width:100%;min-height:280px"></div><div id="vendorOrderScannerCameraHint" style="margin-top:9px;text-align:center;color:#94a3b8;font-size:12px">جاري تشغيل الكاميرا الخلفية...</div></div>';
+    modal.innerHTML='<div style="width:min(96vw,620px);background:#0f172a;color:#f8fafc;border:1px solid rgba(251,191,36,.28);border-radius:20px;padding:14px;box-shadow:0 24px 70px rgba(0,0,0,.55)"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px"><b id="vendorOrderScannerTitle">📷 مسح باركود الطلب</b><button type="button" id="vendorOrderScannerClose" style="border:0;border-radius:10px;background:#be123c;color:#fff;padding:7px 11px;font-weight:900;cursor:pointer">إغلاق</button></div><div id="vendorOrderScannerReader" style="width:100%;min-height:280px"></div><div id="vendorOrderScannerCameraHint" style="margin-top:9px;text-align:center;color:#94a3b8;font-size:12px">جاري تشغيل الكاميرا الخلفية...</div></div>';
     d.body.appendChild(modal);
     d.getElementById('vendorOrderScannerClose')?.addEventListener('click',()=>stopCamera(win));
   }
@@ -95,7 +95,7 @@
     try{if(st.scanner){await st.scanner.stop().catch(()=>{});await st.scanner.clear().catch(()=>{})}}catch{}
     st.scanner=null;state.set(win,st);
     const modal=win.document.getElementById('vendorOrderScannerModal');if(modal)modal.style.display='none';
-    setTimeout(()=>win.document.getElementById('vendorOrderSmartSearch')?.focus(),50);
+    setTimeout(()=>win.document.getElementById(st.inputId||'vendorOrderSmartSearch')?.focus(),50);
   }
 
   function applyScannedValue(win,value){
@@ -103,14 +103,15 @@
     input.value=clean(value);filterRows(win,{highlightExact:true});
   }
 
-  async function startCamera(win){
+  async function startCamera(win,{inputId='vendorOrderSmartSearch',title='📷 مسح باركود الطلب',normalize=clean,onScan=value=>applyScannedValue(win,value)}={}){
     ensureScannerModal(win);await ensureLibrary(win);
-    const input=win.document.getElementById('vendorOrderSmartSearch');
-    if(input&&input.value){input.value='';input.dispatchEvent(new win.Event('input',{bubbles:true}));}
+    const input=win.document.getElementById(inputId);
+    if(inputId==='vendorOrderSmartSearch'&&input&&input.value){input.value='';input.dispatchEvent(new win.Event('input',{bubbles:true}));}
 
     const modal=win.document.getElementById('vendorOrderScannerModal');
     const reader=win.document.getElementById('vendorOrderScannerReader');
     const hint=win.document.getElementById('vendorOrderScannerCameraHint');
+    win.document.getElementById('vendorOrderScannerTitle').textContent=title;
     if(modal)modal.style.display='flex';
     if(hint)hint.textContent='جاري تشغيل الكاميرا الخلفية...';
 
@@ -119,17 +120,19 @@
     if(reader)reader.innerHTML='';
 
     const scanner=new win.Html5Qrcode('vendorOrderScannerReader');
-    st.scanner=scanner;state.set(win,st);
+    st.scanner=scanner;st.inputId=inputId;state.set(win,st);
 
+    let handled=false;
     const onSuccess=async(decodedText)=>{
-      const cleaned=clean(decodedText);
-      if(!cleaned)return;
+      const cleaned=normalize(decodedText);
+      if(!cleaned||handled||st.scanner!==scanner)return;
+      handled=true;
       try{await scanner.stop()}catch{}
       try{await scanner.clear()}catch{}
       st.scanner=null;state.set(win,st);
       if(modal)modal.style.display='none';
-      applyScannedValue(win,cleaned);
-      setTimeout(()=>win.document.getElementById('vendorOrderSmartSearch')?.focus(),50);
+      onScan(cleaned);
+      if(inputId==='vendorOrderSmartSearch')setTimeout(()=>input?.focus(),50);
     };
 
     try{

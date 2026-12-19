@@ -383,11 +383,10 @@
 
   function productMatches(meta,filter){
     const selected=String(filter||'all');
-    if(selected==='all')return true;
+    if(meta?.category_id&&!visibleFrontCategory(meta.category_id))return false;
+    if(selected==='all'||selected==='general')return true;
     if(!meta||meta.category_id==null||String(meta.category_id).trim()==='')return true;
-    if(!visibleFrontCategory(meta.category_id))return false;
     if(selected==='featured')return!!meta.is_featured;
-    if(selected==='general')return!meta.category_id;
     if(selected.startsWith('cat:'))return String(meta.category_id)===String(selected.slice(4));
     const root=frontRoots().find(c=>String(c.slug)===selected);if(!root)return true;
     if(String(meta.category_id)===String(root.id))return true;
@@ -449,7 +448,7 @@
     else if(shell.parentElement!==container)container.insertBefore(shell,grid);
     cleanupLegacyCategoryBars(shell);
     const main=shell.querySelector('[data-main-row]'),sub=shell.querySelector('[data-sub-row]');
-    const rs=frontRoots(),hasGeneral=[...state.frontProducts.values()].some(p=>!p.category_id),tabs=[['all','الكل'],['featured','⭐ المميزة'],...(hasGeneral?[['general','عام']]:[]),...rs.map(c=>[c.slug,c.name,c.logo_data])];
+    const rs=frontRoots(),tabs=[['all','الكل'],['featured','⭐ المميزة'],...rs.map(c=>[c.slug,c.name,c.logo_data])];
     main.innerHTML=tabs.map(([value,label])=>`<button type="button" data-cat-filter="${esc(value)}" title="${esc(label)}"><span>${esc(label)}</span></button>`).join('');
     tabs.forEach(([, ,logo],index)=>{
       if(typeof logo!=='string'||logo.length>LOGO_LIMIT||!LOGO_PATTERN.test(logo))return;

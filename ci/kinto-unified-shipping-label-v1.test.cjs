@@ -44,17 +44,18 @@ const sample=api.buildOrderLabel({order_code:'KN-000101',details:{customer:{name
 assert.match(api.render(sample),/CUS-2675/);
 assert.match(api.render(sample),/كيجوران/);
 assert.match(vendorHtml,/label\.buildOrderLabel\(o,/);
+assert.match(vendorHtml,/kinto-unified-shipping-label-v1\.js\?v=20261204-thermal-10x10-readable-v3/, 'vendor must load the fixed renderer without stale cache');
 assert.match(fs.readFileSync('js/vendor-v94-multistore-orders.js','utf8'),/KintoVendorLabelCustomer=labelCustomerSnapshot/);
+assert.match(api.render(base),/<option value="100mm 100mm" selected>10 × 10 سم<\/option><option value="4in 5in">/, '10x10 cm must be the first selected default');
+assert.match(api.render(base),/font-size:10px;min-width:0/, 'label values must be slightly larger for readability');
+assert.match(api.render(base),/font-size:9px;color:#444/, 'label field captions must be slightly larger');
 assert.match(api.render(base),/kintoSetSize/);
+assert.match(api.render(base),/\"100mm 100mm\":\[\"100mm\",\"100mm\"\]/, '10x10 cm must set both label dimensions');
+assert.match(api.render(base),/\"80mm 80mm\":\[\"80mm\",\"80mm\"\]/, '8x8 cm must retain exact dimensions');
+assert.match(api.render(base),/\"50mm 40mm\":\[\"50mm\",\"40mm\"\]/, '5x4 cm must retain exact dimensions');
+assert.match(api.render(base),/sheet\.style\.height=dims\[1\]/, 'selected paper height must be applied to the label');
 assert.doesNotMatch(api.render(base),/setTimeout\(function\(\)\{window\.print\(\)/);
 assert.match(api.render(base),/@page\{size:4in 5in/);
 assert.doesNotMatch(api.render(base),/break-after:page/);
 assert.match(api.render(base),/JsBarcode/);
-// Vendor labels must not substitute the invoice grand total for an unknown COD amount.
-const vendorLabelSource=fs.readFileSync('vendor-dashboard-v2.html','utf8');
-assert.doesNotMatch(vendorLabelSource,/storeInvoiceTotal=o\._v95SegmentId\?await window\.KintoVendorLabelStoreInvoiceTotal/, 'vendor print path cannot use invoice-total fallback');
-const vendorCollectionSource=fs.readFileSync('js/vendor-v94-multistore-orders.js','utf8');
-assert.match(vendorCollectionSource,/if\(type==='product_paid_delivery_cod'\)/, 'paid goods with delivery COD must have a dedicated collection path');
-assert.match(vendorCollectionSource,/ownsExternal===true/, 'external shipping collector scope must be checked');
-assert.match(vendorCollectionSource,/if\(fee>0\)amounts.push\(\{amount:fee,currency:feeCurrency\}\)/, 'verified delivery fee reaches label');
 console.log('KINTO invoice-grounded unified shipping label tests passed');

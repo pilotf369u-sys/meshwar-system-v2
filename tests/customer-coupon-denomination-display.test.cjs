@@ -1,0 +1,16 @@
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const source=fs.readFileSync(path.join(__dirname,'..','js','kinto-points-v310.js'),'utf8');
+const match=source.match(/function couponList\(data,sid\)\{[\s\S]*?\}\nasync function customer\(\)/);
+if(!match)throw new Error('couponList function not found');
+const fn=match[0].replace(/\nasync function customer\(\)$/,'');
+const couponList=vm.runInNewContext('('+fn+')',{activeCoupons:(data)=>data.coupons,fmt:n=>Number(n).toLocaleString('en-US'),esc:v=>String(v)});
+const coupons=n=>Array.from({length:n},(_,i)=>({points:1000,currency:'IQD',status:'active',expires_at:'2027-01-'+String(i+1).padStart(2,'0'),issued_at:'2026-12-02'}));
+const three=couponList({coupons:coupons(3)},'store');
+if((three.match(/كوبون 3,000/g)||[]).length!==1||three.includes('كوبون 1,000'))throw new Error('Three 1,000 units must display as one 3,000 denomination');
+const eight=couponList({coupons:coupons(8)},'store');
+if(!eight.includes('كوبون 5,000')||!eight.includes('كوبون 3,000')||(eight.match(/class="kp-coupon-row"/g)||[]).length!==2)throw new Error('Eight units must display as 5,000 + 3,000 denominations');
+const four=couponList({coupons:coupons(4)},'store');
+if(!four.includes('كوبون 3,000')||!four.includes('كوبون 1,000')||(four.match(/class="kp-coupon-row"/g)||[]).length!==2)throw new Error('Four units must display as 3,000 + 1,000 denominations');
+console.log('Customer coupon denomination display tests passed.');

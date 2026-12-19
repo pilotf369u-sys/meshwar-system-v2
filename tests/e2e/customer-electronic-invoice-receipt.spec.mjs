@@ -14,6 +14,9 @@ for(const mobile of [false,true])test(`electronic invoice receipt and review ${m
   document.querySelector('.review-tab-btn').onclick=()=>window.reviewOpened=true;
   window.close=()=>{};Object.defineProperty(window,'opener',{value:window,configurable:true});
  });
+ await page.evaluate(css=>{
+   const style=document.createElement('style');style.id='customerGuidance';style.textContent=css;document.head.append(style);
+ },html.split('<style id="customerGuidance">')[1].split('</style>')[0]);
  await page.addScriptTag({content:functions});
  await page.addScriptTag({path:'js/customer-invoice-receipt.js'});
  await page.evaluate(()=>KintoBundleV93.printInvoice({id:'paid-order',status:'تم الشحن'}));
@@ -21,6 +24,10 @@ for(const mobile of [false,true])test(`electronic invoice receipt and review ${m
  await page.evaluate(()=>KintoBundleV93.printInvoice({id:'paid-order',status:'تم التسليم'}));
  await expect(page.locator('.customer-delivery-confirm')).toBeVisible();
  await expect(page.locator('.customer-delivery-review')).toHaveCount(0);
+ expect(await page.locator('.customer-delivery-confirm').evaluate(el=>getComputedStyle(el,'::after').getPropertyValue('animation-name'))).toBe('kintoGuide');
+ await page.emulateMedia({reducedMotion:'reduce'});
+ expect(await page.locator('.customer-delivery-confirm').evaluate(el=>getComputedStyle(el,'::after').getPropertyValue('animation-name'))).toBe('none');
+ await page.emulateMedia({reducedMotion:'no-preference'});
  await page.evaluate(()=>window.failConfirm=true);
  page.once('dialog',dialog=>dialog.accept());
  await page.locator('.customer-delivery-confirm').click();
@@ -30,6 +37,7 @@ for(const mobile of [false,true])test(`electronic invoice receipt and review ${m
  // No index lookup: this order is from My Payments and absent from the My Orders array.
  await page.locator('.customer-delivery-confirm').click();
  await expect(page.locator('.customer-delivery-review')).toBeVisible();
+ expect(await page.locator('.customer-delivery-review').evaluate(el=>getComputedStyle(el,'::after').getPropertyValue('animation-iteration-count'))).toBe('2');
  await expect(page.locator('#customerDeliveryConfirmation')).toContainText('رأيك يسعدنا');
  await expect(page.locator('.customer-delivery-confirm')).toHaveCount(0);
  expect(await page.evaluate(()=>calls.find(c=>c.name==='customer_confirm_order_receipt_v60').args)).toEqual({p_session_token:'test-session',p_order_id:'paid-order'});
@@ -53,6 +61,9 @@ test('shows only attached photos and resolves private proof when opened',async({
  await page.route('https://example.test/signed.jpg',route=>route.fulfill({
   contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'
  }));
+ await page.evaluate(css=>{
+   const style=document.createElement('style');style.id='customerGuidance';style.textContent=css;document.head.append(style);
+ },html.split('<style id="customerGuidance">')[1].split('</style>')[0]);
  await page.addScriptTag({content:functions});
  await page.addScriptTag({path:'js/customer-invoice-receipt.js'});
  await page.evaluate(()=>KintoBundleV93.printInvoice({id:'order'}));
@@ -75,4 +86,63 @@ test('shows only attached photos and resolves private proof when opened',async({
    delivery_proof_url:'https://example.test/proof.jpg'});
  });
  await expect(page.locator('.customer-invoice-photos > button')).toHaveCount(2);
+});
+
+for(const width of [360,1200])test('delivered card receipt '+width,async({page})=>{
+ await page.setViewportSize({width,height:820});
+ await page.setContent('<section id="activeOrders"><table><tbody id="activeOrdersTableBody"></tbody></table></section>');
+ await page.addStyleTag({path:'css/customer-mobile-commerce-v178.css'});
+ await page.addStyleTag({content:html.split('<style id="customerGuidance">')[1].split('</style>')[0]});
+ await page.addScriptTag({content:functions});
+ await page.addScriptTag({path:'js/customer-card-receipt.js'});
+ await page.addScriptTag({content:`
+ const currentCustomerOrdersGlobal=['new','done','shipping'].map(id=>({id,status:id==='shipping'?'تم الشحن':'تم التسليم'}));
+ const getOrderQuantity=()=>1,escapeHtml=String,orderStatusStyle=()=>['red','white'],customerOrderMoneyBreakdown=()=>({grandTotal:1}),
+ customerDecisionHtml=()=>'---',siparisDisplayHtml=()=>'',getOrderSiparisNo=()=>'',getOrderParcelsCount=()=>1;
+ ${html.slice(html.indexOf('function activeOrderRow('),html.indexOf('function customerHistoryMoneyHtml('))}
+ window.saved=[];
+ window.KintoCustomerSessionV150={read:()=>({token:'test'})};
+ window.ensureCustomerPortalSupabase=async()=>({rpc:async(name,args)=>{
+   if(name==='customer_confirm_order_receipt_v60')saved.push(args.p_order_id);
+   return {data:{confirmed:args.p_order_id==='done'||saved.includes(args.p_order_id)}};
+ }});
+ window.KintoCustomerReviewsV135={hasPendingReview:id=>id==='new',activateReviewsTab:()=>window.review=true};
+ document.querySelector('tbody').innerHTML=currentCustomerOrdersGlobal.map(activeOrderRow).join('');
+ KintoCardReceipt.refresh();
+ `});
+ const button=page.locator('.card-confirm');
+ await expect(button).toHaveCount(1);
+ await expect(button).toBeVisible();
+ await expect(page.locator('tr').nth(1)).toContainText('أكّدت الاستلام');
+ await expect(page.locator('tr').nth(2).locator('.receipt-step')).toHaveCount(0);
+ expect(await button.evaluate(b=>getComputedStyle(b,'::after').animationName)).toBe('kintoGuide');
+ await page.evaluate(()=>{
+   window.currentCustomerCloud={};
+   window.KintoBundleV93={printInvoice:async order=>{
+     const popup=window.open('','_blank');
+     popup.document.body.innerHTML='<main class="invoice"><strong>'+order.id+'</strong></main>';
+     return popup;
+   }};
+   currentCustomerOrdersGlobal.reverse();
+ });
+ await page.addScriptTag({path:'js/customer-invoice-receipt.js'});
+ await page.addScriptTag({path:'js/customer-my-orders-paid-invoice.js'});
+ const open=async()=>{
+   const [popup]=await Promise.all([page.waitForEvent('popup'),button.click()]);
+   await expect(popup.locator('strong')).toHaveText('new');
+   await expect(popup.locator('.customer-delivery-confirm')).toBeVisible();
+   return popup;
+ };
+ const first=await open();
+ await first.close();
+ expect(await page.evaluate(()=>saved)).toEqual([]);
+ const invoice=await open();
+ await invoice.locator('.customer-delivery-confirm').click();
+ await expect(invoice.locator('.customer-delivery-review')).toBeVisible();
+ await invoice.close();
+ await expect(page.locator('.card-review')).toBeVisible();
+ await expect(button).toHaveCount(0);
+ expect(await page.evaluate(()=>saved)).toEqual(['new']);
+ await page.locator('.card-review').click();
+ expect(await page.evaluate(()=>window.review)).toBe(true);
 });

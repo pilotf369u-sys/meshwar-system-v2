@@ -17,6 +17,7 @@ async function paidOrder(order){
 window.openCustomerOrderInvoice=function(index){
   const order=currentCustomerOrdersGlobal[index];
   if(!order)return;
+  if(order.local_customer_first&&isWaitingCustomerApprovalStatus(order.status))return openCustomerDecisionPage(index,"approve");
   const invoiceOrder={...order,_kintoCustomerLoaded:true,_kintoCustomer:currentCustomerCloud||null};
   return window.KintoBundleV93.printInvoice(invoiceOrder,{
     canonicalOnly:true,

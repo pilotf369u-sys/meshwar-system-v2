@@ -30,3 +30,36 @@ for(const segments of [false,true])test('vendor receipt badge in actual '+(segme
  });
  if(segments)await expect(frame.locator('[data-vendor-segment-status]').first()).toHaveValue('تم الشحن');
 });
+
+for(const mobile of [true,false])test('delivered receipt filters and live counts '+(mobile?'mobile':'desktop'),async({page})=>{
+ await page.setViewportSize(mobile?{width:390,height:844}:{width:1280,height:800});
+ await installMocks(page);
+ await page.addInitScript(()=>{
+  window.__E2E_CUSTOMER_RECEIPT_IDS=['o-paid'];
+  const interval=window.setInterval;
+  window.setInterval=(fn,ms,...args)=>{
+   if(ms===30000&&String(fn).includes('stamp='))window.pollReceipts=fn;
+   return interval(fn,ms,...args);
+  };
+ });
+ const f=await openVendor(page,{authenticated:mobile});
+ const count=k=>f.locator('[data-order-count="'+k+'"]');
+ const button=k=>f.locator('[data-order-filter="'+k+'"]');
+ await expect(count('received')).toHaveText('1');
+ await expect(count('awaitingReceipt')).toHaveText('1');
+ await expect(count('delivered')).toHaveText('2');
+ await button('received').click();
+ await expect(f.locator('#ordersBody [data-vendor-order-id]')).toHaveCount(1);
+ const code=f.locator('[data-vendor-order-id="o-paid"] [data-label="رقم الطلب"]');
+ await expect(code.locator('.font-bold')).toHaveText('MW-5666');
+ await code.locator('.customer-receipt-confirmed').click();
+ await expect(f.getByRole('tooltip')).toContainText(/٢٠٢٦|2026/);
+ await button('awaitingReceipt').click();
+ await expect(f.locator('[data-vendor-order-id="o-unpaid"]')).toBeVisible();
+ await frameWindow(page,async()=>{window.__E2E_CUSTOMER_RECEIPT_IDS.push('o-unpaid');window.pollReceipts()});
+ await expect(count('awaitingReceipt')).toHaveText('0');
+ await expect(count('received')).toHaveText('2');
+ await expect(f.locator('#ordersBody [data-vendor-order-id]')).toHaveCount(0);
+ await button('delivered').click();
+ await expect(f.locator('#ordersBody .customer-receipt-confirmed')).toHaveCount(2);
+});

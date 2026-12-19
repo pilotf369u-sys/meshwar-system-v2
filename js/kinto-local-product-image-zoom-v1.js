@@ -5,7 +5,9 @@
   const modalSelector = '#kintoProductModalV145';
   let viewer = null;
   let previousFocus = null;
-  function close() {
+  let dismissZoom;
+  function close() { if(viewer)dismissZoom(); }
+  function hide() {
     if (!viewer) return;
     viewer.remove();
     viewer = null;
@@ -15,7 +17,6 @@
   function open(img) {
     if (!img?.src) return;
     close();
-    previousFocus = document.activeElement;
     viewer = document.createElement('div');
     viewer.className = 'kinto-local-image-zoom-v1';
     viewer.setAttribute('role', 'dialog');
@@ -91,8 +92,16 @@
     dismiss.addEventListener('click', close);
     viewer.addEventListener('click', event => { if (event.target === viewer) close(); });
     viewer.append(full, controls, dismiss);
-    document.body.appendChild(viewer);
-    dismiss.focus({preventScroll: true});
+    const dialog=viewer;
+    const show=()=>{
+      previousFocus=document.activeElement;
+      viewer=dialog;
+      document.body.appendChild(dialog);
+      dismiss.focus({preventScroll:true});
+    };
+    const register=window.KintoProductModalV145?.showLayer;
+    if(register)dismissZoom=register(show,hide);
+    else{dismissZoom=hide;show()}
   }
   document.addEventListener('click', event => {
     const image = event.target.closest?.(modalSelector + '.open .kinto-product-media > img');

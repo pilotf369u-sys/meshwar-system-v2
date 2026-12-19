@@ -51,7 +51,7 @@
           <span><strong>KINTO</strong><small>SHOP • SHIP • ENJOY</small></span>
         </a>
         <nav class="store-primary-nav" aria-label="التنقل الرئيسي">
-          <a class="store-header-btn store-back" href="index.html"><span aria-hidden="true">⌂</span><span>الرئيسية</span></a>
+          <a class="store-header-btn store-back" href="local-stores.html" aria-label="الرجوع إلى الصفحة السابقة"><span aria-hidden="true">↶</span><span>رجوع</span></a>
         </nav>
         <nav class="store-header-actions" aria-label="أدوات العميل">
           <a class="store-header-btn store-shop-now" href="index.html?openOrder=1"><span aria-hidden="true">🛒</span><span>تسوق الآن</span></a>
@@ -70,7 +70,7 @@
       <div class="store-hero-identity">
         <img id="localStoreLogo" class="store-hero-logo" alt="شعار المتجر" hidden>
         <div class="store-hero-copy"><h1 id="localStoreProductsTitle" class="store-title">جاري فتح المتجر...</h1>
-        <p id="localStoreProductsMeta" class="store-meta">يتم التحقق من معرف المتجر وتحميل بياناته مباشرة.</p><div id="kintoStoreCampaignPromo" hidden></div></div>
+        <p id="localStoreProductsMeta" class="store-meta">يتم التحقق من معرف المتجر وتحميل بياناته مباشرة.</p><button type="button" id="kintoStoreShareButton" class="kinto-share-trigger kinto-store-page-share" aria-label="مشاركة المتجر" title="مشاركة المتجر"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i><span>مشاركة المتجر</span></button><div id="kintoStoreCampaignPromo" hidden></div></div>
       </div>
     </section>
 
@@ -129,13 +129,13 @@
   })();
   </script>
   <script src="js/customer-session-v150.js?v=20261012-v189-cart-session"></script>
-  <script src="js/customer-payment-p5.js?v=20261119-campaign-lock-recovery"></script>
-<script src="js/local-cart-v93.js?v=20261117-payment-review-layer-v1"></script>
+  <script src="js/customer-payment-p5.js?v=20261119-campaign-expired-recovery"></script>
+<script src="js/local-cart-v93.js?v=customer-first1"></script>
   <script type="module" src="js/local-store-card-v3.js?v=20261210-storefront-pricing"></script>
-  <script src="js/store-product-reviews-v140.js?v=20260912-v144-1" defer></script>
+  <script src="js/store-product-reviews-v140.js?v=back2" defer></script>
   <script src="js/store-card-modern-v144.js?v=20260912-v144" defer></script>
-  <script src="js/storefront-product-modal-v145.js?v=20261018-description-display-v1" defer></script>
-  <script src="js/kinto-local-product-image-zoom-v1.js?v=20261028-v2" defer></script>
+  <script src="js/storefront-product-modal-v145.js?v=back2" defer></script>
+  <script src="js/kinto-local-product-image-zoom-v1.js?v=back1" defer></script>
   <script src="js/customer-favorites-v147.js?v=20260912-v147" defer></script>
 
 <style id="kintoStoreProductModalNavClearanceV255">
@@ -313,7 +313,14 @@ schedule();
 #localStoreProductsGrid .local-v3-img-wrap::after{display:none!important}
 #localStoreProductsGrid .local-v3-img{display:block!important;position:relative!important;z-index:2!important;width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important;margin:0!important;padding:0!important;object-fit:contain!important;object-position:center!important;background:transparent!important;filter:none!important;transform:none!important}
 </style>
-<script defer src="js/kinto-floating-support-v1.js?v=20261030-v3-product-dialog"></script>
+<script defer src="js/kinto-floating-support-v1.js?v=20261030-v4-whatsapp-icon"></script>
+<script defer src="js/kinto-featured-products-strip-v1.js?v=autoplay-20261203-r7"></script>
+
+<script id="kintoStoreBackSequenceV1">
+(()=>{'use strict';const link=document.querySelector('#kintoStoreHeader .store-back');if(!link)return;link.addEventListener('click',event=>{let previous='';try{previous=document.referrer?new URL(document.referrer):null}catch{};if(previous&&previous.origin===location.origin&&previous.href!==location.href&&history.length>1){event.preventDefault();history.back()}})})();
+</script>
+
+<script src="js/kinto-share-actions-v1.js?v=20261209-share-sheet-r5" defer></script>
 <script defer src="js/kinto-storefront-ads.js?v=20261210-v1"></script>
 </body>
 </html>

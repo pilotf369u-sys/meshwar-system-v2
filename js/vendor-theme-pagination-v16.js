@@ -62,7 +62,6 @@
     d.querySelectorAll('.vendor-tab-panel').forEach(panel=>panel.classList.toggle('active',panel.id===`vendorTab-${tab}`));
   }
   function getItems(win,key){const cfg=CONFIG[key],container=win.document.querySelector(cfg.container);if(!container)return[];return[...container.querySelectorAll(cfg.item)].filter(el=>{if(key!=='categories'&&!el.querySelector('td'))return false;return el.style.display!=='none'})}
-  function allItems(win,key){const cfg=CONFIG[key],container=win.document.querySelector(cfg.container);if(!container)return[];return[...container.querySelectorAll(cfg.item)].filter(el=>key==='categories'||!!el.querySelector('td'))}
   function pageNumbers(current,total){if(total<=7)return Array.from({length:total},(_,i)=>i+1);const set=new Set([1,total,current-2,current-1,current,current+1,current+2]);return[...set].filter(n=>n>=1&&n<=total).sort((a,b)=>a-b)}
   function ensurePager(win,key){
     const d=win.document,cfg=CONFIG[key],id=`mwVendorPager-${key}`;let pager=d.getElementById(id);if(pager)return pager;const anchor=d.querySelector(cfg.anchor);if(!anchor)return null;
@@ -72,13 +71,27 @@
     pager.addEventListener('click',e=>{const btn=e.target.closest('button');if(!btn)return;const action=btn.dataset.pageAction;if(action==='prev')st.pages[key]=Math.max(1,st.pages[key]-1);else if(action==='next')st.pages[key]++;else if(btn.dataset.page)st.pages[key]=Number(btn.dataset.page)||1;applyPagination(win,key)});return pager
   }
   function applyPagination(win,key,{reset=false}={}){
-    const st=state(win),cfg=CONFIG[key],pager=ensurePager(win,key);if(!pager)return;if(reset)st.pages[key]=1;allItems(win,key).forEach(el=>el.classList.remove('mw-page-hidden'));
+    const st=state(win),cfg=CONFIG[key],pager=ensurePager(win,key);if(!pager)return;if(reset)st.pages[key]=1;
     const items=getItems(win,key),size=st.sizes[key]||10,total=items.length,pages=Math.max(1,Math.ceil(total/size));st.pages[key]=Math.min(Math.max(1,st.pages[key]||1),pages);const start=(st.pages[key]-1)*size,end=Math.min(start+size,total);
     items.forEach((el,i)=>el.classList.toggle('mw-page-hidden',i<start||i>=end));const info=pager.querySelector('[data-pager-info]');if(info)info.textContent=total?`${cfg.label}: ${start+1}–${end} من ${total}`:`${cfg.label}: لا توجد عناصر`;
     const nums=pager.querySelector('[data-page-numbers]');if(nums){const list=pageNumbers(st.pages[key],pages);let previous=0;nums.innerHTML=list.map(n=>`${previous&&n-previous>1?'<span style="align-self:center;color:#94a3b8">…</span>':''}<button type="button" data-page="${n}" class="${n===st.pages[key]?'active':''}">${n}</button>${(previous=n)&&''}`).join('')}
     const prev=pager.querySelector('[data-page-action="prev"]'),next=pager.querySelector('[data-page-action="next"]');if(prev)prev.disabled=st.pages[key]<=1;if(next)next.disabled=st.pages[key]>=pages
   }
-  function observe(win,key){const st=state(win);if(st.observers[key])return;const cfg=CONFIG[key],container=win.document.querySelector(cfg.container);if(!container)return;const ob=new win.MutationObserver(()=>setTimeout(()=>applyPagination(win,key),0));ob.observe(container,{childList:true,subtree:key==='categories'});st.observers[key]=ob}
+  function observe(win,key){
+    const st=state(win),container=win.document.querySelector(CONFIG[key].container);
+    if(st.observers[key]||!container)return;
+    // Search and stock filters can finish after rows are inserted. Reconcile
+    // before paint, ignoring changes to our own pagination classes and timers.
+    const ob=new win.MutationObserver(records=>{
+      if(key==='categories'||records.some(r=>r.target===container||
+        (r.type==='attributes'&&r.target.parentElement===container))){
+        applyPagination(win,key);
+      }
+    });
+    ob.observe(container,key==='categories'?{childList:true,subtree:true}:
+      {childList:true,subtree:true,attributes:true,attributeFilter:['style']});
+    st.observers[key]=ob;
+  }
   function bindInteractions(win){
     if(win.__mwVendorPaginationInteractions)return;win.__mwVendorPaginationInteractions=true;
     win.document.addEventListener('input',e=>{if(e.target?.id==='vendorOrderSmartSearch')setTimeout(()=>applyPagination(win,'orders',{reset:true}),0);if(e.target?.id==='vendorSmartProductSearch')setTimeout(()=>applyPagination(win,'products',{reset:true}),0)},true);

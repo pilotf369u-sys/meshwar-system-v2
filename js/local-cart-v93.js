@@ -229,6 +229,17 @@ async function removeSubmitted(keys){
   return false;
 }
 function buildStores(items){return Object.values(group(items)).map(storeItems=>{const first=storeItems[0]||{},qty=storeItems.reduce((n,x)=>n+Math.max(1,Number(x.quantity)||1),0),sum=subtotal(storeItems);return{store_id:String(first.store_id),store_name:first.store_name||'متجر محلي',item_count:storeItems.length,quantity:qty,subtotal_local:sum,currency:first.currency||'IQD'}})}
+function showConfirmedOrders(customerId,refs){
+ if(String(customerId)!==cloudCustomerId())return;
+ const url=new URL('dashboard.html',location.href);
+ url.searchParams.set('customerId',customerId);
+ url.searchParams.set('tab','activeOrders');
+ url.searchParams.set('orderScope','local');
+ try{
+  sessionStorage.setItem('kinto.checkout.'+customerId,JSON.stringify({refs,at:Date.now()}));
+ }catch{}
+ location.assign(url.href);
+}
 async function checkout(){
  if(!requireCustomerShopping())return{ok:false,error:new Error('CUSTOMER_LOGIN_REQUIRED')};
  if(window.KINTO_STAFF_CUSTOMER_READ_ONLY===true){alert('وضع مشاهدة فقط: لا يمكن إنشاء طلب باسم العميل.');return{ok:false,error:new Error('STAFF_CUSTOMER_READ_ONLY')}}
@@ -246,15 +257,25 @@ async function checkout(){
   if(paymentMode==='electronic'){
    // The payment review is a separate dialog; the cart drawer must not cover it.
    close();
-   await window.KintoPaymentP5V1.checkout({items:rpcItems,shipping:shippingDestination(customer),onPaid:async()=>{await removeSubmitted(submittedKeys);const success=document.getElementById('kintoLocalCartSuccess');if(success){success.textContent='تم اعتماد الدفعة التجريبية والطلبات التابعة لها.';success.hidden=false}render()}});
+   await window.KintoPaymentP5V1.checkout({items:rpcItems,shipping:shippingDestination(customer),onPaid:async result=>{
+    await removeSubmitted(submittedKeys);
+    const refs=result?.order_ids?.length?result.order_ids:(result?.checkout?.orders||[]).map(o=>o.order_code);
+    showConfirmedOrders(customer.id,refs);
+   }});
+   const review=document.getElementById('kintoPaymentP5Modal');
+   review?.addEventListener('click',event=>{
+    if(event.target===review||event.target.closest?.('[data-close],[data-cancel],.kp5-close'))open();
+   });
    return{ok:true,p5:true};
   }
   if(paymentMode!=='manual')throw new Error(paymentMode==='unauthorized'?'الدفع الإلكتروني التجريبي متاح لحسابات اختبار مخوّلة فقط. لم يُرسل الطلب ولم تُمسح السلة.':paymentMode==='blocked'?'الدفع الإلكتروني أو الانتقال بين وضعي الدفع غير متاح حالياً. لم يُرسل الطلب ولم تُمسح السلة.':'تعذر التحقق من وضع الدفع. لم يُرسل الطلب اليدوي أو الإلكتروني؛ أعد المحاولة بعد استعادة الاتصال.');
-  const result=await rest('rpc/kinto_checkout_session_v1',{method:'POST',timeout:15000,body:{p_session_token:cloudSessionToken(),p_customer_shipping:shippingDestination(customer),p_items:rpcItems}}),orders=Array.isArray(result?.orders)?result.orders:[];
+  const result=await rest('rpc/kinto_checkout_session_v1_customer_first',{method:'POST',timeout:15000,body:{p_session_token:cloudSessionToken(),p_customer_shipping:shippingDestination(customer),p_items:rpcItems}}),orders=Array.isArray(result?.orders)?result.orders:[];
   if(orders.length!==expectedStores)throw new Error('لم يؤكد النظام إنشاء طلب مستقل لكل متجر.');
   const codes=orders.map(x=>String(x?.order_code||'').trim());if(codes.some(code=>!/^KN-\d{6,}$/.test(code))||new Set(codes).size!==codes.length)throw new Error('لم تُرجع قاعدة البيانات أرقام KN مستقلة وصالحة.');
-  await removeSubmitted(submittedKeys);const success=document.getElementById('kintoLocalCartSuccess');if(success){success.textContent=`تم إنشاء ${orders.length} طلب مستقل بنجاح — ${codes.join(' · ')}`;success.hidden=false}render();open();return{ok:true,orders,orderCodes:codes,checkoutGroupId:result.checkout_group_id}
- }catch(e){console.error('KINTO independent checkout failed',e);alert('تعذر إرسال الطلبات المستقلة: '+(e.message||e));return{ok:false,error:e}}
+  await removeSubmitted(submittedKeys);
+  showConfirmedOrders(customer.id,codes);
+  return{ok:true,orders,orderCodes:codes,checkoutGroupId:result.checkout_group_id}
+ }catch(e){console.error('KINTO independent checkout failed',e);open();alert('تعذر إرسال الطلبات المستقلة: '+(e.message||e));return{ok:false,error:e}}
  finally{checkoutBusy=false;render()}
 }
 function ensureUi(){if(document.getElementById('kintoLocalCartDrawer'))return;const trigger=document.createElement('button');trigger.type='button';trigger.className='kinto-local-cart-trigger';trigger.id='kintoLocalCartTrigger';trigger.innerHTML='🛒 السلة <span class="kinto-local-cart-count" id="kintoLocalCartCount">0</span>';trigger.addEventListener('click',open);document.body.appendChild(trigger);const back=document.createElement('div');back.className='kinto-local-cart-backdrop';back.addEventListener('click',close);document.body.appendChild(back);const drawer=document.createElement('aside');drawer.id='kintoLocalCartDrawer';drawer.className='kinto-local-cart-drawer';drawer.innerHTML='<div class="kinto-local-cart-head"><h2 class="kinto-local-cart-title">السلة متعددة المتاجر</h2><button type="button" class="kinto-local-cart-close">×</button></div><div class="kinto-local-cart-body" id="kintoLocalCartBody"></div><div class="kinto-local-cart-foot"><div id="kintoLocalCartSuccess" class="kinto-local-cart-success" hidden></div><div class="kinto-local-cart-grand"><span>إجمالي السلة التقديري</span><strong id="kintoLocalCartGrand">IQD 0</strong></div><button type="button" class="kinto-local-cart-checkout" id="kintoLocalCartCheckout">إتمام الشراء</button><div class="kinto-local-cart-note">تُحدد أجور التوصيل حسب المنطقة، وتظهر في الفاتورة، وتُدفع عند الاستلام.</div></div>';drawer.querySelector('.kinto-local-cart-close').addEventListener('click',close);drawer.querySelector('#kintoLocalCartCheckout').addEventListener('click',checkout);drawer.addEventListener('change',e=>{const box=e.target.closest?.('[data-cart-select]');if(box)setSelected(box.dataset.key,box.checked)});drawer.addEventListener('click',e=>{const b=e.target.closest('[data-cart-action]');if(!b)return;const key=b.dataset.key,item=state.find(x=>itemKey(x)===key);if(b.dataset.cartAction==='remove')remove(key);else if(item&&b.dataset.cartAction==='plus')setQuantity(key,item.quantity+1);else if(item&&b.dataset.cartAction==='minus')setQuantity(key,Math.max(1,item.quantity-1))});document.body.appendChild(drawer)}

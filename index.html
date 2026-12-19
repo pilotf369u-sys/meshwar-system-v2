@@ -185,6 +185,20 @@
     @media(max-width:767px){.mw-home-hero-grid{grid-template-rows:minmax(150px,auto) auto}.kinto-hero-copy-shell{min-height:150px}}
     </style>
     <link rel="stylesheet" href="css/kinto-payment-p5.css?v=20261020-store-accordion-v1">
+
+<style id="kinto-app-download-v4">
+/* Keep both complete store badges together on one dedicated row. */
+#kintoShoppingContacts .kinto-app-download-row{display:flex!important;flex:0 0 100%!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important;flex-flow:row nowrap!important;align-items:center!important;justify-content:center!important;gap:10px!important;margin:8px 0 2px!important;direction:ltr!important}
+#kintoShoppingContacts .kinto-app-icon{display:flex!important;flex:0 0 132px!important;box-sizing:border-box!important;align-items:center!important;justify-content:flex-start!important;gap:7px!important;width:132px!important;min-width:132px!important;height:42px!important;padding:4px 7px!important;margin:0!important;border:1px solid #a6a6a6!important;border-radius:7px!important;background:#000!important;color:#fff!important;text-decoration:none!important;overflow:hidden!important;box-shadow:none!important;line-height:1!important}
+#kintoShoppingContacts .kinto-app-icon svg{display:block!important;flex:0 0 25px!important;width:25px!important;height:29px!important;max-width:25px!important}
+#kintoShoppingContacts .kinto-app-badge-copy{display:flex!important;min-width:0!important;flex-direction:column!important;align-items:flex-start!important;justify-content:center!important;gap:2px!important;white-space:nowrap!important;color:#fff!important;font-family:Arial,sans-serif!important}
+#kintoShoppingContacts .kinto-app-badge-copy small{display:block!important;font-size:7px!important;line-height:1!important;font-weight:400!important;letter-spacing:.15px!important}
+#kintoShoppingContacts .kinto-app-badge-copy strong{display:block!important;font-size:14px!important;line-height:1.05!important;font-weight:600!important;letter-spacing:-.35px!important}
+#kintoShoppingContacts .kinto-app-icon:hover{transform:translateY(-1px)}
+#kintoShoppingContacts .kinto-app-icon-soon{opacity:.92;cursor:default}
+@media(max-width:360px){#kintoShoppingContacts .kinto-app-download-row{gap:6px!important}#kintoShoppingContacts .kinto-app-icon{flex-basis:124px!important;width:124px!important;min-width:124px!important;height:40px!important;padding-inline:5px!important}#kintoShoppingContacts .kinto-app-badge-copy strong{font-size:13px!important}}
+</style>
+
 </head>
 <body style="background-color:#063b32!important">
 
@@ -227,6 +241,9 @@
     </div>
 
   </div>
+
+
+
 
   <section id="kintoFeaturedStoreSlot" class="header-container kinto-featured-store kinto-featured-store-v19 kinto-featured-store-v20 kinto-featured-store-v21" aria-hidden="true"><div class="kinto-featured-logo-wrap"></div><div class="kinto-featured-copy"></div></section>
 
@@ -394,6 +411,22 @@
     if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
       const a=document.createElement('a');a.href='mailto:'+email;a.className='inline-flex items-center gap-2 rounded-lg px-2 py-1 text-amber-200 transition hover:bg-white/10';const i=document.createElement('i');i.className='fa-solid fa-envelope';i.setAttribute('aria-hidden','true');a.appendChild(i);const span=document.createElement('span');span.textContent='بريد دعم التسوق';a.appendChild(span);target.appendChild(a);
     }
+    // Keep both store download badges together in one dedicated row below contact links.
+    const downloadRow=document.createElement('div');
+    downloadRow.className='kinto-app-download-row';
+    downloadRow.setAttribute('aria-label','تحميل تطبيق KINTO');
+    const play=document.createElement('a');
+    play.href='https://play.google.com/store/apps/details?id=com.kinto.app';
+    play.target='_blank';play.rel='noopener noreferrer';
+    play.className='kinto-app-icon';play.setAttribute('aria-label','تحميل تطبيق KINTO من Google Play');play.title='Google Play';
+    play.innerHTML='<svg viewBox="0 0 24 28" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><path d="M2 1.5c-.4.4-.6 1-.6 1.8v21.4c0 .8.2 1.4.6 1.8L14.5 14 2 1.5z" fill="#00d7ff"/><path d="m2 1.5 15 8.7-3.2 3.8L2 1.5z" fill="#00f076"/><path d="m2 26.5 15-8.7-3.2-3.8L2 26.5z" fill="#00a4ff"/><path d="m17 10.2 4.2 2.4c1 .6 1 1.7 0 2.3L17 17.3 13.8 14 17 10.2z" fill="#ffca28"/></svg><span class="kinto-app-badge-copy"><small>GET IT ON</small><strong>Google Play</strong></span>';
+    downloadRow.appendChild(play);
+    const appStore=document.createElement('span');
+    appStore.className='kinto-app-icon kinto-app-icon-soon';
+    appStore.setAttribute('aria-label','تطبيق KINTO على App Store قريباً');appStore.title='App Store — قريباً';
+    appStore.innerHTML='<svg viewBox="0 0 24 28" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="#fff"><path d="M16.7 14.8c0-2.1 1.7-3.1 1.8-3.2-1-1.4-2.5-1.6-3-1.6-1.3-.1-2.4.8-3.1.8-.6 0-1.6-.8-2.7-.8-1.4 0-2.7.9-3.5 2.2-1.5 2.6-.4 6.5 1.1 8.7.7 1.1 1.6 2.3 2.7 2.3 1.1 0 1.5-.8 2.9-.8 1.3 0 1.7.8 2.9.8 1.2 0 2-1.1 2.6-2.1.9-1.2 1.2-2.4 1.2-2.5-.1 0-2.9-1.1-2.9-3.8zM14.7 8.2c.6-.7 1-1.7.9-2.7-.9 0-2 .6-2.7 1.3-.6.7-1.1 1.7-.9 2.6 1 .1 2-.5 2.7-1.2z"/></svg><span class="kinto-app-badge-copy"><small>Download on the</small><strong>App Store</strong></span>';
+    downloadRow.appendChild(appStore);
+    target.appendChild(downloadRow);
   }catch(e){console.warn('KINTO shopping contact settings unavailable',e)}
 })();
 </script>
@@ -674,7 +707,7 @@ window.loadStoreDetails=loadStoreDetails;
 function showLocalStoreList(){const grid=document.getElementById('localStoresPublicGrid'),filters=document.getElementById('localSpecialtyFilters'),panel=document.getElementById('localStoreProductsPanel'),products=document.getElementById('localStoreProductsGrid');if(panel)panel.style.display='none';if(products)products.innerHTML='<div class=\"local-empty\">جاري تحميل المنتجات...</div>';if(filters)filters.style.display='flex';if(grid)grid.style.display='grid';renderLocalPublicStores();document.getElementById('localStoresPublic')?.scrollIntoView({behavior:'smooth',block:'start'})}
 document.getElementById('backToLocalStoresBtn')?.addEventListener('click',showLocalStoreList);
 window.showLocalStoreList=showLocalStoreList;
-function renderLocalPublicStores(){const grid=document.getElementById('localStoresPublicGrid');if(!grid)return;const rows=localPublicStores.filter(s=>localActiveSpecialty==='الكل'||String(s.store_type||'شامل')===localActiveSpecialty);grid.style.display='grid';grid.innerHTML=rows.map(s=>`<article class="local-public-card"><img class="local-public-logo" src="${localEsc(s.logo_url||localPlaceholder)}" onerror="this.onerror=null;this.src='${localEsc(localPlaceholder)}'" alt="${localEsc(s.store_name||'متجر')}"><div class="local-public-name">${localEsc(s.store_name||'متجر محلي')}</div><div class="local-public-meta">${localEsc(s.specialty||s.store_type||'شامل')}</div><div class="local-public-location"><span>${localCountryFlag(s.country)}</span><span>${localEsc(s.governorate||s.country||'غير محدد')}</span></div><div class="local-public-chip">${localEsc(s.default_currency||'')} · متجر نشط</div><button type="button" class="local-public-open" style="pointer-events:auto;cursor:pointer" onclick="openStore('${String(s.store_url||'').replace(/'/g,"\'")}', '${String(s.id||'').replace(/'/g,"\'")}')">✨ فتح المتجر</button></article>`).join('')||'<div class="local-empty">لا توجد متاجر ضمن هذا التخصص حالياً.</div>'}
+function renderLocalPublicStores(){const grid=document.getElementById('localStoresPublicGrid');if(!grid)return;const rows=localPublicStores.filter(s=>localActiveSpecialty==='الكل'||String(s.store_type||'شامل')===localActiveSpecialty);grid.style.display='grid';grid.innerHTML=rows.map(s=>`<article class="local-public-card"><img class="local-public-logo" src="${localEsc(s.logo_url||localPlaceholder)}" onerror="this.onerror=null;this.src='${localEsc(localPlaceholder)}'" alt="${localEsc(s.store_name||'متجر')}"><button type="button" class="kinto-share-trigger kinto-store-card-share" data-share-store-id="${localEsc(s.id||'')}" data-share-store-name="${localEsc(s.store_name||'متجر')}" aria-label="مشاركة المتجر" title="مشاركة المتجر"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i></button><div class="local-public-name">${localEsc(s.store_name||'متجر محلي')}</div><div class="local-public-meta">${localEsc(s.specialty||s.store_type||'شامل')}</div><div class="local-public-location"><span>${localCountryFlag(s.country)}</span><span>${localEsc(s.governorate||s.country||'غير محدد')}</span></div><div class="local-public-chip">${localEsc(s.default_currency||'')} · متجر نشط</div><button type="button" class="local-public-open" style="pointer-events:auto;cursor:pointer" onclick="openStore('${String(s.store_url||'').replace(/'/g,"\'")}', '${String(s.id||'').replace(/'/g,"\'")}')">✨ فتح المتجر</button></article>`).join('')||'<div class="local-empty">لا توجد متاجر ضمن هذا التخصص حالياً.</div>'}
 function renderLocalSpecialtyFilters(){const box=document.getElementById('localSpecialtyFilters');if(!box)return;const specs=['الكل',...new Set(localPublicStores.map(s=>String(s.store_type||'شامل').trim()).filter(Boolean))];box.replaceChildren(...specs.map(x=>{const label=String(x||'').trim()||'شامل',b=document.createElement('button'),t=document.createElement('span');b.type='button';b.className='local-filter-btn '+(label===localActiveSpecialty?'active':'');b.dataset.specialty=label;b.setAttribute('aria-label',label);b.style.setProperty('color','#ffffff','important');b.style.setProperty('-webkit-text-fill-color','#ffffff','important');b.style.setProperty('opacity','1','important');b.style.setProperty('visibility','visible','important');t.textContent=label;t.style.setProperty('display','inline','important');t.style.setProperty('color','#ffffff','important');t.style.setProperty('-webkit-text-fill-color','#ffffff','important');t.style.setProperty('opacity','1','important');t.style.setProperty('visibility','visible','important');b.replaceChildren(t);b.addEventListener('click',()=>{localActiveSpecialty=label;renderLocalSpecialtyFilters();renderLocalPublicStores()});return b}));box.hidden=false}
 async function loadLocalPublicStores(){const grid=document.getElementById('localStoresPublicGrid');try{const{data,error}=await localStoresSb.from('kinto_local_stores_public_v1').select('id,store_name,logo_url,store_url,country,governorate,store_type,specialty,default_currency,status').eq('status','active').order('created_at',{ascending:false}).range(0,999);if(error)throw error;localPublicStores=data||[];try{const {data:positions,error:orderError}=await localStoresSb.rpc('kinto_list_local_store_order_v188');if(orderError)throw orderError;const rank=new Map((positions||[]).map(x=>[String(x.store_id),Number(x.display_position)]));localPublicStores.sort((a,b)=>(rank.get(String(a.id))??Number.MAX_SAFE_INTEGER)-(rank.get(String(b.id))??Number.MAX_SAFE_INTEGER));}catch(e){console.warn('V188 order unavailable',e)}window.KintoLocalPublicStores=localPublicStores;renderLocalSpecialtyFilters();renderLocalPublicStores();window.dispatchEvent(new CustomEvent('kinto:local-stores-data',{detail:{stores:localPublicStores}}));const storeId=new URLSearchParams(window.location.search).get('storeId');if(storeId){await openStore('',storeId)}}catch(e){console.error('Local stores public load error:',e);if(grid)grid.innerHTML='<div class="local-empty">تعذر تحميل المتاجر المحلية حالياً.</div>'}}
 loadLocalPublicStores();
@@ -719,9 +752,9 @@ loadLocalPublicStores();
     });
 })();
 </script>
-<script src="js/local-store-pricing.js?v=20261024-promo-visible-v1083"></script>
-<script type="module" src="js/local-store-card-v3.js?v=20261017-store-control-v1"></script>
-<script src="js/local-store-product-details-v4.js?v=20261201-category-logo-fit-v5" data-mw-product-details-v4></script>
+<script src="js/local-store-pricing.js?v=20261123-iqd250-v2"></script>
+<script type="module" src="js/local-store-card-v3.js?v=20261209-product-share-r2"></script>
+<script src="js/local-store-product-details-v4.js?v=20261201-category-visibility-v1" data-mw-product-details-v4></script>
 <link rel="stylesheet" href="css/hero-v193-modern.css?v=20261012-v193">
 <link rel="stylesheet" href="css/home-v196-showcase.css?v=20261013-v196">
 <link rel="stylesheet" href="css/home-v197-featured-global-fix.css?v=20261013-v197">
@@ -778,7 +811,7 @@ body>.kinto-local-cart-backdrop,
 body>#kintoLocalCartDrawer{display:none!important}
 </style>
 <script src="js/customer-payment-p5.js?v=20261117-customer-copy-v1"></script>
-<script src="js/local-cart-v93.js?v=20261117-payment-review-layer-v1"></script>
+<script src="js/local-cart-v93.js?v=customer-first1"></script>
 <script id="kintoMobileAppNavRuntimeV222">
 (()=>{const stores=document.getElementById('kintoMobileStores'),storesMenu=document.getElementById('kintoMobileStoresMenu');stores?.addEventListener('click',()=>storesMenu?.classList.toggle('open'));document.addEventListener('click',e=>{if(storesMenu&&!storesMenu.contains(e.target)&&!stores?.contains(e.target))storesMenu.classList.remove('open')});const sync=()=>{const id=typeof window.getStoredCustomerId==='function'?String(window.getStoredCustomerId()||'').trim():String(localStorage.getItem('meshwar_customer_id')||localStorage.getItem('viewingCustomerId')||'').trim(),hasSession=Boolean(window.KintoCustomerSessionV150?.read?.()),loggedIn=Boolean(id||hasSession);const chat=document.getElementById('kintoMobileChat'),favorites=document.getElementById('kintoMobileFavorites'),account=document.getElementById('kintoMobileAccount'),cart=document.getElementById('kintoMobileCart'),orders=document.getElementById('kintoMobileOrders');if(!chat||!favorites||!account||!cart||!orders)return;const dash=tab=>'dashboard.html?'+new URLSearchParams({...((id)?{customerId:id}:{}),tab}).toString();chat.href=loggedIn?dash('chatHelp'):'login.html?v=wa-20261216';favorites.href=loggedIn?dash('favorites'):'login.html?v=wa-20261216';account.href=loggedIn?'dashboard.html?'+new URLSearchParams({...((id)?{customerId:id}:{}),openAccount:'1'}).toString():'login.html?v=wa-20261216';cart.href=loggedIn?dash('drafts'):'login.html?v=wa-20261216';orders.href=loggedIn?dash('activeOrders'):'login.html?v=wa-20261216';const badge=document.getElementById('kintoMobileCartBadge'),count=Number(window.KintoLocalCartV93?.getCount?.()||0);if(badge){badge.textContent=count>99?'99+':String(count);badge.classList.toggle('show',count>0)}};window.KintoMobileAppNavV319=Object.freeze({sync});if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',sync,{once:true});else sync();window.addEventListener('storage',sync);window.addEventListener('kinto:local-cart-change',sync);setTimeout(sync,0);setTimeout(sync,800);
 async function syncChatUnread(){const id=typeof window.getStoredCustomerId==='function'?String(window.getStoredCustomerId()||'').trim():String(localStorage.getItem('meshwar_customer_id')||localStorage.getItem('viewingCustomerId')||'').trim(),badge=document.getElementById('kintoMobileChatBadge');if(!badge||!id)return;try{const sb=await window.ensureMainSupabase();let r=await sb.from('messages').select('id',{count:'exact',head:true}).eq('customer_id',id).eq('read_by_customer',false).in('sender_type',['employee','admin']);if(r.error&&/read_by_customer/i.test(String(r.error.message||'')))r=await sb.from('messages').select('id',{count:'exact',head:true}).eq('customer_id',id).eq('is_read',false).in('sender_type',['employee','admin']);if(r.error)throw r.error;const n=Number(r.count||0);badge.textContent=n>99?'99+':String(n);badge.classList.toggle('show',n>0)}catch(e){console.warn('Home chat unread count error:',e);badge.classList.remove('show')}}syncChatUnread();setTimeout(syncChatUnread,800)})();
@@ -1026,8 +1059,10 @@ html body section#localStoresPublic #localStoresPublicGrid.local-stores-grid{
  }
 }
 </style>
-<script type="module" src="js/local-store-enhancements.js"></script>
-<script defer src="js/kinto-floating-support-v1.js?v=20261030-v3-product-dialog"></script>
+<script type="module" src="js/local-store-enhancements.js?v=20261123-iqd250-v2"></script>
+<script defer src="js/kinto-floating-support-v1.js?v=20261030-v4-whatsapp-icon"></script>
+
+<script src="js/kinto-share-actions-v1.js?v=20261209-share-sheet-r5" defer></script>
 </body>
 </html>
 

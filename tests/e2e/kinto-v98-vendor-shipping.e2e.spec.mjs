@@ -47,7 +47,7 @@ test('V98 snapshots one resolved vendor quote on every independent order', async
   expect(sql).toContain('SHIPPING_CURRENCY_MISMATCH');
   expect(sql).toContain("'shipping_snapshot', v_quote");
   expect(sql).toContain("'grand_total_local'");
-  expect(cart).toContain('تُحدد أجور التوصيل حسب المنطقة، وتظهر في الفاتورة، وتُدفع عند الاستلام.');
+  expect(cart).toContain('تُضاف تعرفة توصيل التاجر تلقائياً');
   expect(invoice).toContain('توصيل المتجر');
   expect(vendorInvoice).toContain('vendor_get_order_segment_shipping');
   expect(vendorInvoice).toContain('data.grandTotal');
@@ -147,7 +147,7 @@ test('V103 projects customer location and atomically mirrors independent order s
   expect(adapter).toContain('function orderLocation(o)');
   expect(adapter).toContain('📍');
   expect(adapter).toContain('حالة الشحنة');
-  expect(shell).toContain('vendor-v94-multistore-orders.js?v=20261210-handoff-free-shipping-label');
+  expect(shell).toContain('vendor-v94-multistore-orders.js?v=20261021-session-recovery-v1');
 });
 
 test('V104 lets the owning vendor atomically control shipping per independent order', async () => {
@@ -170,7 +170,7 @@ test('V104 lets the owning vendor atomically control shipping per independent or
   expect(adapter).toContain('vendor_update_order_shipping');
   expect(adapter).toContain('vendorFreeShippingChanged');
   expect(adapter).toContain('p_expected_version:Number(panel.dataset.version)');
-  expect(shell).toContain('vendor-v94-multistore-orders.js?v=20261210-handoff-free-shipping-label');
+  expect(shell).toContain('vendor-v94-multistore-orders.js?v=20261021-session-recovery-v1');
 });
 
 test('V105 defers shipping to the vendor and keeps every invoice on canonical data', async () => {
@@ -191,7 +191,7 @@ test('V105 defers shipping to the vendor and keeps every invoice on canonical da
   expect(invoice).toContain('بانتظار تحديد الأجرة');
   expect(invoice).toContain('أجرة التوصيل');
   expect(invoice).toContain('t.deliveryCurrency');
-  expect(shell).toContain('vendor-v94-multistore-orders.js?v=20261210-handoff-free-shipping-label');
+  expect(shell).toContain('vendor-v94-multistore-orders.js?v=20261021-session-recovery-v1');
 });
 
 test('V310 replaces legacy V112 rewards with store-scoped secure KINTO coupons', async () => {

@@ -84,8 +84,7 @@
   function captureSelection(e){
     if(e.target?.id==='mwProductMainCategory'){
       window.__mwTaxonomyTouchedV10=true;
-      const existingSub=String(document.getElementById('mwProductSubCategory')?.value||'').trim();
-      window.__mwTaxonomySelectionV10={main:String(e.target.value||'').trim(),sub:existingSub};return;
+      window.__mwTaxonomySelectionV10={main:String(e.target.value||'').trim(),sub:''};return;
     }
     if(e.target?.id==='mwProductSubCategory'){
       window.__mwTaxonomyTouchedV10=true;const old=window.__mwTaxonomySelectionV10||{};

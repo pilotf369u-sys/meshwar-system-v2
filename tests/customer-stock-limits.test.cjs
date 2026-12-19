@@ -30,14 +30,17 @@ test('custom groups, aliases and numeric strings obey the same rule',()=>{
 });
 
 function cartContext(product){
+  const editGuard=source.slice(source.indexOf('function canEditCart(){'),source.indexOf('function save(){'));
   const add=source.slice(source.indexOf('function add(input){'),source.indexOf('function setSelected('));
   const context=vm.createContext({
+    checkoutBusy:false,cloudReady:true,cloudConflict:false,cloudSyncing:false,cloudDirty:false,
+    cloudCustomerId:()=> 'test-customer',cloudSessionToken:()=> 'test-session',
     state:[],requireCustomerShopping:()=>true,syncScope(){},currentStoreId:()=> 's',
     normalize:x=>({...x,product_id:String(x.product_id),quantity:Number(x.quantity),selected_options:x.selected_options||{}}),
     valid:x=>x.quantity>0,save(){},open(){},snapshot(){return context.state},
     alert(){},rest:async()=>[product]
   });
-  vm.runInContext([line('optionsKey'),line('itemKey'),helpers,add].join('\n'),context);
+  vm.runInContext([line('optionsKey'),line('itemKey'),helpers,editGuard,add].join('\n'),context);
   return context;
 }
 test('repeat additions cannot exceed the variant shared with the existing cart',()=>{

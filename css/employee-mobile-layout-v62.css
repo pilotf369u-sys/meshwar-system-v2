@@ -15,7 +15,6 @@
  body .toolbar{display:flex!important;flex-wrap:wrap!important;gap:8px!important}
  body .toolbar input{min-width:150px!important;flex:1 1 200px!important;max-width:100%!important}
  body #ordersPanel .table-wrap,body #rewardPanel .table-wrap{overflow-x:auto!important;max-width:100%!important;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
- body #ordersPanel table{min-width:1200px!important;width:1200px!important;max-width:none!important;table-layout:fixed!important}
  body #rewardPanel table{min-width:900px!important;table-layout:auto!important}
  body #ordersPanel th,body #ordersPanel td{font-size:12px!important;padding:8px 6px!important;word-break:normal!important;overflow-wrap:normal!important;white-space:normal!important}
  body #ordersPanel td input,body #ordersPanel td select{font-size:12px!important;height:36px!important}
@@ -30,4 +29,34 @@
  body .employee-workspace-tab{min-width:0!important;padding:10px 8px!important}
  body .employee-workspace-tab strong{font-size:12px!important}
  body .employee-workspace-tab small{font-size:10px!important}
+}
+
+@media screen and (max-width:1100px){
+ body #ordersPanel .table-wrap{max-height:none!important;overflow:visible!important;border:0;border-radius:0}
+ body #ordersPanel .table-wrap table,body #ordersPanel #pipelineOrdersBody{
+   display:block!important;width:100%!important;min-width:0!important;max-width:100%!important
+ }
+ body #ordersPanel .table-wrap thead{display:none!important}
+ body #ordersPanel #pipelineOrdersBody tr{
+   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;
+   padding:12px;margin-bottom:14px;border:1px solid #8196af55;border-radius:16px
+ }
+ body #ordersPanel #pipelineOrdersBody td{
+   display:block;width:auto!important;min-width:0!important;border:0;padding:0!important;
+   white-space:normal!important;overflow-wrap:anywhere!important;text-align:center
+ }
+ body #ordersPanel #pipelineOrdersBody td[data-label]::before{
+   content:attr(data-label);display:block;font-weight:700;opacity:.8;margin-bottom:5px
+ }
+ body #ordersPanel #pipelineOrdersBody td:is([colspan],.order-wide){grid-column:1/-1}
+ body #ordersPanel #pipelineOrdersBody td.order-branch{grid-area:2/2}
+ body #ordersPanel #pipelineOrdersBody td :is(input,select,button,.btn){
+   max-width:100%!important;min-width:0!important;min-height:40px!important;font-size:13px!important
+ }
+ body #ordersPanel #pipelineOrdersBody td :is(button,.btn){white-space:normal!important;height:auto!important}
+ body #ordersPanel #pipelineOrdersBody .mw-native-controls{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:4px!important}
+ body #ordersPanel #pipelineOrdersBody .mw-native-controls select{width:100%!important}
+ body #ordersPanel #pipelineOrdersBody .mw-native-actions{gap:7px!important}
+ body #ordersPanel #pipelineOrdersBody .barcode-svg{max-width:100%!important}
+ body #ordersPanel #pipelineOrdersBody .mw-native-actions a{display:flex;align-items:center;justify-content:center;min-height:40px!important;font-size:13px!important}
 }

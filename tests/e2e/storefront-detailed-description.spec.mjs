@@ -12,9 +12,57 @@ for(const mobile of [false,true])test(`product details separates full descriptio
   window.KintoLocalStoreCardV3={getProduct:()=>__product,productOptions:()=>({colors:['ذهبي'],sizes:[],volumes:[]}),async addToCart(...args){__cartCalls.push(args);return true}};
   window.MeshwarDetailedDescriptionV8={applyModalDetailedDescription(){throw Error('LEGACY_DESCRIPTION_HYDRATION_MUST_NOT_REPLACE_SHORT_TEXT')}};
  });
+ await page.evaluate(()=>{
+  const original=window.fetch;
+  window.fetch=(url,...args)=>{
+   if(String(url).endsWith('/product_review_summaries_v140'))return Promise.resolve(Response.json([]));
+   if(String(url).endsWith('/product_reviews_public_v141'))return Promise.resolve(Response.json({
+    count:1,items:[{rating:5,images:[{data_url:'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"/>'}]}]
+   }));
+   return original(url,...args);
+  };
+ });
+ await page.addStyleTag({url:'/css/store-product-reviews-v140.css'});
+ await page.addScriptTag({url:'/js/store-product-reviews-v140.js'});
  await page.addScriptTag({url:'/js/storefront-product-modal-v145.js'});
+ await page.addScriptTag({url:'/js/kinto-local-product-image-zoom-v1.js'});
+ await page.evaluate(()=>{
+   document.querySelector('.local-v3-img').src='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"/>';
+   document.body.style.paddingBlock='1300px';
+   window.scrollTo(0,1100);
+ });
  await page.locator('.local-v3-img-wrap').click();
  const modal=page.locator('#kintoProductModalV145');
+ const zoom=page.locator('.kinto-local-image-zoom-v1');
+ const image=modal.locator('.kinto-product-media > img');
+ const position=await page.evaluate(()=>scrollY);
+ const reviews=page.locator('#kintoStoreReviewsModal');
+ await modal.locator('.kinto-product-rating button').click();
+ await expect(reviews).toBeVisible();
+ await reviews.locator('[data-review-lightbox]').click();
+ await expect(reviews.locator('.kinto-review-lightbox')).toBeVisible();
+ await page.goBack();
+ await expect(reviews.locator('.kinto-review-lightbox')).toBeHidden();
+ await expect(reviews).toBeVisible();
+ await page.goBack();
+ await expect(reviews).toBeHidden();
+ await expect(modal).toBeVisible();
+ await image.click();
+ await expect(zoom).toBeVisible();
+ await page.goBack();
+ await expect(zoom).toHaveCount(0);
+ await expect(modal).toHaveClass(/open/);
+ await page.goBack();
+ await expect(modal).not.toHaveClass(/open/);
+ await expect.poll(()=>page.evaluate(()=>scrollY)).toBe(position);
+ await page.goForward();
+ await expect(modal).toHaveClass(/open/);
+ await image.click();
+ await zoom.locator('[aria-label="إغلاق الصورة المكبرة"]').click();
+ await expect.poll(()=>page.evaluate(()=>history.state?.kintoStoreLayer?.depth)).toBe(1);
+ await modal.locator('.kinto-product-close').click();
+ await expect.poll(()=>page.evaluate(()=>history.state?.kintoStoreLayer)).toBeUndefined();
+ await page.locator('.local-v3-img-wrap').click();
  await expect(modal.locator('.kinto-product-description')).toHaveText('الوصف المختصر');
  await expect(modal.locator('.kinto-product-long-description')).toBeVisible();
  await expect(modal.locator('.kinto-product-long-description b')).toHaveText('الوصف التفصيلي');
@@ -29,5 +77,14 @@ for(const mobile of [false,true])test(`product details separates full descriptio
  await expect(modal.locator('.kinto-product-long-description')).toBeHidden();
  await expect(modal.locator('.kinto-product-description')).toHaveText('الوصف المختصر');
  await page.keyboard.press('Escape');await expect(modal).not.toHaveClass(/open/);
- expect(await page.evaluate(()=>__stockCalls.length)).toBe(2);
+ await expect.poll(()=>page.evaluate(()=>history.state?.kintoStoreLayer)).toBeUndefined();
+ await page.locator('[data-review-product]').click();
+ await expect(reviews).toBeVisible();
+ await page.goBack();
+ await expect(reviews).toBeHidden();
+ await expect(modal).toBeHidden();
+ await page.locator('[data-review-product]').click();
+ await reviews.locator('.kinto-reviews-close').click();
+ await expect.poll(()=>page.evaluate(()=>history.state?.kintoStoreLayer)).toBeUndefined();
+ expect(await page.evaluate(()=>__stockCalls.length)).toBe(3);
 });

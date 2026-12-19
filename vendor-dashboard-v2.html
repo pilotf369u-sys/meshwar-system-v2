@@ -31,6 +31,10 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
     .vendor-main-tabs{max-width:100%;overflow-x:auto}.vendor-main-tab{min-width:130px}@media(max-width:720px){.vendor-main-tabs{display:flex;gap:.45rem}.vendor-main-tab{flex:0 0 auto;padding:.7rem .8rem;font-size:.78rem}}\n    .vendor-main-tab:hover{transform:translateY(-1px);border-color:rgba(56,189,248,.35);background:rgba(56,189,248,.08)}
     .vendor-main-tab.active{color:#fff;border-color:rgba(56,189,248,.55);background:linear-gradient(135deg,rgba(14,165,233,.28),rgba(79,70,229,.24));box-shadow:0 10px 30px rgba(14,165,233,.12)}
     .vendor-tab-panel{display:none}.vendor-tab-panel.active{display:block}
+    #vendorTab-orders .vendor-order-filters{flex-wrap:wrap!important}
+    #ordersBody [data-label="رقم الطلب"] .font-bold{display:inline-block;vertical-align:middle}
+    #ordersBody [data-label="رقم الطلب"] .vendor-receipt-slot{display:inline-flex;vertical-align:middle;margin-inline-start:4px}
+    #ordersBody [data-label="رقم الطلب"] .vendor-receipt-slot:empty{display:none}
     .vendor-order-filters{display:flex;flex-wrap:wrap;gap:.5rem;margin:.85rem 0 1rem}
     .vendor-order-filter{border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#cbd5e1;border-radius:999px;padding:.55rem .85rem;font-size:.78rem;font-weight:800;cursor:pointer;transition:.2s ease}
     .vendor-order-filter:hover{border-color:rgba(56,189,248,.35)}
@@ -79,7 +83,37 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
     .vendor-order-goods bdi{font-size:12px;font-weight:900;white-space:nowrap;font-variant-numeric:tabular-nums}
   </style>
   <link rel="stylesheet" href="css/vendor-kinto-glass-v166.css?v=20260923-v166">
+  <link rel="stylesheet" href="css/vendor-desktop-sidebar.css?v=20261202-inventory-index-v1">
+  <script defer src="js/vendor-desktop-sidebar.js?v=20261202-v2"></script>
 <link rel="stylesheet" href="css/kinto-storefront-ads.css?v=20261210-v2">
+<script src="js/kinto-customer-phone.js"></script>
+<script src="js/vendor-order-alerts.js?v=6"></script>
+<style>
+#ordersBody tr:has([data-stage="pending"]){outline:2px solid #dc143c;outline-offset:-2px}
+#ordersBody tr:has([data-stage="shipped"]){outline:2px solid #eab308;outline-offset:-2px}
+#ordersBody .vendor-whatsapp{background:#047857;color:white;border-radius:8px;padding:5px 12px;font-weight:700;margin:4px auto;display:block}
+#ordersBody .vendor-whatsapp:hover{background:#065f46}
+#waitingOrders:not([hidden]){display:block;width:100%;padding:7px;background:#ffe8aa;color:#562d04;font-weight:700}
+#alertWelcome{padding:14px;margin:8px auto;max-width:min(96%,1450px);border:1px solid #0d9488;border-radius:14px;background:#0d948815;font-size:14px}
+#alertWelcome p{margin:5px 0 10px}
+#alertWelcome button{padding:7px 12px;border-radius:9px;font-weight:700}
+#startAlerts{background:#066052;color:white}
+#merchantContact{margin:auto;width:min(92vw,410px);padding:22px;border:1px solid #247b65;border-radius:18px;background:#07342d;color:#fff;text-align:right;line-height:1.7}
+#merchantContact::backdrop{background:rgba(2,12,18,.72)}
+#merchantContact h2{font-size:18px;font-weight:800}
+#merchantContact p{font-size:14px;margin:10px 0}
+#merchantContact bdi{font-weight:700;color:#a7f3d0}
+#merchantContact button{padding:8px 14px;border-radius:9px;font-weight:700;border:1px solid #ffffff45}
+#merchantContact #openCustomerChat{background:#86efac;color:#052e24}
+#alertOptions summary{cursor:pointer;font-weight:700;font-size:13px}
+#alertOptions[open]{width:100%}
+#alertOptions>div{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:12px 0;font-size:13px}
+#alertOptions button,#orderTone{background:#075e54;color:white;padding:6px 10px;border-radius:8px}
+.wait-age{display:block;margin:4px auto;font-size:11px;border-radius:8px;padding:3px 6px;color:white;background:#047857}
+.wait-age[data-age="5"]{background:#b45309}
+.wait-age[data-age="10"]{background:#be123c}
+</style>
+<script defer src="js/vendor-device-alerts.js"></script>
 </head>
 <body class="min-h-screen text-slate-100 transition-colors duration-300">
 
@@ -99,6 +133,16 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
   </div>
 </section>
 
+<dialog id="merchantContact" dir="rtl" aria-labelledby="merchantContactTitle">
+  <h2 id="merchantContactTitle">مراسلة الزبون على واتساب</h2>
+  <p><strong id="contactStore"></strong> · طلب <bdi id="contactOrder"></bdi><br>
+  رقم المتجر المسجّل <bdi id="contactPhone"></bdi></p>
+  <p>الرسالة راح تنرسل من الحساب المفتوح في واتساب. تأكّد أنه حساب المتجر قبل الإرسال، لأن KINTO ما يقدر يبدّل الحساب تلقائياً.</p>
+  <form method="dialog">
+    <button type="button" id="openCustomerChat">فتح محادثة الزبون</button>
+    <button value="cancel" autofocus>إلغاء</button>
+  </form>
+</dialog>
 <div id="dashboardView" class="hidden min-h-screen">
   <header class="sticky top-0 z-40 border-b border-white/10 bg-slate-950/80 backdrop-blur-xl">
     <div class="mx-auto flex max-w-[1500px] items-center justify-between gap-3 px-4 py-3 md:px-6">
@@ -111,8 +155,15 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
         <button type="button" onclick="vendorLogout()" class="rounded-xl border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-sm font-bold text-rose-200">تسجيل الخروج</button>
       </div>
     </div>
+  <button type="button" id="waitingOrders" hidden onclick="showWaitingOrders()"></button>
   </header>
 
+    <section id="alertWelcome" hidden aria-labelledby="alertWelcomeTitle">
+<strong id="alertWelcomeTitle">🔔 فعّل إشعارات طلبات KINTO</strong>
+<p>جرّب النغمة واسمح بإشعارات الجهاز حتى تنتبه للطلبات الجديدة. تقدر تغيّر اختيارك من إعدادات التنبيهات.</p>
+<button type="button" id="startAlerts">تفعيل الإشعارات وتجربة الصوت</button>
+<button type="button" id="laterAlerts">لاحقاً</button>
+</section>
   <main class="mx-auto max-w-[1500px] p-4 md:p-6">
     <div id="globalNotice" class="mb-4 hidden rounded-2xl border p-3 text-sm font-bold"></div>
 
@@ -129,11 +180,12 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
 
     <nav class="vendor-main-tabs" aria-label="أقسام لوحة التاجر">
       <button id="vendorTabBtn-orders" type="button" class="vendor-main-tab active" onclick="setVendorTab('orders')">📦 إدارة الطلبات</button>
+      <button id="vendorTabBtn-products" type="button" class="vendor-main-tab" onclick="setVendorTab('products')">🛍️ المنتجات والمخزون</button>
       <button id="vendorTabBtn-finance" type="button" class="vendor-main-tab" onclick="setVendorTab('finance')">💰 الحساب المالي</button>
       <button id="vendorTabBtn-growth" type="button" class="vendor-main-tab" onclick="setVendorTab('growth')">📈 أداء متجري</button>
       <button id="vendorTabBtn-adResults" type="button" class="vendor-main-tab" onclick="setVendorTab('adResults')">📣 نتائج إعلاناتي</button>
-      <button id="vendorTabBtn-products" type="button" class="vendor-main-tab" onclick="setVendorTab('products')">🛍️ المنتجات والمخزون</button><button id="vendorTabBtn-notifications" type="button" class="vendor-main-tab" onclick="setVendorTab('notifications')">🔔 إشعارات الإدارة <span id="vendorNotifBadge" class="vendor-order-count hidden">0</span></button>
       <button id="vendorTabBtn-storefrontAds" type="button" class="vendor-main-tab" onclick="setVendorTab('storefrontAds')">إعلانات متجري</button>
+      <button id="vendorTabBtn-notifications" type="button" class="vendor-main-tab" onclick="setVendorTab('notifications')">🔔 إشعارات الإدارة <span id="vendorNotifBadge" class="vendor-order-count hidden">0</span></button>
       <button id="vendorTabBtn-deals" type="button" class="vendor-main-tab" onclick="setVendorTab('deals')">🎁 حملاتي</button>
       <button id="vendorTabBtn-dealsHistory" type="button" class="vendor-main-tab" onclick="setVendorTab('dealsHistory')">📚 سجل الحملات</button>
     </nav>
@@ -232,15 +284,23 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
     </section>
     <section id="vendorTab-orders" class="vendor-tab-panel active">
       <div class="glass rounded-3xl p-4 md:p-5">
-        <div class="mb-3 flex flex-wrap items-center justify-between gap-2"><div><h2 class="vendor-text text-lg font-black">إدارة الطلبات</h2><p class="vendor-muted mt-1 text-xs text-slate-400">عرض كامل للطلبات مع فلاتر سريعة حسب الحالة، بدون تمرير أفقي.</p></div><button onclick="loadOrders()" class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-black">تحديث الطلبات</button></div>
+        <div class="vendor-orders-heading mb-3 flex flex-wrap items-center justify-between gap-2"><div><h2 class="vendor-text text-lg font-black">إدارة الطلبات</h2><p class="vendor-muted mt-1 text-xs text-slate-400">عرض كامل للطلبات مع فلاتر سريعة حسب الحالة، بدون تمرير أفقي.</p></div><details id="alertOptions"><summary>إعدادات التنبيهات</summary>
+<div><label>النغمة <select id="orderTone"><option value="bell">جرس</option><option value="soft">هادئة</option><option value="loud">جرس عالٍ</option></select></label>
+<button type="button" id="testTone">تجربة الصوت</button>
+<label><input id="repeatTone" type="checkbox" checked> تذكير بعد دقيقة و٣ دقائق ما دام الطلب بانتظار الموافقة</label>
+<button type="button" id="enablePush">تفعيل إشعارات الجهاز</button>
+<small id="pushState" role="status"></small></div></details>
+<button type="button" id="vendorSound" aria-pressed="false" class="rounded-lg border border-white/10 px-3 py-2 text-xs font-black">🔕 تفعيل صوت الطلبات</button><button onclick="loadOrders()" class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-black">تحديث الطلبات</button></div>
         <div class="vendor-order-filters" aria-label="فلترة الطلبات">
           <button type="button" class="vendor-order-filter active" data-order-filter="all" onclick="setVendorOrderFilter('all')">الكل <span class="vendor-order-count" data-order-count="all">0</span></button>
           <button type="button" class="vendor-order-filter" data-order-filter="pending" onclick="setVendorOrderFilter('pending')">بانتظار الموافقة <span class="vendor-order-count" data-order-count="pending">0</span></button>
           <button type="button" class="vendor-order-filter" data-order-filter="delivery" onclick="setVendorOrderFilter('delivery')">قيد التوصيل <span class="vendor-order-count" data-order-count="delivery">0</span></button>
           <button type="button" class="vendor-order-filter" data-order-filter="delivered" onclick="setVendorOrderFilter('delivered')">تم التسليم <span class="vendor-order-count" data-order-count="delivered">0</span></button>
+          <button type="button" class="vendor-order-filter" data-order-filter="received" onclick="setVendorOrderFilter('received')">✓ أكّد العميل الاستلام <span class="vendor-order-count" data-order-count="received">0</span></button>
+          <button type="button" class="vendor-order-filter" data-order-filter="awaitingReceipt" onclick="setVendorOrderFilter('awaitingReceipt')">بانتظار تأكيد العميل <span class="vendor-order-count" data-order-count="awaitingReceipt">0</span></button>
           <button type="button" class="vendor-order-filter" data-order-filter="returns" onclick="setVendorOrderFilter('returns')">المرتجعات <span class="vendor-order-count" data-order-count="returns">0</span></button>
         </div>
-        <p class="vendor-muted mb-3 text-xs text-slate-400">تظهر هنا طلبات هذا المتجر فقط من دورة الطلبات الرئيسية، مع إخفاء هاتف العميل وعنوانه التفصيلي حفاظًا على الخصوصية.</p>
+        <p class="vendor-orders-scope-note vendor-muted mb-3 text-xs text-slate-400">تظهر هنا طلبات هذا المتجر فقط من دورة الطلبات الرئيسية، مع إخفاء هاتف العميل وعنوانه التفصيلي حفاظًا على الخصوصية.</p>
         <div class="vendor-table-wrap vendor-orders-table-wrap"><table class="vendor-responsive-table text-sm"><colgroup><col style="width:7%"><col style="width:12%"><col style="width:14%"><col style="width:6%"><col style="width:7%"><col style="width:11%"><col style="width:12%"><col style="width:12%"><col style="width:9%"><col style="width:10%"></colgroup><thead class="border-b border-white/10 text-slate-400"><tr><th>الصورة</th><th>رقم الطلب</th><th>المنتج</th><th>الكمية</th><th>عدد الطرود</th><th>المحافظة / المدينة</th><th>الشحن</th><th>الحالة</th><th>توصيل مجاني</th><th>الإجراء</th></tr></thead><tbody id="ordersBody"></tbody></table></div>
       </div>
     </section>
@@ -318,17 +378,17 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
       </div>
     </section>
     <section id="vendorTab-products" class="vendor-tab-panel">
-      <div class="grid gap-4 xl:grid-cols-[1.45fr_.55fr]">
-        <div class="glass rounded-3xl p-4 md:p-5">
-          <div class="mb-4 flex flex-wrap items-center justify-between gap-2"><div><h2 class="vendor-text text-lg font-black">إدارة المنتجات والمخزون</h2><p class="vendor-muted text-xs text-slate-400">الوصف المختصر بحد أقصى 30 حرفًا.</p></div><button type="button" onclick="openProductModal()" class="rounded-xl bg-emerald-500 px-4 py-2 text-sm font-black transition hover:bg-emerald-400">+ منتج جديد</button></div>
+      <div class="vendor-inventory-layout grid gap-4 xl:grid-cols-[1.45fr_.55fr]">
+        <div class="vendor-inventory-list glass rounded-3xl p-4 md:p-5">
+          <div class="vendor-inventory-heading mb-4 flex flex-wrap items-center justify-between gap-2"><div><h2 class="vendor-text text-lg font-black">إدارة المنتجات والمخزون</h2><p class="vendor-muted text-xs text-slate-400">الوصف المختصر بحد أقصى 30 حرفًا.</p></div><button type="button" onclick="openProductModal()" class="rounded-xl bg-emerald-500 px-4 py-2 text-sm font-black transition hover:bg-emerald-400">+ منتج جديد</button></div>
           <div class="mb-3 flex flex-wrap gap-2">
             <button type="button" data-inventory-report="all" class="rounded-xl border border-white/20 px-3 py-2 text-xs font-black">كشف جميع المنتجات</button>
             <button type="button" data-inventory-report="shortages" class="rounded-xl border border-amber-400/40 px-3 py-2 text-xs font-black text-amber-200">كشف النواقص</button>
           </div>
-          <div id="lowStockBanner" class="mb-3 hidden rounded-2xl border border-amber-400/20 bg-amber-500/10 p-3 text-sm font-bold text-amber-200"></div>
-          <div class="vendor-table-wrap"><table class="vendor-compact-table text-sm"><thead class="border-b border-white/10 text-slate-400"><tr><th>المنتج</th><th>السعر</th><th>المخزون</th><th>الخيارات</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody id="productsBody"></tbody></table></div>
+          <button id="lowStockBanner" type="button" aria-pressed="false" aria-controls="productsBody" class="mb-3 hidden w-full rounded-2xl border border-amber-400/20 bg-amber-500/10 p-3 text-right text-sm font-bold text-amber-200"></button>
+          <div class="vendor-table-wrap"><table class="vendor-compact-table text-sm"><thead class="border-b border-white/10 text-slate-400"><tr><th class="vendor-inventory-sequence" scope="col">#</th><th class="vendor-inventory-product">المنتج</th><th>السعر</th><th>المخزون</th><th>الخيارات</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody id="productsBody"></tbody></table></div>
         </div>
-        <div class="glass rounded-3xl p-4 md:p-5">
+        <div class="vendor-inventory-pricing glass rounded-3xl p-4 md:p-5">
           <h2 class="vendor-text text-lg font-black">سعر الصرف المركزي</h2>
           <p class="vendor-muted mt-1 text-xs leading-6 text-slate-400">يُحفظ السعر على مستوى المتجر وتُعرض جميع أسعار المنتجات بالقيمة المحولة فورًا دون إتلاف السعر الأصلي.</p>
           <div class="mt-4 grid grid-cols-2 gap-3">
@@ -345,12 +405,12 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
 </div>
 
 <div id="productModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-  <div class="glass max-h-[92vh] w-full max-w-3xl overflow-auto rounded-3xl p-5 shadow-glass">
-    <div class="mb-4 flex items-center justify-between"><h2 id="productModalTitle" class="vendor-text text-xl font-black">إضافة منتج</h2><button onclick="closeProductModal()" class="rounded-lg bg-rose-500 px-3 py-1 font-black">×</button></div>
+  <div class="product-editor-shell glass max-h-[92vh] w-full max-w-3xl overflow-auto rounded-3xl p-5 shadow-glass">
+    <div class="product-editor-heading mb-4 flex items-center justify-between"><h2 id="productModalTitle" class="vendor-text text-xl font-black">إضافة منتج</h2><button onclick="closeProductModal()" class="rounded-lg bg-rose-500 px-3 py-1 font-black">×</button></div>
     <input id="productId" type="hidden">
-    <div class="grid gap-3 md:grid-cols-2">
+    <div class="product-editor-fields grid gap-3 md:grid-cols-2">
       <input id="productName" class="field" placeholder="اسم المنتج">
-      <div class="md:col-span-2">
+      <div class="product-editor-images md:col-span-2">
         <input id="productImageFile" class="field" type="file" accept="image/jpeg, image/png, image/webp">
         <p class="mt-2 text-xs leading-relaxed text-amber-200/90" role="note">المقاس الموصى به لصورة المنتج: <strong dir="ltr">1000 × 800 px (5:4)</strong>. اجعل المنتج واضحاً في الوسط ويملأ معظم الصورة دون قصّه، وقلّل الفراغات حوله. يمكنك رفع صور بمقاسات أخرى أيضاً.</p>
         <input id="productImage" type="hidden">
@@ -370,7 +430,7 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
       <input id="productSizes" class="field" placeholder="المقاسات: S, M, L, XL">
       <input id="productVolumes" class="field md:col-span-2" placeholder="الأحجام: 250ml, 500ml ...">
     </div>
-    <div class="mt-4 flex gap-2"><button onclick="saveProduct()" class="rounded-xl bg-emerald-500 px-5 py-2 font-black">حفظ المنتج</button><button onclick="closeProductModal()" class="rounded-xl bg-slate-700 px-5 py-2">إلغاء</button></div>
+    <div class="product-editor-actions mt-4 flex gap-2"><button onclick="saveProduct()" class="rounded-xl bg-emerald-500 px-5 py-2 font-black">حفظ المنتج</button><button onclick="closeProductModal()" class="rounded-xl bg-slate-700 px-5 py-2">إلغاء</button></div>
   </div>
 </div>
 
@@ -403,7 +463,9 @@ async function syncProductPricingSnapshots(){
       const options=rawOptions(previousOptions),snapshot=productPricingSnapshot(candidate);
       if(!snapshot)return;
       const current=options.pricing||null;
-      if(current&&JSON.stringify(current)===JSON.stringify(snapshot))return;
+      // JSONB can reorder keys without changing any pricing value.
+      if(current&&Object.keys(current).length===Object.keys(snapshot).length&&
+        Object.keys(snapshot).every(key=>current[key]===snapshot[key]))return;
       options.pricing=snapshot;
       // A paid order may have changed stock inside options since this row was loaded.
       // Only write the pricing snapshot when the complete options value still matches.
@@ -435,7 +497,9 @@ function requireSecureVendorLogin(message){
   try{if(vendorOrdersRealtime)sb.removeChannel(vendorOrdersRealtime)}catch(e){console.warn('Vendor realtime cleanup:',e)}
   sessionStorage.removeItem('meshwar_vendor_store');
   sessionStorage.removeItem('meshwar_vendor_session_v95');
-  vendorStore=null;orders=[];products=[];
+  vendorStore=null;orders=[];products=[];receiptResults.clear();
+  $('ordersBody').replaceChildren();
+  $('productsBody').replaceChildren();
   $('dashboardView').classList.add('hidden');
   $('loginView').classList.remove('hidden');
   $('loginPassword').value='';
@@ -444,17 +508,40 @@ function requireSecureVendorLogin(message){
 }
 async function loadDashboardOrders(){
   if(window.MeshwarVendorV94?.loadOrders)return window.MeshwarVendorV94.loadOrders();
-  if(window.parent!==window){
-    await new Promise(resolve=>{const timer=setTimeout(resolve,300);window.addEventListener('meshwar:vendor-segment-adapter-ready',()=>{clearTimeout(timer);resolve()},{once:true})});
-  }
-  const secureOrdersLoader=window.MeshwarVendorV94?.loadOrders;
-  return secureOrdersLoader?secureOrdersLoader():loadOrders();
+  await new Promise(resolve=>{
+    const done=()=>{
+      clearTimeout(timer);
+      window.removeEventListener('meshwar:vendor-segment-adapter-ready',done);
+      window.removeEventListener('meshwar:vendor-segment-adapter-failed',done);
+      resolve();
+    };
+    const timer=setTimeout(done,8000);
+    window.addEventListener('meshwar:vendor-segment-adapter-ready',done);
+    window.addEventListener('meshwar:vendor-segment-adapter-failed',done);
+  });
+  if(window.MeshwarVendorV94?.loadOrders)return window.MeshwarVendorV94.loadOrders();
+  showNotice('تعذّر تحميل قائمة الطلبات. أعد تحميل الصفحة للمحاولة مرة أخرى.',true);
 }
 async function openDashboard(){if(!vendorStore)return;if(!vendorHasActiveSession())return requireSecureVendorLogin('انتهت جلسة المتجر الآمنة. سجّل الدخول مجدداً لعرض المنتجات والطلبات.');$('loginView').classList.add('hidden');$('dashboardView').classList.remove('hidden');$('storeName').textContent=vendorStore.store_name||'المتجر';$('storeMeta').textContent=[vendorStore.specialty,vendorStore.governorate].filter(Boolean).join(' • ');$('storeLogo').src=vendorStore.logo_url||PLACEHOLDER;$('storeLogo').onerror=()=>{$('storeLogo').src=PLACEHOLDER};$('exchangeRate').value=vendorStore.exchange_rate||1;$('exchangeBase').value='USD';$('exchangeTarget').value=vendorStore.exchange_target_currency||'IQD';renderExchangePreview();await Promise.all([loadProducts(),loadDashboardOrders(),loadFinance(),loadVendorNotifV399()]);await setupVendorOrdersRealtime()}
 function toggleTheme(){document.documentElement.classList.toggle('dark');document.documentElement.classList.toggle('light')}
 
-async function loadProducts(){if(!vendorStore)return;const{data,error}=await sb.from('local_products').select('*').eq('store_id',vendorStore.id).order('created_at',{ascending:false});if(error){if(vendorSessionFailure(error))return requireSecureVendorLogin('انتهت جلسة المتجر الآمنة. سجّل الدخول مجدداً لعرض المنتجات والطلبات.');showNotice('تعذر تحميل المنتجات: '+error.message,true);return}products=data||[];await syncProductPricingSnapshots();renderProducts();renderStats()}
-function renderProducts(){const rate=Number(vendorStore?.exchange_rate||1),target=vendorStore?.exchange_target_currency||vendorStore?.default_currency||'',rows=products.map(p=>{const opt=safeOptions(p.options),stock=Number(p.stock_quantity||0),threshold=Number(p.low_stock_threshold||0),low=stock<=threshold,vendorUsd=Number(p.discount_price??p.base_price??0),commission=Number(vendorStore?.commission_rate??10),pricing=window.MeshwarLocalPricing,customerUsd=pricing.customerPriceUSD(vendorUsd,commission),converted=(String(target||'').toUpperCase()==='USD'?customerUsd:pricing.customerPriceLocal(vendorUsd,commission,rate));return `<tr class="border-b border-white/5 ${low?'bg-amber-500/5':''}"><td class="p-3"><div class="flex items-center gap-3"><img loading="lazy" decoding="async" class="h-12 w-12 rounded-xl object-cover" src="${esc(p.image_url||PLACEHOLDER)}" onerror="this.src='${esc(PLACEHOLDER)}'"><div><div class="vendor-text text-[1.1rem] font-black text-white">${esc(p.product_name)}</div><div style="color:#ffffff;font-size:.95rem;font-weight:500;line-height:1.5">${esc(p.description||'')}</div></div></div></td><td><div class="font-bold"><span dir="ltr" style="display:inline-block;direction:ltr;unicode-bidi:isolate">${money(vendorUsd,'USD')}</span></div><div class="text-xs text-sky-300">سعر العميل: <span dir="ltr" style="display:inline-block;direction:ltr;unicode-bidi:isolate">${money(customerUsd,'USD')} / ${money(converted,target)}</span></div>${p.discount_price!=null?`<div class="vendor-muted text-xs text-slate-500 line-through"><span dir="ltr" style="display:inline-block;direction:ltr;unicode-bidi:isolate">${money(p.base_price,'USD')}</span></div>`:''}</td><td><span class="rounded-full px-2 py-1 text-xs font-black ${stock===0?'bg-rose-500/15 text-rose-300':low?'bg-amber-500/15 text-amber-300':'bg-emerald-500/15 text-emerald-300'}">${stock}</span></td><td class="max-w-[260px] text-xs text-slate-300">${[opt.colors.join(' / '),opt.sizes.join(' / '),opt.volumes.join(' / ')].filter(Boolean).map(esc).join('<br>')||'—'}</td><td>${p.is_out_of_stock||stock===0?'<span class="text-rose-300">نفد</span>':low?'<span class="text-amber-300">منخفض</span>':'<span class="text-emerald-300">متوفر</span>'}</td><td><div class="flex gap-1"><button onclick="editProduct('${p.id}')" class="rounded-lg bg-sky-600 px-2 py-1 text-xs font-bold">تعديل</button><button onclick="deleteProduct('${p.id}')" class="rounded-lg bg-rose-600 px-2 py-1 text-xs font-bold">حذف</button></div></td></tr>`}).join('');$('productsBody').innerHTML=rows||'<tr><td colspan="6" class="p-6 text-center text-slate-400">لا توجد منتجات بعد.</td></tr>';const low=products.filter(p=>Number(p.stock_quantity||0)<=Number(p.low_stock_threshold||0));const b=$('lowStockBanner');if(low.length){b.textContent=`⚠️ ${low.length} منتج وصل إلى حد المخزون المنخفض أو نفد.`;b.classList.remove('hidden')}else b.classList.add('hidden')}
+let productRequest=0;
+async function loadProducts(){
+  if(!vendorStore)return;
+  const store=vendorStore,request=++productRequest;
+  const current=()=>request===productRequest&&vendorStore===store;
+  const {data,error}=await sb.from('local_products').select('*').eq('store_id',store.id).order('created_at',{ascending:false});
+  if(!current())return;
+  if(error||!Array.isArray(data)){
+    if(error&&vendorSessionFailure(error))return requireSecureVendorLogin('انتهت جلسة المتجر الآمنة. سجّل الدخول مجدداً لعرض المنتجات والطلبات.');
+    showNotice('تعذر تحميل المنتجات: '+(error?.message||'استجابة غير مكتملة، أعد المحاولة.'),true);
+    return;
+  }
+  products=data;
+  await syncProductPricingSnapshots();
+  if(current()){renderProducts();renderStats()}
+}
+function renderProducts(){const rate=Number(vendorStore?.exchange_rate||1),target=vendorStore?.exchange_target_currency||vendorStore?.default_currency||'',rows=products.map((p,index)=>{const opt=safeOptions(p.options),stock=Number(p.stock_quantity||0),threshold=Number(p.low_stock_threshold||0),low=stock<=threshold,vendorUsd=Number(p.discount_price??p.base_price??0),commission=Number(vendorStore?.commission_rate??10),pricing=window.MeshwarLocalPricing,customerUsd=pricing.customerPriceUSD(vendorUsd,commission),converted=(String(target||'').toUpperCase()==='USD'?customerUsd:pricing.customerPriceLocal(vendorUsd,commission,rate));return `<tr data-low-stock="${low}" class="border-b border-white/5 ${low?'bg-amber-500/5':''}"><td class="vendor-inventory-sequence" dir="ltr">${index+1}</td><td class="vendor-inventory-product p-3"><div class="flex items-center gap-3"><img loading="lazy" decoding="async" class="h-12 w-12 rounded-xl object-cover" src="${esc(p.image_url||PLACEHOLDER)}" onerror="this.src='${esc(PLACEHOLDER)}'"><div><div class="vendor-text text-[1.1rem] font-black text-white">${esc(p.product_name)}</div><div style="color:#ffffff;font-size:.95rem;font-weight:500;line-height:1.5">${esc(p.description||'')}</div></div></div></td><td><div class="font-bold"><span dir="ltr" style="display:inline-block;direction:ltr;unicode-bidi:isolate">${money(vendorUsd,'USD')}</span></div><div class="text-xs text-sky-300">سعر العميل: <span dir="ltr" style="display:inline-block;direction:ltr;unicode-bidi:isolate">${money(customerUsd,'USD')} / ${money(converted,target)}</span></div>${p.discount_price!=null?`<div class="vendor-muted text-xs text-slate-500 line-through"><span dir="ltr" style="display:inline-block;direction:ltr;unicode-bidi:isolate">${money(p.base_price,'USD')}</span></div>`:''}</td><td><span class="rounded-full px-2 py-1 text-xs font-black ${stock===0?'bg-rose-500/15 text-rose-300':low?'bg-amber-500/15 text-amber-300':'bg-emerald-500/15 text-emerald-300'}">${stock}</span></td><td class="max-w-[260px] text-xs text-slate-300">${[opt.colors.join(' / '),opt.sizes.join(' / '),opt.volumes.join(' / ')].filter(Boolean).map(esc).join('<br>')||'—'}</td><td>${p.is_out_of_stock||stock===0?'<span class="text-rose-300">نفد</span>':low?'<span class="text-amber-300">منخفض</span>':'<span class="text-emerald-300">متوفر</span>'}</td><td><div class="flex gap-1"><button onclick="editProduct('${p.id}')" class="rounded-lg bg-sky-600 px-2 py-1 text-xs font-bold">تعديل</button><button onclick="deleteProduct('${p.id}')" class="rounded-lg bg-rose-600 px-2 py-1 text-xs font-bold">حذف</button></div></td></tr>`}).join('');$('productsBody').innerHTML=rows||'<tr><td colspan="7" class="p-6 text-center text-slate-400">لا توجد منتجات بعد.</td></tr>';const low=products.filter(p=>Number(p.stock_quantity||0)<=Number(p.low_stock_threshold||0));const b=$('lowStockBanner');b.dataset.lowStockCount=String(low.length);if(!low.length)b.setAttribute('aria-pressed','false');b.textContent=b.getAttribute('aria-pressed')==='true'?'عرض كل المنتجات':`⚠️ عرض المنتجات ذات المخزون المنخفض أو النافد (${low.length})`;b.classList.toggle('hidden',!low.length)}
 
 const PRODUCT_IMAGES_BUCKET='product-images';
 async function uploadProductImage(file){
@@ -577,8 +664,26 @@ function renderVendorNotifV399(){const box=$('vendorNotifList');if(!box)return;c
 async function loadVendorNotifV399(){const s=vendorNotifSessionV399();if(!s)return;const{data,error}=await sb.rpc('vendor_notifications_v391',{p_session_token:s.token,p_limit:100});if(error){console.warn('V399 notifications',error);return}vendorNotifRowsV399=data?.items||[];const unread=Number(data?.unread||0),b=$('vendorNotifBadge');if(b){b.textContent=String(unread);b.classList.toggle('hidden',unread<1)}renderVendorNotifV399()}
 async function vendorNotifActionV399(id,action){const s=vendorNotifSessionV399();if(!s)return requireSecureVendorLogin();const{error}=await sb.rpc('vendor_notification_action_v391',{p_session_token:s.token,p_notification_id:id,p_action:action});if(error)return showNotice('تعذر تحديث الإشعار: '+error.message,true);await loadVendorNotifV399()}
 function setVendorOrderFilter(filter){activeVendorOrderFilter=filter||'all';document.querySelectorAll('[data-order-filter]').forEach(btn=>btn.classList.toggle('active',btn.dataset.orderFilter===activeVendorOrderFilter));window.renderVendorOrders()}
-function updateVendorOrderCounters(){const keys=['all','pending','delivery','delivered','returns'];keys.forEach(key=>{const el=document.querySelector(`[data-order-count="${key}"]`);if(!el)return;const n=key==='all'?orders.length:orders.reduce((sum,o)=>{const prev=activeVendorOrderFilter;activeVendorOrderFilter=key;const hit=vendorOrderMatchesFilter(o);activeVendorOrderFilter=prev;return sum+(hit?1:0)},0);el.textContent=String(n);el.setAttribute('aria-label',`${n} طلب`)})}
-function vendorOrderMatchesFilter(o){const status=String(o?.status||'').trim();if(activeVendorOrderFilter==='all')return true;if(activeVendorOrderFilter==='delivered')return isDeliveredOrder(status);if(activeVendorOrderFilter==='returns')return /مرتجع|ارجاع|إرجاع|مرفوض|رفض|ملغي|ملغى|return/i.test(status);if(activeVendorOrderFilter==='delivery')return /مندوب|قيد التوصيل|تم الشحن|شحن|توزيع|فرع|delivery|courier/i.test(status)&&!isDeliveredOrder(status);if(activeVendorOrderFilter==='pending')return /انتظار|بانتظار|موافقة|تدقيق|جديد|pending|approval/i.test(status);return true}
+const receiptFilters=['received','awaitingReceipt'];
+let receiptResults=new Map();
+const receiptId=o=>String(o._v95OrderId||o.id);
+function applyVendorReceipts(results){
+  receiptResults=results;
+  if(receiptFilters.includes(activeVendorOrderFilter))window.renderVendorOrders();
+  else updateVendorOrderCounters();
+}
+function updateVendorOrderCounters(){
+  const unknown=orders.some(o=>isDeliveredOrder(o.status)&&!receiptResults.has(receiptId(o)));
+  const keys=['all','pending','delivery','delivered',...receiptFilters,'returns'];keys.forEach(key=>{const el=document.querySelector(`[data-order-count="${key}"]`);if(!el)return;
+    if(unknown&&receiptFilters.includes(key)){
+      el.textContent='…';el.setAttribute('aria-label','بانتظار التحقق من الاستلام');return;
+    }
+    const n=key==='all'?orders.length:orders.reduce((sum,o)=>{const prev=activeVendorOrderFilter;activeVendorOrderFilter=key;const hit=vendorOrderMatchesFilter(o);activeVendorOrderFilter=prev;return sum+(hit?1:0)},0);el.textContent=String(n);el.setAttribute('aria-label',`${n} طلب`)})}
+function vendorOrderMatchesFilter(o){const status=String(o?.status||'').trim();if(activeVendorOrderFilter==='all')return true;if(receiptFilters.includes(activeVendorOrderFilter)){
+  const id=receiptId(o);
+  return isDeliveredOrder(status)&&receiptResults.has(id)&&Boolean(receiptResults.get(id))===(activeVendorOrderFilter==='received');
+}
+if(activeVendorOrderFilter==='delivered')return isDeliveredOrder(status);if(activeVendorOrderFilter==='returns')return /مرتجع|ارجاع|إرجاع|مرفوض|رفض|ملغي|ملغى|return/i.test(status);if(activeVendorOrderFilter==='delivery')return /مندوب|قيد التوصيل|تم الشحن|شحن|توزيع|فرع|delivery|courier/i.test(status)&&!isDeliveredOrder(status);if(activeVendorOrderFilter==='pending')return /انتظار|بانتظار|موافقة|تدقيق|جديد|pending|approval/i.test(status);return true}
 async function loadVendorOrderGoodsAmounts(rows,token){
   const ids=[...new Set(rows.map(order=>order._v95OrderId||order.id).filter(Boolean))];
   if(!ids.length||!token)return;
@@ -595,10 +700,10 @@ function vendorOrderGoodsAmount(order){
     ? esc(money(amount,goods.currency))
     : '<span aria-label="المبلغ غير متاح">—</span>';
   const name=String(goods?.customer_name||'').trim();
-  return `<span class="vendor-order-goods"><span>مبلغ الطلب</span><bdi dir="ltr">${value}</bdi></span>${name?`<bdi class="vendor-order-customer" title="${esc(name)}">${esc(name)}</bdi>`:''}`;
+  return `<span class="vendor-order-goods"><span>مبلغ الطلب</span><bdi dir="ltr">${value}</bdi></span>${name?`<bdi class="vendor-order-customer" title="${esc(name)}">${esc(name)}</bdi>`:''}${vendorOrderContact(order,activeVendorOrderFilter==='all',esc,isDeliveredOrder)}`;
 }
 function renderVendorOrders(){const body=$('ordersBody');if(!body)return;updateVendorOrderCounters();const visible=orders.filter(vendorOrderMatchesFilter);body.innerHTML=visible.map(o=>{const image=vendorOrderProductImage(o),thumb=image?`<img loading="lazy" decoding="async" src="${esc(image)}" alt="${esc(orderProductName(o))}" class="mx-auto h-14 w-14 rounded-xl border border-amber-400/20 bg-white/5 object-contain p-1" onerror="this.style.display='none'">`:'---';return `<tr class="border-b border-white/5" data-vendor-order-id="${esc(o.id)}"><td data-label="الصورة">${thumb}</td><td data-label="رقم الطلب"><div class="font-bold">${esc(o.order_code||String(o.id).slice(0,8))}</div><div class="vendor-muted text-xs text-slate-500">${new Date(o.created_at).toLocaleString('ar')}</div></td><td data-label="المنتج">${esc(orderProductName(o))}</td><td data-label="الكمية">${orderQuantity(o)}</td><td data-label="عدد الطرود"><span class="rounded-full border border-amber-400/20 bg-amber-500/10 px-2 py-1 text-xs font-black text-amber-200">${orderParcelsCount(o)}</span></td><td data-label="المحافظة / المدينة"><div class="vendor-order-location">${esc(orderCity(o))}${vendorOrderGoodsAmount(o)}</div></td><td data-label="الحالة"><span class="rounded-full border border-white/10 bg-white/5 px-2 py-1 text-xs">${esc(o.status||'انتظار رد الموظف')}</span></td><td data-label="توصيل مجاني">—</td><td data-label="الإجراء"><div class="flex flex-wrap gap-2"><button type="button" onclick="printShippingLabel('${esc(o.id)}')" class="rounded-lg border border-sky-400/30 bg-sky-500/10 px-3 py-2 text-xs font-black text-sky-200 transition hover:bg-sky-500/20">🖨️ طباعة الملصق</button><button type="button" onclick="openVendorOrderDetails('${esc(o.id)}')" class="rounded-lg border border-violet-400/30 bg-violet-500/10 px-3 py-2 text-xs font-black text-violet-200 transition hover:bg-violet-500/20">تفاصيل</button></div></td></tr>`}).join('')||'<tr><td colspan="9" class="p-6 text-center text-slate-400">لا توجد طلبات ضمن هذا التصنيف.</td></tr>'}
-async function loadOrders(){if(!vendorStore)return;try{const currentStoreId=String(vendorStore.id||'').trim();if(!currentStoreId)throw new Error('معرّف المتجر الحالي غير صالح.');const{data,error}=await sb.from('orders').select('id,order_code,total_price,currency,status,created_at,details').order('created_at',{ascending:false}).limit(500);if(error)throw error;orders=(data||[]).filter(o=>{const d=normalizeOrderDetails(o?.details);return String(d?.source||'')==='local_store'&&String(d?.store_id||'').trim()===currentStoreId});await loadVendorOrderGoodsAmounts(orders,vendorNotifSessionV399()?.token);renderVendorOrders();renderFinance();renderStats()}catch(e){console.error('Vendor orders load error:',e);showNotice('تعذر تحميل الطلبات: '+(e.message||e),true)}}
+async function loadOrders(){if(window.parent!==window)return loadDashboardOrders();if(!vendorStore)return;try{const currentStoreId=String(vendorStore.id||'').trim();if(!currentStoreId)throw new Error('معرّف المتجر الحالي غير صالح.');const{data,error}=await sb.from('orders').select('id,order_code,total_price,currency,status,created_at,details').order('created_at',{ascending:false}).limit(500);if(error)throw error;orders=(data||[]).filter(o=>{const d=normalizeOrderDetails(o?.details);return String(d?.source||'')==='local_store'&&String(d?.store_id||'').trim()===currentStoreId});await loadVendorOrderGoodsAmounts(orders,vendorNotifSessionV399()?.token);vendorOrderSnapshot(currentStoreId,orders);renderVendorOrders();renderFinance();renderStats()}catch(e){console.error('Vendor orders load error:',e);showNotice('تعذر تحميل الطلبات: '+(e.message||e),true)}}
 async function kintoVendorPaidInvoiceProof(order,token){
   const orderId=String(order?._v95OrderId||order?.id||''),storeId=String(vendorStore?.id||'').trim(),details=normalizeOrderDetails(order?.details);
   if(!token||!orderId||!storeId||!kintoVendorInvoiceSourceAllowed(details)||String(details?.store_id||'').trim()!==storeId)return false;
@@ -698,14 +803,14 @@ window.MeshwarVendorRuntime={
   loadVendorOrderGoodsAmounts,
   vendorOrderGoodsAmount,
   labelHelpers:{normalizeOrderDetails,orderCity,orderQuantity,orderParcelsCount},
-  setOrders:value=>{orders=Array.isArray(value)?value:[]},
+  setOrders:value=>{orders=Array.isArray(value)?value:[];vendorOrderSnapshot(vendorStore?.id,orders)},
   money,
   financeCurrency,
   showNotice,
   renderFinance,
   renderStats,
   updateVendorOrderCounters,
-  vendorOrderMatchesFilter,
+  vendorOrderMatchesFilter,applyVendorReceipts,
   closeVendorOrderDetails,
   nativeLoadOrders:loadOrders,
   nativeRenderVendorOrders:renderVendorOrders,
@@ -731,7 +836,7 @@ const restored=storeSession();if(restored){vendorStore=restored;openDashboard()}
 <script defer src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" crossorigin="anonymous"></script>
 <script defer src="js/vendor-growth-charts-v168.js?v=20261012-v170-title"></script>
 
-<script src="js/kinto-unified-shipping-label-v1.js?v=20261011-4x5-inch-single-page-v1"></script>
+<script src="js/kinto-unified-shipping-label-v1.js?v=20261204-thermal-10x10-readable-v3"></script>
 <script id="kinto-unified-label-printShippingLabel">
 (function(){
  // One shared KINTO label; the vendor button has no independent label renderer.

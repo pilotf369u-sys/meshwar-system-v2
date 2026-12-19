@@ -58,26 +58,27 @@ function installEmployee(){
   window.orderRowHtml=function(o){
     const id=encodeURIComponent(cloudId(o.id)),qty=o._quantity||orderQuantity(o),price=product(o),status=o.status||'انتظار رد الموظف',code=o.order_code||o.id,due=collectionDue(o),mainPhone=o._customer_phone||o.customer_phone||'',ext=fee(o),extCur=extCurrencyValue(o),pricingDisabled=can('pricing')?'':'disabled';bindInputValue('price-'+id,price);bindInputValue('externalFee-'+id,ext);
     return `<tr class="${orderRowClass(status)}">
-<td><b>${escapeHtml(code)}</b><br><input id="ref-${id}" value="${escapeHtml(o.reference_order_no||'')}" placeholder="Sipariş No"><svg class="barcode-svg" data-barcode="${escapeHtml(code)}" data-order-id="${escapeHtml(cloudId(o.id))}"></svg><button class="btn btn-blue" onclick="printOrderBarcode('${id}')">طباعة</button></td>
-<td><b>${escapeHtml(o.customer_name||'---')}</b><br><span dir="ltr">${escapeHtml(mainPhone)}</span><br><span class="customer-code">${escapeHtml(orderCustomerCode(o))}</span>${employeeSecondaryContact(o)}</td>
-<td><span class="qty-badge">${escapeHtml(qty)}</span>${qty>1?`<div class="qty-warning">${escapeHtml(qty)} قطع</div>`:''}</td>
-<td><div class="mw-native-controls"><input id="price-${id}" type="number" min="0" step="0.01" value="${escapeHtml(price)}" placeholder="0" ${pricingDisabled}><select id="currency-${id}" ${pricingDisabled} onchange="syncEmployeeExternalCurrency('${id}')">${shortCurrencyOptions(o.currency||'USD')}</select></div></td>
-<td><div class="mw-native-controls"><input id="externalFee-${id}" type="number" min="0" step="0.01" value="${escapeHtml(ext||'')}" placeholder="0" ${pricingDisabled}><select id="externalCurrency-${id}" data-manual-currency="0" ${pricingDisabled} onchange="markEmployeeExternalCurrencyManual('${id}')">${shortCurrencyOptions(extCur)}</select></div></td>
-<td><div class="mw-native-stack"><select id="pay-${id}">${paymentOptions(o.delivery_payment_type)}</select><span class="collect-due">${due.toFixed(2)} ${escapeHtml(o.currency||'$')}</span></div></td>
-<td><select id="branch-${id}" ${can('branches')?'':'disabled'}>${branchOptions(o.branch_id)}</select></td>
-<td><div class="mw-native-stack"><div data-customer-receipt-order="${escapeHtml(o.id)}"></div><div data-stock-icon-slot="${escapeHtml(o.id)}">${typeof window.employeeStockIconV53==='function'?window.employeeStockIconV53(o):''}</div><select id="status-${id}" onchange="document.getElementById('courier-${id}').style.display=this.value==='مندوب'?'block':'none';document.getElementById('parcels-wrap-${id}').style.display=this.value==='تجهيز شحن'?'block':'none'">${statusOptions(status)}</select><select id="courier-${id}" style="display:${status==='مندوب'?'block':'none'}">${courierOptionsForOrder(o)}</select><div id="parcels-wrap-${id}" style="display:${status==='تجهيز شحن'?'block':'none'}"><label class="mini">عدد الطرود</label><input id="parcels-${id}" type="number" min="1" step="1" value="${orderParcelsCount(o)}"></div></div></td>
-<td>${typeof window.employeeOrderAgeV64==='function'?window.employeeOrderAgeV64(o):''}<div class="mw-native-actions"><a class="btn-whatsapp" href="https://wa.me/${String(mainPhone).replace(/[^0-9]/g,'')}" target="_blank">واتساب</a><button class="btn btn-orange" onclick="openChat('${encodeURIComponent(cloudId(o.customer_id))}','${escapeHtml(o.customer_name||'العميل')}')">دردشة</button><button class="btn btn-dark" onclick="openOrderDetailsById('${id}')">تفاصيل</button><button class="btn btn-purple" onclick="openCustomerPortal('${encodeURIComponent(cloudId(o.customer_id))}')">ملف العميل</button><button class="btn btn-green" style="grid-column:1/-1" onclick="saveOrderRow('${id}')">حفظ</button></div></td>
+<td data-label="رقم الطلب"><b>${escapeHtml(code)}</b><br><input id="ref-${id}" value="${escapeHtml(o.reference_order_no||'')}" placeholder="Sipariş No"><svg class="barcode-svg" data-barcode="${escapeHtml(code)}" data-order-id="${escapeHtml(cloudId(o.id))}"></svg><button class="btn btn-blue" onclick="printOrderBarcode('${id}')">طباعة</button></td>
+<td data-label="العميل"><b>${escapeHtml(o.customer_name||'---')}</b><br><span dir="ltr">${escapeHtml(mainPhone)}</span><br><span class="customer-code">${escapeHtml(orderCustomerCode(o))}</span>${employeeSecondaryContact(o)}</td>
+<td data-label="الكمية"><span class="qty-badge">${escapeHtml(qty)}</span>${qty>1?`<div class="qty-warning">${escapeHtml(qty)} قطع</div>`:''}</td>
+<td data-label="سعر البضاعة"><div class="mw-native-controls"><input id="price-${id}" type="number" min="0" step="0.01" value="${escapeHtml(price)}" placeholder="0" ${pricingDisabled}><select id="currency-${id}" ${pricingDisabled} onchange="syncEmployeeExternalCurrency('${id}')">${shortCurrencyOptions(o.currency||'USD')}</select></div></td>
+<td data-label="أجور الشحن"><div class="mw-native-controls"><input id="externalFee-${id}" type="number" min="0" step="0.01" value="${escapeHtml(ext||'')}" placeholder="0" ${pricingDisabled}><select id="externalCurrency-${id}" data-manual-currency="0" ${pricingDisabled} onchange="markEmployeeExternalCurrencyManual('${id}')">${shortCurrencyOptions(extCur)}</select></div></td>
+<td class="order-wide" data-label="التحصيل"><div class="mw-native-stack"><select id="pay-${id}">${paymentOptions(o.delivery_payment_type)}</select><span class="collect-due">${due.toFixed(2)} ${escapeHtml(o.currency||'$')}</span></div></td>
+<td class="order-branch" data-label="الفرع"><select id="branch-${id}" ${can('branches')?'':'disabled'}>${branchOptions(o.branch_id)}</select></td>
+<td class="order-wide" data-label="الحالة"><div class="mw-native-stack"><div data-customer-receipt-order="${escapeHtml(o.id)}"></div><div data-stock-icon-slot="${escapeHtml(o.id)}">${typeof window.employeeStockIconV53==='function'?window.employeeStockIconV53(o):''}</div><select id="status-${id}" ${o.local_customer_first&&!o.local_customer_approved_at?"disabled":""} onchange="document.getElementById('courier-${id}').style.display=this.value==='مندوب'?'block':'none';document.getElementById('parcels-wrap-${id}').style.display=this.value==='تجهيز شحن'?'block':'none'">${employeeStatusOptions(o,status)}</select>${employeeDeliveryLocation(o)}<select id="courier-${id}" style="display:${status==='مندوب'?'block':'none'}">${courierOptionsForOrder(o)}</select><div id="parcels-wrap-${id}" style="display:${status==='تجهيز شحن'?'block':'none'}"><label class="mini">عدد الطرود</label><input id="parcels-${id}" type="number" min="1" step="1" value="${orderParcelsCount(o)}"></div></div></td>
+<td class="order-wide" data-label="الإجراءات">${typeof window.employeeOrderAgeV64==='function'?window.employeeOrderAgeV64(o):''}<div class="mw-native-actions"><a class="btn-whatsapp" href="https://wa.me/${String(mainPhone).replace(/[^0-9]/g,'')}" target="_blank">واتساب</a><button class="btn btn-orange" onclick="openChat('${encodeURIComponent(cloudId(o.customer_id))}','${escapeHtml(o.customer_name||'العميل')}')">دردشة</button><button class="btn btn-dark" onclick="openOrderDetailsById('${id}')">تفاصيل</button><button class="btn btn-purple" onclick="openCustomerPortal('${encodeURIComponent(cloudId(o.customer_id))}')">ملف العميل</button><button class="btn btn-green" style="grid-column:1/-1" ${o.local_customer_first&&!o.local_customer_approved_at?"disabled":""} onclick="saveOrderRow('${id}')">حفظ</button></div></td>
 </tr>`;
   };
   window.saveOrderRow=async function(encodedId){
     const id=cloudId(decodeURIComponent(encodedId)),o=cloudOrders.find(x=>cloudId(x.id)===id);if(!o)return;
-    let status=document.getElementById('status-'+encodedId)?.value||o.status;
+    let status=document.getElementById('status-'+encodedId)?.value||o.status;status=({'بانتظار رد الموظف':'انتظار رد الموظف','بانتظار تأكيد الدفع':'تمت الموافقة - بانتظار الدفع','مخزن الشركة':'مخزن شركة'})[status]||status;
     const reference=document.getElementById('ref-'+encodedId)?.value?.trim()||null,payment=paymentType(document.getElementById('pay-'+encodedId)?.value),branchId=cloudId(document.getElementById('branch-'+encodedId)?.value),branch=cloudBranches.find(b=>cloudId(b.id)===branchId),agentId=cloudId(document.getElementById('courier-'+encodedId)?.value),extRaw=document.getElementById('externalFee-'+encodedId)?.value??'0',extFee=Number(extRaw),extCur=document.getElementById('externalCurrency-'+encodedId)?.value||document.getElementById('currency-'+encodedId)?.value||'USD',payload={status,reference_order_no:reference,delivery_payment_type:payment,branch_id:branchId||null,branch_name:branch?(branch.name||branch.branch_name||null):null,external_shipping_fee:Number.isFinite(extFee)?extFee:0,external_shipping_currency:extCur};
     if(!Number.isFinite(extFee)||extFee<0)return alert('أجور الشحن الخارجي يجب أن تكون رقماً صحيحاً أكبر من أو يساوي صفر.');
-    if(status==='مندوب'){if(!isCloudUuid(agentId))return alert('معرف موظف التوصيل غير صالح. يجب أن يكون UUID صحيحاً.');payload.delivery_agent_id=agentId}else if(o.status==='مندوب'){payload.delivery_agent_id=null}
+    if(status==='محولة إلى الفرع'&&!branchId)return alert('اختر الفرع أولاً قبل تحويل الطلب إلى الفرع.');
+    if(status==='مندوب'){const courier=cloudCouriers.find(c=>String(c.courier_uuid||'')===agentId);if(!isCloudUuid(agentId)||!courier)return alert('اختر مندوباً صالحاً من القائمة.');payload.delivery_agent_id=agentId;payload.courier_id=String(courier.id)}else if(o.status==='مندوب'){payload.delivery_agent_id=null;payload.courier_id=null}
     if(can('pricing')){const raw=document.getElementById('price-'+encodedId)?.value??'';if(raw==='')payload.total_price=null;else{const n=Number(raw);if(!Number.isFinite(n)||n<0)return alert('أدخل مبلغاً صحيحاً');payload.total_price=n;payload.currency=document.getElementById('currency-'+encodedId)?.value||'$';if(n>0&&o.status==='انتظار رد الموظف'&&status==='انتظار رد الموظف'){status='بانتظار موافقة العميل';payload.status=status}}}
     if(status!=='رفض الطلب'&&Object.prototype.hasOwnProperty.call(o,'rejection_reason'))payload.rejection_reason=null;
-    const parcelsRaw=document.getElementById('parcels-'+encodedId)?.value??orderParcelsCount(o),parcelsCount=Math.max(1,Math.floor(Number(parcelsRaw)||1));payload.details=JSON.stringify({...parseDetails(o.details),parcels_count:parcelsCount});
+    const parcelsRaw=document.getElementById('parcels-'+encodedId)?.value??orderParcelsCount(o),parcelsCount=Math.max(1,Math.floor(Number(parcelsRaw)||1));if(parcelsCount!==orderParcelsCount(o)){payload.details=JSON.stringify({...parseDetails(o.details),parcels_count:parcelsCount})}
     try{
       const sb=await ensureEmployeeSupabase();
       let error;
@@ -133,7 +134,15 @@ function installEmployee(){
       }
       if(error)throw error;
       await Promise.all([loadPipelineOrders(),refreshPipelineCounts()]);
-    }catch(e){console.error('Order save error:',e);alert('تعذر الحفظ: '+(e.message||e))}
+      window.KintoTaskRefresh?.();
+    }catch(e){
+      if(String(e?.message||'').includes('TASK_BUSY')){
+        window.KintoTaskRefresh?.();
+        alert('الطلب قيد المعالجة عند موظف آخر. راجع المسؤول عن الطلب.');
+        return;
+      }
+      console.error('Order save error:',e);alert('تعذر الحفظ: '+(e.message||e))
+    }
   };
   setTimeout(()=>{employeeHeader();loadPipelineOrders?.()},0);
 }
@@ -156,10 +165,11 @@ function installAdmin(){
 </tr>`;
   };
   window.saveAdminOrderRow=async function(encodedId){
-    const id=decodeURIComponent(encodedId),o=adminOrdersCloud.find(x=>String(x.id)===String(id));if(!o)return;let status=document.getElementById('adminStatus-'+encodedId).value;
+    const id=decodeURIComponent(encodedId),o=adminOrdersCloud.find(x=>String(x.id)===String(id));if(!o)return;let status=document.getElementById('adminStatus-'+encodedId).value;status=({'بانتظار رد الموظف':'انتظار رد الموظف','بانتظار تأكيد الدفع':'تمت الموافقة - بانتظار الدفع','مخزن الشركة':'مخزن شركة'})[status]||status;
     const branchId=document.getElementById('adminBranch-'+encodedId).value,branch=adminBranches.find(b=>String(b.id)===String(branchId)),reason=document.getElementById('adminReject-'+encodedId)?.value.trim()||null,raw=document.getElementById('adminPrice-'+encodedId)?.value??'',agentId=String(document.getElementById('adminCourier-'+encodedId)?.value||'').trim(),extRaw=document.getElementById('adminExternalFee-'+encodedId)?.value??'0',extFee=Number(extRaw),extCur=document.getElementById('adminExternalCurrency-'+encodedId)?.value||document.getElementById('adminCurrency-'+encodedId)?.value||'USD',payload={reference_order_no:document.getElementById('adminRef-'+encodedId)?.value.trim()||null,delivery_payment_type:payType(document.getElementById('adminPay-'+encodedId)?.value),branch_id:branchId||null,branch_name:branch?(branch.name||branch.branch_name||null):null,status,rejection_reason:status==='رفض الطلب'?reason:null,external_shipping_fee:Number.isFinite(extFee)?extFee:0,external_shipping_currency:extCur};
     if(!Number.isFinite(extFee)||extFee<0)return alert('أجور الشحن الخارجي يجب أن تكون رقماً صحيحاً أكبر من أو يساوي صفر.');
-    if(status==='مندوب'){if(!isAdminUuid(agentId))return alert('معرف موظف التوصيل غير صالح. يجب أن يكون UUID صحيحاً.');payload.delivery_agent_id=agentId}else if(o.status==='مندوب'){payload.delivery_agent_id=null}
+    if(status==='محولة إلى الفرع'&&!branchId)return alert('اختر الفرع أولاً قبل تحويل الطلب إلى الفرع.');
+    if(status==='مندوب'){const courier=adminCouriersForOrders.find(c=>String(c.courier_uuid||'')===agentId);if(!isAdminUuid(agentId)||!courier)return alert('اختر مندوباً صالحاً من القائمة.');payload.delivery_agent_id=agentId;payload.courier_id=String(courier.id)}else if(o.status==='مندوب'){payload.delivery_agent_id=null;payload.courier_id=null}
     if(raw==='')payload.total_price=null;else{const n=Number(raw);if(!Number.isFinite(n)||n<0)return alert('أدخل مبلغاً صحيحاً');payload.total_price=n;payload.currency=document.getElementById('adminCurrency-'+encodedId)?.value||'$';if(n>0&&o.status==='انتظار رد الموظف'&&status==='انتظار رد الموظف'){status='بانتظار موافقة العميل';payload.status=status}}
     if(status==='رفض الطلب'&&!reason)return alert('أدخل سبب الرفض');
     try{
