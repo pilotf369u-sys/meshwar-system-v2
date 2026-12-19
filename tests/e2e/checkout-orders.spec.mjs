@@ -79,3 +79,31 @@ test('local approvals stay separate and invoice opens the individual decision',a
  await expect(page.locator('tr').last().locator('.btn-approve')).toHaveCount(0);
  await expect(page.locator('tr').first()).toContainText('بانتظار موافقتك');
 });
+
+test('approval guidance follows each individual pending order',async({page})=>{
+ const css=dashboard.split('<style id="customerGuidance">')[1].split('</style>')[0];
+ await page.setContent(`<style id="customerGuidance">${css}</style><div id="approvalHint"></div>
+ <span id="activeOrdersCount"></span><span id="historyOrdersCount"></span>
+ <table><tbody id="activeOrdersTableBody"></tbody><tbody id="historyOrdersTableBody"></tbody></table>
+ <main class="invoice"></main>`);
+ const lines=dashboard.split('\n').filter(l=>/^(async )?function (customerDecisionPageStyle|appendCustomerDecisionPage|isWaitingCustomerApprovalStatus)\(/.test(l));
+ await page.addScriptTag({content:`
+ const currentCustomerOrdersGlobal=[1,2].map(id=>({id,status:'بانتظار موافقة العميل',local_customer_first:true,reward_discount_amount:1}));
+ const isHistoryStatus=()=>false,isCustomerVisibleOrder=()=>true,getOrderParcelsCount=()=>1,renderCustomerOrderBarcodes=()=>{},
+ activeOrderRow=o=>'<tr class="'+(isWaitingCustomerApprovalStatus(o.status)?'awaiting-my-approval':'')+'"><td><button class="btn-approve">مراجعة</button></td></tr>',
+ customerOrderMoneyBreakdown=()=>({grandTotal:50}),escapeHtml=String;
+ ${lines.join('\n')}
+ ${panels}
+ renderOrdersPanels();
+ `});
+ const hint=page.locator('#approvalHint');
+ await expect(hint).toContainText('طلبان');
+ expect(await page.locator('.btn-approve').first().evaluate(el=>getComputedStyle(el,'::after').getPropertyValue('animation-duration'))).toBe('2.5s');
+ await page.evaluate(()=>appendCustomerDecisionPage(window,currentCustomerOrdersGlobal[0],0,'approve'));
+ expect(await page.locator('.customer-decision-approve').evaluate(el=>getComputedStyle(el,'::after').getPropertyValue('animation-name'))).toBe('kintoGuide');
+ expect(await page.locator('.customer-decision-cancel').evaluate(el=>getComputedStyle(el,'::after').getPropertyValue('animation-name'))).toBe('none');
+ await page.evaluate(()=>{currentCustomerOrdersGlobal[0].status='انتظار رد الموظف';renderOrdersPanels()});
+ await expect(hint).toContainText('طلب واحد');
+ await page.evaluate(()=>{currentCustomerOrdersGlobal[1].status='انتظار رد الموظف';renderOrdersPanels()});
+ await expect(hint).toBeHidden();
+});

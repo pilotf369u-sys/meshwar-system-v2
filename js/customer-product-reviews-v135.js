@@ -707,6 +707,7 @@
     activateReviewsTab,
     refresh: loadReadyProducts,
     clearSession,
+    hasPendingReview: id => state.items.some(item => String(item.order_id) === String(id) && isReady(item) && !item.review_id),
     diagnostics: () => ({ ...state.lastReadyResult })
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true }); else boot();

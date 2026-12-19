@@ -14,6 +14,9 @@ for(const mobile of [false,true])test(`electronic invoice receipt and review ${m
   document.querySelector('.review-tab-btn').onclick=()=>window.reviewOpened=true;
   window.close=()=>{};Object.defineProperty(window,'opener',{value:window,configurable:true});
  });
+ await page.evaluate(css=>{
+   const style=document.createElement('style');style.id='customerGuidance';style.textContent=css;document.head.append(style);
+ },html.split('<style id="customerGuidance">')[1].split('</style>')[0]);
  await page.addScriptTag({content:functions});
  await page.addScriptTag({path:'js/customer-invoice-receipt.js'});
  await page.evaluate(()=>KintoBundleV93.printInvoice({id:'paid-order',status:'تم الشحن'}));
@@ -21,6 +24,10 @@ for(const mobile of [false,true])test(`electronic invoice receipt and review ${m
  await page.evaluate(()=>KintoBundleV93.printInvoice({id:'paid-order',status:'تم التسليم'}));
  await expect(page.locator('.customer-delivery-confirm')).toBeVisible();
  await expect(page.locator('.customer-delivery-review')).toHaveCount(0);
+ expect(await page.locator('.customer-delivery-confirm').evaluate(el=>getComputedStyle(el,'::after').getPropertyValue('animation-name'))).toBe('kintoGuide');
+ await page.emulateMedia({reducedMotion:'reduce'});
+ expect(await page.locator('.customer-delivery-confirm').evaluate(el=>getComputedStyle(el,'::after').getPropertyValue('animation-name'))).toBe('none');
+ await page.emulateMedia({reducedMotion:'no-preference'});
  await page.evaluate(()=>window.failConfirm=true);
  page.once('dialog',dialog=>dialog.accept());
  await page.locator('.customer-delivery-confirm').click();
@@ -30,6 +37,7 @@ for(const mobile of [false,true])test(`electronic invoice receipt and review ${m
  // No index lookup: this order is from My Payments and absent from the My Orders array.
  await page.locator('.customer-delivery-confirm').click();
  await expect(page.locator('.customer-delivery-review')).toBeVisible();
+ expect(await page.locator('.customer-delivery-review').evaluate(el=>getComputedStyle(el,'::after').getPropertyValue('animation-iteration-count'))).toBe('2');
  await expect(page.locator('#customerDeliveryConfirmation')).toContainText('رأيك يسعدنا');
  await expect(page.locator('.customer-delivery-confirm')).toHaveCount(0);
  expect(await page.evaluate(()=>calls.find(c=>c.name==='customer_confirm_order_receipt_v60').args)).toEqual({p_session_token:'test-session',p_order_id:'paid-order'});
@@ -53,6 +61,9 @@ test('shows only attached photos and resolves private proof when opened',async({
  await page.route('https://example.test/signed.jpg',route=>route.fulfill({
   contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'
  }));
+ await page.evaluate(css=>{
+   const style=document.createElement('style');style.id='customerGuidance';style.textContent=css;document.head.append(style);
+ },html.split('<style id="customerGuidance">')[1].split('</style>')[0]);
  await page.addScriptTag({content:functions});
  await page.addScriptTag({path:'js/customer-invoice-receipt.js'});
  await page.evaluate(()=>KintoBundleV93.printInvoice({id:'order'}));
