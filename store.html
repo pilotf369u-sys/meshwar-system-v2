@@ -223,7 +223,9 @@
 @media(max-width:1024px){
  body{padding-bottom:86px!important}
  #kintoStoreHeader{display:none!important}
- .kinto-local-cart-trigger{left:14px!important;right:auto!important;bottom:92px!important;z-index:2147482000!important}
+ body:has(#kintoMobileAppNav #kintoMobileCart) #kintoLocalCartTrigger{display:none!important}
+ #kintoMobileCart #kintoMobileCartBadge{font-size:10px;margin-left:4px;direction:ltr;pointer-events:none}
+
  #kintoMobileAppNav{position:fixed;left:10px;right:10px;bottom:8px;z-index:2147483000;display:grid;grid-template-columns:repeat(7,1fr);align-items:stretch;gap:2px;padding:7px;border:1px solid rgba(212,175,55,.28);border-radius:24px;background:rgba(4,22,43,.97);box-shadow:0 12px 32px rgba(0,0,0,.38);direction:rtl}
  #kintoMobileAppNav a,#kintoMobileAppNav button{min-width:0;min-height:58px;border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:17px;color:#f3e7bd;text-decoration:none;font-size:7px;font-weight:800;line-height:1}
  #kintoMobileAppNav a i,#kintoMobileAppNav button i{font-size:18px}
@@ -239,7 +241,41 @@
 <nav id="kintoMobileAppNav" aria-label="تنقل KINTO للجوال"><a href="index.html"><i class="fa-solid fa-house"></i><span>الرئيسية</span></a><button type="button" id="kintoMobileStores"><i class="fa-solid fa-store"></i><span>المتاجر</span></button><a href="dashboard.html?tab=drafts" id="kintoMobileCart"><i class="fa-solid fa-cart-shopping"></i><span>السلة</span><b id="kintoMobileCartBadge" aria-label="عدد منتجات السلة"></b></a><a href="login.html" id="kintoMobileOrders"><i class="fa-solid fa-box"></i><span>طلباتي</span></a><a href="login.html" id="kintoMobileChat"><i class="fa-solid fa-comments"></i><span>الدردشة</span><b id="kintoMobileChatBadge" aria-label="عدد الرسائل غير المقروءة"></b></a><a href="login.html" id="kintoMobileFavorites"><i class="fa-solid fa-heart"></i><span>مفضلاتي</span></a><a href="login.html" id="kintoMobileAccount"><i class="fa-solid fa-user"></i><span>حسابي</span></a></nav>
 <div id="kintoMobileStoresMenu"><a href="local-stores.html"><i class="fa-solid fa-store"></i> المتاجر المحلية</a><a href="global-stores.html"><i class="fa-solid fa-earth-americas"></i> المتاجر العالمية</a></div>
 <script id="kintoStoreMobileAppNavRuntimeV252">
-(()=>{const stores=document.getElementById('kintoMobileStores'),menu=document.getElementById('kintoMobileStoresMenu');stores?.addEventListener('click',()=>menu?.classList.toggle('open'));document.addEventListener('click',e=>{if(menu&&!menu.contains(e.target)&&!stores?.contains(e.target))menu.classList.remove('open')});const customerId=()=>String(localStorage.getItem('meshwar_customer_id')||localStorage.getItem('viewingCustomerId')||'').trim();const sync=()=>{const id=customerId(),chat=document.getElementById('kintoMobileChat'),favorites=document.getElementById('kintoMobileFavorites'),account=document.getElementById('kintoMobileAccount'),cart=document.getElementById('kintoMobileCart'),orders=document.getElementById('kintoMobileOrders');if(!chat||!favorites||!account||!cart||!orders)return;const dash=tab=>'dashboard.html?customerId='+encodeURIComponent(id)+'&tab='+encodeURIComponent(tab);chat.href=id?dash('chatHelp'):'login.html';favorites.href=id?dash('favorites'):'login.html';account.href=id?'dashboard.html?customerId='+encodeURIComponent(id)+'&openAccount=1':'login.html';cart.href=id?dash('drafts'):'login.html';orders.href=id?dash('activeOrders'):'login.html';const badge=document.getElementById('kintoMobileCartBadge'),count=Number(window.KintoLocalCartV93?.getCount?.()||0);if(badge){badge.textContent=count>99?'99+':String(count);badge.classList.toggle('show',count>0)}};async function unread(){const id=customerId(),badge=document.getElementById('kintoMobileChatBadge');if(!id||!badge)return;try{const mod=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'),sb=window.KintoSupabase||(window.KintoSupabase=mod.createClient('https://hsmmbloouskqdnptiiad.supabase.co','sb_publishable_6_IDhNRdtxboDuCfBeAulQ_RRrBqpFH'));let r=await sb.from('messages').select('id',{count:'exact',head:true}).eq('customer_id',id).eq('read_by_customer',false).in('sender_type',['employee','admin']);if(r.error&&/read_by_customer/i.test(String(r.error.message||'')))r=await sb.from('messages').select('id',{count:'exact',head:true}).eq('customer_id',id).eq('is_read',false).in('sender_type',['employee','admin']);if(r.error)throw r.error;const n=Number(r.count||0);badge.textContent=n>99?'99+':String(n);badge.classList.toggle('show',n>0)}catch(e){console.warn('Store chat unread count error:',e)}};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',sync,{once:true});else sync();window.addEventListener('storage',sync);window.addEventListener('kinto:local-cart-change',sync);setTimeout(sync,800);unread();setTimeout(unread,800)})();
+(()=>{const stores=document.getElementById('kintoMobileStores'),menu=document.getElementById('kintoMobileStoresMenu');stores?.addEventListener('click',()=>menu?.classList.toggle('open'));document.addEventListener('click',e=>{if(menu&&!menu.contains(e.target)&&!stores?.contains(e.target))menu.classList.remove('open')});const customerId=()=>String(localStorage.getItem('meshwar_customer_id')||localStorage.getItem('viewingCustomerId')||'').trim();const sync=()=>{const id=customerId(),chat=document.getElementById('kintoMobileChat'),favorites=document.getElementById('kintoMobileFavorites'),account=document.getElementById('kintoMobileAccount'),cart=document.getElementById('kintoMobileCart'),orders=document.getElementById('kintoMobileOrders');if(!chat||!favorites||!account||!cart||!orders)return;const dash=tab=>'dashboard.html?customerId='+encodeURIComponent(id)+'&tab='+encodeURIComponent(tab);chat.href=id?dash('chatHelp'):'login.html';favorites.href=id?dash('favorites'):'login.html';account.href=id?'dashboard.html?customerId='+encodeURIComponent(id)+'&openAccount=1':'login.html';cart.href=id?dash('drafts'):'login.html';orders.href=id?dash('activeOrders'):'login.html';syncCount()};
+const badge=document.getElementById('kintoMobileCartBadge');
+const icon=document.querySelector('#kintoMobileCart i');
+let observed,previous=0,pending=false;
+const drawerObserver=new MutationObserver(pulse);
+function pulse(){
+ drawerObserver.disconnect();
+ if(!pending)return;
+ if(document.documentElement.classList.contains('kinto-local-cart-open')){
+  drawerObserver.observe(document.documentElement,{attributes:true,attributeFilter:['class']});
+  return;
+ }
+ pending=false;
+ if(icon?.parentElement?.offsetWidth && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+  icon.animate?.([{}, {transform:'scale(1.18)',color:'#ffcf43',filter:'drop-shadow(0 0 5px #ffc42a)'}, {}],{duration:1000,easing:'ease-in-out'});
+ }
+}
+const countObserver=new MutationObserver(()=>syncCount());
+function syncCount(saved=false){
+ const counter=document.getElementById('kintoLocalCartCount');
+ if(!counter)return;
+ if(counter!==observed){
+  countObserver.disconnect();
+  observed=counter;
+  countObserver.observe(counter,{childList:true,characterData:true,subtree:true});
+ }
+ const count=Number(counter.textContent)||0;
+ badge.textContent=count>99?'99+':count?String(count):'';
+ badge.classList.toggle('show',count>0);
+ badge.setAttribute('aria-label','عدد القطع في السلة '+count);
+ if(!count)pending=false;
+ if(saved && count>previous){pending=true;pulse()}
+ previous=count;
+}
+window.addEventListener('pageshow',sync);async function unread(){const id=customerId(),badge=document.getElementById('kintoMobileChatBadge');if(!id||!badge)return;try{const mod=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'),sb=window.KintoSupabase||(window.KintoSupabase=mod.createClient('https://hsmmbloouskqdnptiiad.supabase.co','sb_publishable_6_IDhNRdtxboDuCfBeAulQ_RRrBqpFH'));let r=await sb.from('messages').select('id',{count:'exact',head:true}).eq('customer_id',id).eq('read_by_customer',false).in('sender_type',['employee','admin']);if(r.error&&/read_by_customer/i.test(String(r.error.message||'')))r=await sb.from('messages').select('id',{count:'exact',head:true}).eq('customer_id',id).eq('is_read',false).in('sender_type',['employee','admin']);if(r.error)throw r.error;const n=Number(r.count||0);badge.textContent=n>99?'99+':String(n);badge.classList.toggle('show',n>0)}catch(e){console.warn('Store chat unread count error:',e)}};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',sync,{once:true});else sync();window.addEventListener('storage',sync);window.addEventListener('kinto:local-cart-change',()=>syncCount(true));setTimeout(sync,800);unread();setTimeout(unread,800)})();
 </script>
 <script defer src="js/kinto-deals-customer-g7.js?v=20261119-campaign-lock-recovery"></script>
 

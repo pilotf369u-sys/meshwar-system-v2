@@ -1,0 +1,36 @@
+import {test,expect} from '@playwright/test';
+test('store cart badge tracks confirmed quantities and leaves desktop trigger available',async({page})=>{
+ await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.fulfill({json:[]}));
+ await page.setViewportSize({width:390,height:844});
+ await page.goto('/store.html?storeId=11111111-1111-4111-8111-111111111111');
+ const badge=page.locator('#kintoMobileCartBadge'),floating=page.locator('#kintoLocalCartTrigger'),cart=page.locator('#kintoMobileCart');
+ await expect(cart).toBeVisible();
+ await expect(floating).toBeAttached();
+ await expect(floating).toBeHidden();
+ await expect(badge).toBeHidden();
+ const update=(qty,saved=false)=>page.evaluate(([n,save])=>{
+  document.querySelector('#kintoLocalCartCount').textContent=String(n);
+  if(save)window.dispatchEvent(new CustomEvent('kinto:local-cart-change'));
+ },[qty,saved]);
+ const pulses=()=>page.locator('#kintoMobileCart i').evaluate(el=>el.getAnimations().length);
+ await update(2);
+ await expect(badge).toBeVisible();
+ await expect(badge).toHaveText('2');
+ expect(await pulses()).toBe(0);
+ await page.evaluate(()=>document.documentElement.classList.add('kinto-local-cart-open'));
+ await update(5,true);
+ await expect(badge).toHaveText('5');
+ expect(await pulses()).toBe(0);
+ await page.evaluate(()=>document.documentElement.classList.remove('kinto-local-cart-open'));
+ await expect.poll(pulses).toBe(1);
+ await expect.poll(pulses).toBe(0);
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await update(101,true);
+ await expect(badge).toHaveText('99+');
+ expect(await pulses()).toBe(0);
+ await update(0,true);
+ await expect(badge).toBeHidden();
+ await page.setViewportSize({width:1280,height:900});
+ await expect(cart).toBeHidden();
+ await expect(floating).toBeVisible();
+});
