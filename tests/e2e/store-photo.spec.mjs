@@ -53,3 +53,60 @@ for(const width of [390,320,1280])test('store product cards '+width,async({page}
  await expect(page.locator('.kinto-product-description')).toContainText('وصف المنتج');
  await expect(page.locator('.kinto-product-price')).toContainText('التوصيل');
 });
+
+for(const mobile of [true,false])test('gallery lazy navigation '+(mobile?'touch':'mouse'),async({browser})=>{
+ const page=await browser.newPage({hasTouch:mobile,viewport:{width:mobile?390:1280,height:830}});
+ const id='11111111-1111-4111-8111-111111111111';
+ const loads=[];
+ await page.route('**/*',r=>{
+  const url=new URL(r.request().url()),path=url.pathname;
+  if(/^\/pic/.test(path)){
+   loads.push(path);
+   return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="gold"/></svg>'});
+  }
+  if(url.hostname==='127.0.0.1')return r.continue();
+  const product={id,store_id:id,product_name:'المنتج',base_price:15,discount_price:12,stock_quantity:2,image_url:'/pic1.svg'};
+  return r.fulfill({json:path.includes('local_products')?[{...product,options:{images:['/pic1.svg','/pic2.svg'],gallery:['/pic3.svg']}},{...product,id:id.slice(0,-1)+'2',options:{images:['/pic1.svg']}}]:path.includes('stores_public')?[{id,store_name:'متجر',status:'active',commission_rate:10,exchange_rate:1450}]:[]});
+ });
+ await page.goto('/store.html?storeId='+id);
+ const cards=page.locator('#localStoreProductsGrid .local-v3-card'),card=cards.first(),photo=card.locator('.local-v3-img'),bar=card.locator('.kinto-gallery-controls');
+ await expect(bar).toContainText('1 / 3');
+ await page.waitForTimeout(500);
+ await expect(cards.nth(1).locator('.kinto-gallery-controls')).toHaveCount(0);
+ expect(loads).not.toContain('/pic2.svg');
+ if(mobile){
+  await page.evaluate(()=>document.body.style.setProperty('padding-bottom','1200px','important'));
+  await photo.evaluate(el=>el.scrollIntoView({block:'center'}));
+  const start=await photo.boundingBox(),before=await page.evaluate(()=>scrollY);
+  const session=await page.context().newCDPSession(page);
+  for(const [type,dy] of [['touchStart',45],['touchMove',10],['touchMove',-45],['touchEnd',null]])
+   await session.send('Input.dispatchTouchEvent',{type,touchPoints:dy===null?[]:[{x:start.x+70,y:start.y+80+dy}]});
+  await expect.poll(()=>page.evaluate(()=>scrollY)).toBeGreaterThan(before);
+  await expect(bar).toContainText('1 / 3');
+  await page.waitForTimeout(500);
+ }
+ await photo.evaluate(el=>el.scrollIntoView({block:'center'}));
+ const rect=await photo.boundingBox(),x=rect.x+rect.width/2,y=rect.y+rect.height/2;
+ if(mobile){
+  const cdp=await page.context().newCDPSession(page);
+  for(const [type,pos] of [['touchStart',x+42],['touchMove',x],['touchMove',x-42],['touchEnd',null]])
+   await cdp.send('Input.dispatchTouchEvent',{type,touchPoints:pos===null?[]:[{x:pos,y}]});
+ }else{
+  await page.mouse.move(x+42,y);await page.mouse.down();await page.mouse.move(x-42,y,{steps:6});await page.mouse.up();
+ }
+ await expect(bar).toContainText('2 / 3');
+ await expect(photo).toHaveAttribute('src',/pic2.svg/);
+ await expect(page.locator('#kintoProductTitle')).not.toBeVisible();
+ await bar.getByLabel('الصورة التالية').click();
+ await expect(bar).toContainText('3 / 3');
+ await bar.getByLabel('الصورة التالية').click();
+ await expect(bar).toContainText('1 / 3');
+ await bar.getByLabel('الصورة السابقة').click();
+ await expect(bar).toContainText('3 / 3');
+ await bar.getByLabel('الصورة السابقة').click();
+ await expect(bar).toContainText('2 / 3');
+ if(mobile)await photo.tap();else await photo.click();
+ await expect(page.locator('#kintoProductTitle')).toBeVisible();
+ await expect(page.locator('.kinto-product-media>img')).toHaveAttribute('src',/pic2.svg/);
+ await page.close();
+});

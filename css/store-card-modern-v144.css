@@ -120,3 +120,21 @@ html[data-mw-global-theme="light"] #localStoreProductsGrid .local-v3-card[data-p
 #localStoreProductsGrid .local-v3-card .local-v3-price .local-v3-old-row .local-v3-old {
   font-size:11px!important;color:var(--subtle)!important;opacity:1!important;
 }
+
+#localStoreProductsGrid .kinto-swipe {
+  touch-action:pan-y pinch-zoom; user-select:none; -webkit-user-select:none;
+}
+#localStoreProductsGrid .kinto-swipe img { -webkit-user-drag:none }
+#localStoreProductsGrid .kinto-gallery-controls {
+  display:flex; align-items:center; justify-content:space-between; color:var(--ink);
+  background:rgba(128,128,128,.08); padding-inline:4px; font:700 11px/1.2 system-ui;
+  font-variant-numeric:tabular-nums;
+}
+#localStoreProductsGrid .kinto-gallery-controls button {
+  display:grid; place-items:center; width:38px; height:30px; padding:0;
+  color:inherit; background:transparent; border:0; border-radius:8px;
+  cursor:pointer; font:normal 24px/1 Arial;
+}
+#localStoreProductsGrid .kinto-gallery-controls button:is(:hover,:focus-visible) {
+  background:rgba(212,175,55,.18);
+}
