@@ -132,7 +132,7 @@ body.kinto-order-scope-world #approvalHint{display:none!important}
 </div>
 <div id="customerOrderDetailsModal" class="modal-overlay"><div class="modal-content"><h3>تفاصيل الطلب</h3><div id="customerOrderDetailsContent"></div><button onclick="closeCustomerOrderDetails()" class="btn-action">إغلاق</button></div></div>
 <script src="js/customer-session-v150.js?v=20260928-v317"></script>
-<script defer src="js/price-watch.js?v=watch2"></script>
+<script defer src="js/price-watch.js?v=notice3"></script>
 <script>/* CUSTOMER_BLANK_DASHBOARD_RECOVERY_V314 — same proven shell-recovery pattern as branch/admin: reveal only when a locally valid customer session or delegated staff-view token exists; server identity verification still controls data/actions. */try{const params=new URLSearchParams(location.search),viewedBy=String(params.get('viewedBy')||'').trim();let locallyAuthorized=Boolean(window.KintoCustomerSessionV150?.read());if(!locallyAuthorized&&(viewedBy==='admin'||viewedBy==='employee')){let delegated=null;try{delegated=JSON.parse(sessionStorage.getItem('kinto_staff_customer_view_v151')||'null')}catch{}const customerId=String(params.get('customerId')||'').trim(),validAge=Number.isFinite(Number(delegated?.createdAt))&&Date.now()-Number(delegated.createdAt)<=5*60*1000;locallyAuthorized=Boolean(delegated&&delegated.role===viewedBy&&String(delegated.customerId||'')===customerId&&delegated.token&&validAge)}if(locallyAuthorized)document.documentElement.classList.remove('customer-auth-pending')}catch(e){console.warn('Customer shell recovery:',e)}</script>
 <script>
 const CUSTOMER_SUPABASE_URL='https://hsmmbloouskqdnptiiad.supabase.co';
@@ -422,12 +422,12 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 window.addEventListener('beforeunload',async()=>{if(chatPollingTimer)clearInterval(chatPollingTimer);if(ordersPollingTimer)clearInterval(ordersPollingTimer);try{const sb=await ensureCustomerPortalSupabase();if(chatRealtimeChannel)await sb.removeChannel(chatRealtimeChannel);if(ordersRealtimeChannel)await sb.removeChannel(ordersRealtimeChannel)}catch(e){}});
 Object.assign(window,{applyCustomerDecisionReward,switchCustomerTab,loadMyPaymentsP5,openCustomerOrderDetails,closeCustomerOrderDetails,openCustomerDecisionPage,confirmCustomerReceipt,openCustomerReviewsFromInvoice,openCustomerDecisionTerms,handleCustomerDecisionPageAction,approveOrder,cancelOrder,saveAddress,saveSecondaryPhone,sendCustomerMessage,copyWarehouseAddress,logoutCustomer,handleCustomerChatFile,refreshCustomerUnreadCount,markCustomerMessagesRead});
 </script>
-<script defer src="js/customer-admin-notices-v416.js?v=20261001-v422-store-branding"></script>
+<script defer src="js/customer-admin-notices-v416.js?v=notice3"></script>
 <script src="js/customer-product-reviews-v135.js?v=guide2" defer></script>
 <script src="js/local-store-pricing.js?v=local-modal-v4-2"></script>\n<script src="js/customer-favorites-dashboard-v148.js?v=20261017-store-control-v1" defer></script>
 <button id="kintoPasswordOpen" type="button" hidden onclick="window.KintoCustomerPasswordV1?.open()"></button>
 <script defer src="js/kinto-customer-password-v1.js?v=20261030-draft-v1"></script>
-<script src="js/customer-navigation-drawer-v156.js?v=20260920-v134-public-refresh-route-v431-notice-badge-v189-cart-badge-v190-compact-menu-v191-address-compact-v192-orders-ui-v193-password-menu-20261030" defer></script>
+<script src="js/customer-navigation-drawer-v156.js?v=notice3" defer></script>
 <script src="js/customer-mobile-app-shell-v178.js?v=20260924-v178" defer></script>
 <script src="js/customer-dashboard-deeplink-v158.js?v=20260920-v133-refresh-position-v431-notice-single-writer-v1" defer></script>
 <script defer src="js/invoice-details-hotfix-v115.js?v=20260905-v116"></script>

@@ -87,3 +87,36 @@ test('opening notifications refreshes expired offers with both prices',async({pa
  await expect(link).toContainText('4,000');
  await expect(link).toContainText('5,100');
 });
+for(const width of [360,1280]) test('drawer sum and independent notice tabs '+width,async({page})=>{
+ await page.setViewportSize({width,height:800});
+ await installMocks(page);await page.goto('/login.html');
+ await page.setContent(`<body dir="rtl"><header class="kinto-customer-header"><div class="customer-header-actions"></div></header>
+ <nav class="tabs-nav"><button data-tab="notifications"><span id="notificationUnreadBadge">3</span></button></nav>
+ <section id="notifications" class="tab-panel active"><div id="notificationsContainer">orders</div></section>`);
+ await page.evaluate(()=>{
+  window.KintoCustomerSessionV150={read:()=>({token:'mock'})};
+  window.ensureCustomerPortalSupabase=async()=>({rpc:async()=>({data:{unread:2,total:2,items:[]}})});
+  window.reads=0;
+  window.fetch=async(url,o)=>{
+   if(JSON.parse(o.body).p_seen.length){window.reads++;return Response.json({ok:true})}
+   return Response.json([{id:'x',alerted_at:'2026-12-10',unread:!window.reads,store_name:'shop',product_name:'cream',baseline:7000,price:5000}]);
+  };
+ });
+ for(const name of ['customer-navigation-drawer-v156','price-watch','customer-admin-notices-v416'])await page.addScriptTag({path:'js/'+name+'.js'});
+ const buttons=page.locator('#kintoNoticeSubtabsV430 button');
+ const total=page.locator('[data-nav-key="notifications"] .kinto-drawer-badge');
+ await expect(buttons.locator('b')).toHaveText(['2','3','1']);
+ await expect(total).toHaveText('6');
+ await buttons.nth(1).click();
+ await expect(page.locator('#notificationsContainer')).toBeVisible();
+ await expect(page.locator('#kintoPricePanel')).toBeHidden();
+ expect(await page.evaluate(()=>window.reads)).toBe(0);
+ await buttons.nth(2).click();
+ await expect(page.locator('#notificationsContainer')).toBeHidden();
+ await expect(page.locator('#kintoPricePanel a')).toBeVisible();
+ await expect(total).toHaveText('5');
+ await expect(buttons.locator('b')).toHaveText(['2','3','0']);
+ await buttons.first().click();
+ await expect(page.locator('#kintoPricePanel')).toBeHidden();
+ expect(await page.locator('#kintoNoticeSubtabsV430').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+});

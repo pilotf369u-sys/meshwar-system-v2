@@ -32,9 +32,57 @@ function mountSubtabs(){
  const orders=document.createElement('div');orders.id='kintoOrderNoticePanelV430';
  host.insertBefore(nav,container);host.insertBefore(admin,container);
  host.insertBefore(orders,container);orders.append(container);if(pager)orders.append(pager);
- const activate=which=>{const isAdmin=which==='admin';try{sessionStorage.setItem(noticeSubtabKey(),isAdmin?'admin':'orders')}catch{};admin.hidden=!isAdmin;orders.hidden=isAdmin;adminBtn.setAttribute('aria-pressed',String(isAdmin));orderBtn.setAttribute('aria-pressed',String(!isAdmin));adminBtn.style.background=isAdmin?'#b99b52':'transparent';adminBtn.style.color=isAdmin?'#0a2f23':'inherit';orderBtn.style.background=isAdmin?'transparent':'#b99b52';orderBtn.style.color=isAdmin?'inherit':'#0a2f23';};
- adminBtn.onclick=()=>{activate('admin');load(page)};orderBtn.onclick=()=>activate('orders');
- nav.append(adminBtn,orderBtn);let saved='admin';try{saved=sessionStorage.getItem(noticeSubtabKey())==='orders'?'orders':'admin'}catch{}activate(saved);return admin;
+ const price=document.createElement('div');price.id='kintoPricePanel';
+ price.textContent='جاري تحميل التخفيضات…';
+ host.insertBefore(price,orders);
+ const priceBtn=orderBtn.cloneNode(false);
+ priceBtn.textContent='تخفيضات تتابعها';priceBtn.id='kintoPriceTab';
+ const buttons=[adminBtn,orderBtn,priceBtn],panels=[admin,orders,price],keys=['admin','orders','prices'];
+ nav.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:10px 0 14px';
+ const counters=buttons.map((btn,i)=>{
+  btn.style.cssText+=';padding:8px 3px;font-size:clamp(11px,3vw,14px);line-height:1.45;white-space:normal;min-height:48px';
+  btn.setAttribute('aria-controls',panels[i].id);
+  const count=document.createElement('b');
+  count.style.cssText='display:block;margin:4px auto 0;width:fit-content;min-width:21px;padding:1px 6px;border-radius:20px;font-size:12px;direction:ltr';
+  btn.append(count);nav.append(btn);
+  return count;
+ });
+ const tab=document.querySelector('.tabs-nav [data-tab="notifications"]');
+ const sum=document.createElement('span');sum.id='kintoNoticeTotal';sum.className='tab-badge';tab?.append(sum);
+ const css=document.createElement('style');
+ css.textContent='#notificationUnreadBadge,#kintoAdminNoticeBadgeV416,#kintoNoticeTotal[hidden],#notifications [hidden]:is(#kintoPricePanel,#kintoOrderNoticePanelV430,#kintoAdminNoticePanelV430){display:none!important}';
+ document.head.append(css);
+ function refresh(){
+  const counts=['kintoAdminNoticeBadgeV416','notificationUnreadBadge','kintoPricePanel'].map((id,i)=>i===2?Number(price.dataset.unread||0):parseInt($(id)?.textContent,10)||0);
+  counters.forEach((c,i)=>{
+   const n=counts[i];
+   c.textContent=n>99?'99+':String(n);
+   c.style.background=n?'#b52238':'#173e38';c.style.color='#fff';
+   c.setAttribute('aria-label',n+' غير مقروء');
+  });
+  const n=counts.reduce((a,b)=>a+b,0),value=n>99?'99+':String(n);
+  if(sum.textContent!==value)sum.textContent=value;
+  sum.hidden=!n;sum.classList.toggle('show',n>0);
+ }
+ if(tab)new MutationObserver(refresh).observe(tab,{childList:true,characterData:true,subtree:true});
+ new MutationObserver(refresh).observe(price,{attributes:true,attributeFilter:['data-unread']});
+ refresh();
+ const activate=which=>{
+  try{sessionStorage.setItem(noticeSubtabKey(),which)}catch{}
+  buttons.forEach((btn,i)=>{
+   const selected=which===keys[i];
+   panels[i].hidden=!selected;btn.setAttribute('aria-pressed',String(selected));
+   btn.style.background=selected?'#d8b554':'transparent';btn.style.color=selected?'#0a2f23':'inherit';
+  });
+  if(which==='prices')document.dispatchEvent(new Event('kinto:show-prices'));
+ };
+ adminBtn.onclick=()=>{activate('admin');load(page)};
+ orderBtn.onclick=()=>activate('orders');
+ priceBtn.onclick=()=>activate('prices');
+ let saved;try{saved=sessionStorage.getItem(noticeSubtabKey())}catch{}
+ activate(keys.includes(saved)?saved:'admin');
+ document.dispatchEvent(new Event('kinto:notice-ready'));
+ return admin;
 }
 function row(n){
  const el=document.createElement('article');el.className='notification-item';
