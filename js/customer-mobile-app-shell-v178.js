@@ -1,6 +1,11 @@
 (()=>{'use strict';
 const $=(s,r=document)=>r.querySelector(s);
-let nav;
+let nav,scheduled=false;
+function queueSync(){
+ if(scheduled)return;
+ scheduled=true;
+ requestAnimationFrame(()=>{scheduled=false;sync()});
+}
 const counterObservers=[];
 function setActive(el){
  if(!nav||!el)return;
@@ -12,7 +17,7 @@ function clickTab(el){
  setActive(el);
  const source=$(`.tabs-nav [data-tab="${id}"]`);
  if(source)source.click();
- requestAnimationFrame(sync);
+ queueSync();
 }
 function badge(id){const el=document.getElementById(id),n=parseInt(el?.textContent||'0',10)||0;return n>0?n:0}
 function sync(){
@@ -21,12 +26,12 @@ function sync(){
  if(active)nav.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('is-active',x.dataset.tab===active));
  const cart=badge('kintoLocalCartCount'),chat=badge('chatUnreadBadge');
  const cartBadge=$('[data-badge="cart"]',nav),chatBadge=$('[data-badge="chat"]',nav);
- [[cartBadge,cart],[chatBadge,chat]].forEach(([el,n])=>{if(!el)return;el.textContent=n>99?'99+':String(n);el.classList.toggle('is-visible',n>0)})
+ [[cartBadge,cart],[chatBadge,chat]].forEach(([el,n])=>{if(!el)return;const value=n>99?'99+':String(n);if(el.textContent!==value)el.textContent=value;el.classList.toggle('is-visible',n>0)})
 }
 function observeCounter(id){
  const el=document.getElementById(id);
  if(!el)return;
- const observer=new MutationObserver(sync);
+ const observer=new MutationObserver(queueSync);
  observer.observe(el,{childList:true,characterData:true,subtree:true});
  counterObservers.push(observer);
 }
@@ -59,7 +64,7 @@ function build(){
  ['kintoLocalCartCount','chatUnreadBadge','notificationUnreadBadge'].forEach(observeCounter);
  window.addEventListener('kinto:local-cart-change',sync);
  enableOrderCardOpen();
- document.querySelector('.tabs-nav')?.addEventListener('click',()=>requestAnimationFrame(sync));
+ document.querySelector('.tabs-nav')?.addEventListener('click',queueSync);
  sync();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',build,{once:true});else build();

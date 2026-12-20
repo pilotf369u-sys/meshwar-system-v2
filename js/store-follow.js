@@ -4,7 +4,7 @@
  const session=()=>window.KintoCustomerSessionV150?.read()?.token;
  async function rpc(token,action,id,seen){
   const response=await fetch('https://hsmmbloouskqdnptiiad.supabase.co/rest/v1/rpc/customer_store_follow_v1',{
-   method:'POST',keepalive:action==='seen',headers:{apikey:'sb_publishable_6_IDhNRdtxboDuCfBeAulQ_RRrBqpFH','Content-Type':'application/json'},
+   method:'POST',priority:action==='status'||action==='inbox'?'low':'auto',keepalive:action==='seen',headers:{apikey:'sb_publishable_6_IDhNRdtxboDuCfBeAulQ_RRrBqpFH','Content-Type':'application/json'},
    body:JSON.stringify({p_session_token:token,p_action:action,p_store_id:id,p_seen:seen})
   });
   if(!response.ok)throw Error('follow');
@@ -22,6 +22,28 @@
  #kintoFollowPanel .kf-link[data-new=true]{border-inline-start:5px solid #ffd15d}`;
  document.head.append(style);
  let active;
+ // Short-lived, in-memory preference reads only. Never reuse inventory or pricing.
+ const preferences=new Map();
+ let account;
+ function invalidate(){preferences.clear();account=null}
+ window.addEventListener('pagehide',invalidate);
+ window.addEventListener('storage',invalidate);
+ function preference(user,action,id){
+  if(user!==account){invalidate();account=user}
+  const hit=preferences.get(id);
+  if(action==='status'&&hit&&hit.expires>Date.now())return hit.result;
+  const entry={expires:Date.now()+30000};
+  entry.result=rpc(user,action,id).then(value=>{
+   if(!value&&preferences.get(id)===entry)preferences.delete(id);
+   return value;
+  },error=>{
+   if(preferences.get(id)===entry)preferences.delete(id);
+   throw error;
+  });
+  if(preferences.size>=32)preferences.delete(preferences.keys().next().value);
+  preferences.set(id,entry);
+  return entry.result;
+ }
  document.addEventListener('kinto:detail-open',async e=>{
   active?.remove();
   const id=params.get('storeId'),token=session(),price=e.target.querySelector('.kinto-product-price');
@@ -33,7 +55,7 @@
    if(session()!==token)return wrap.remove();
    button.disabled=true;
    try{
-    const data=await rpc(token,action,id);
+    const data=await preference(token,action,id);
     if(active!==wrap)return;
     wrap.hidden=false;
     button.setAttribute('aria-pressed',String(data.following));
@@ -49,9 +71,9 @@
  });
  function start(){
  const panel=document.getElementById('kintoFollowPanel');
- let seq=0,owner;
+ let seq=0,owner,pending,signature;
  function reset(){
-  seq++;owner=null;active?.remove();
+  seq++;owner=null;pending=null;signature=null;active?.remove();
   if(panel){panel.replaceChildren();panel.dataset.unread='0'}
  }
  async function load(){
@@ -59,11 +81,14 @@
   const token=session();
   if(owner!==token)reset();
   if(!token)return;
-  owner=token;
+  if(pending===token)return;
+  owner=pending=token;
   const version=++seq;
   try{
    const rows=await rpc(token,'inbox');
    if(version!==seq||!Array.isArray(rows))return;
+   const next=JSON.stringify(rows);
+   if(signature===next)return;
    const fragment=document.createDocumentFragment();
    if(!rows.length)fragment.append('لم تتابع أي متجر بعد. افتح منتجاً واضغط «متابعة المتجر».');
    for(const row of rows){
@@ -75,11 +100,11 @@
     if(row.qty)link.addEventListener('click',()=>rpc(token,'seen',row.store_id,row.latest).catch(()=>{}));
     fragment.append(link);
    }
-   panel.replaceChildren(fragment);
+   panel.replaceChildren(fragment);signature=next;
    panel.dataset.unread=String(rows.filter(r=>r.qty>0).length);
   }catch{
    if(version===seq&&!panel.querySelector('a'))panel.textContent='تعذر تحميل المتاجر. سنعيد المحاولة تلقائياً.';
-  }
+  }finally{if(version===seq)pending=null}
  }
  window.addEventListener('storage',e=>{if(!e.key||/customer|loggedInUser/i.test(e.key)){reset();load()}});
  if(panel){

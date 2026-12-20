@@ -4,13 +4,35 @@
  const url='https://hsmmbloouskqdnptiiad.supabase.co/rest/v1/rpc/customer_price_watch_v1';
  async function request(session,action,id,seen=[]){
   const feed=action==="inbox";
-  const res=await fetch(feed?url.replace('customer_price_watch_v1','price_notice_inbox_v1'):url,{method:'POST',keepalive:seen.length>0,headers:{apikey:'sb_publishable_6_IDhNRdtxboDuCfBeAulQ_RRrBqpFH','Content-Type':'application/json'},
+  const res=await fetch(feed?url.replace('customer_price_watch_v1','price_notice_inbox_v1'):url,{method:'POST',priority:action==='status'||action==='inbox'?'low':'auto',keepalive:seen.length>0,headers:{apikey:'sb_publishable_6_IDhNRdtxboDuCfBeAulQ_RRrBqpFH','Content-Type':'application/json'},
    body:JSON.stringify(feed?{p_session_token:session,p_seen:seen}:{p_session_token:session,p_action:action,p_product_id:id})});
   if(!res.ok)throw Error('price watch');
   return res.json();
  }
  const money=n=>Number(n).toLocaleString('en-US')+' د.ع';
  const style='display:block;background:#093d34;color:#ffe497;border:1px solid #b69950;border-radius:12px;padding:10px;margin:8px 0;font-family:inherit;font-weight:600;font-size:14px;line-height:1.5;cursor:pointer';
+ // Short-lived, in-memory preference reads only. Never reuse inventory or pricing.
+ const preferences=new Map();
+ let account;
+ function invalidate(){preferences.clear();account=null}
+ window.addEventListener('pagehide',invalidate);
+ window.addEventListener('storage',invalidate);
+ function preference(user,action,id){
+  if(user!==account){invalidate();account=user}
+  const hit=preferences.get(id);
+  if(action==='status'&&hit&&hit.expires>Date.now())return hit.result;
+  const entry={expires:Date.now()+30000};
+  entry.result=request(user,action,id).then(value=>{
+   if(!value&&preferences.get(id)===entry)preferences.delete(id);
+   return value;
+  },error=>{
+   if(preferences.get(id)===entry)preferences.delete(id);
+   throw error;
+  });
+  if(preferences.size>=32)preferences.delete(preferences.keys().next().value);
+  preferences.set(id,entry);
+  return entry.result;
+ }
  document.addEventListener('kinto:detail-open',event=>{
   const modal=event.target,id=event.detail.id,session=token();
   modal.querySelector('.kinto-watch')?.remove();
@@ -26,7 +48,7 @@
    if(token()!==session)return box.remove();
    btn.disabled=true;
    try{
-    const state=await request(session,action,id);
+    const state=await preference(session,action,id);
     if(!box.isConnected||token()!==session||!state)return box.remove();
     action=state.enabled?'disable':'enable';
     btn.textContent=state.enabled?'🔔 التنبيه مفعّل · إلغاء':'🔔 نبّهني عند التخفيض';
@@ -41,7 +63,7 @@
   update();
  });
  const list=document.querySelector('#notificationsContainer');
- let seq=0,latest=[],owner='';
+ let seq=0,pending,signature,latest=[],owner='';
  const panel=()=>document.getElementById('kintoPricePanel');
  function count(){
   const n=latest.filter(r=>r.unread).length;
@@ -59,7 +81,7 @@
    const result=await request(session,'inbox',null,[{id:row.id,alerted_at:row.alerted_at}]);
    if(!result?.ok||session!==token()||session!==owner)return;
    for(const item of latest)if(item.id===row.id&&item.alerted_at===row.alerted_at)item.unread=false;
-   tag.remove();
+   signature=null;tag.remove();
    count();
   }catch{}finally{row.pending=false}
  }
@@ -69,16 +91,23 @@
   count();
  });
  function clear(){
-  seq++;latest=[];owner="";count();
+  seq++;pending=null;signature=null;latest=[];owner="";count();
   document.querySelectorAll('.kinto-watch,.kinto-watch-inbox').forEach(el=>el.remove());
  }
  async function inbox(){
   if(!list||document.hidden)return;
-  const session=token(),version=++seq;
+  const session=token();
+  if(owner&&owner!==session)clear();
   if(!session)return clear();
+  if(pending===session)return;
+  pending=session;
+  const version=++seq;
   try{
    const rows=await request(session,'inbox');
    if(version!==seq||session!==token()||!Array.isArray(rows))return;
+   const next=JSON.stringify(rows);
+   if(signature===next&&panel())return;
+   signature=next;
    document.querySelectorAll('.kinto-watch-inbox').forEach(el=>el.remove());
    latest=rows;owner=session;count();
    const area=panel();
@@ -121,7 +150,7 @@
    if(orders&&!list.closest('.tab-panel.active'))orders.before(notice);
   }catch{
    if(version===seq&&panel()&&!latest.length)panel().textContent='تعذر تحميل التخفيضات. سنعيد المحاولة تلقائياً.';
-  }
+  }finally{if(version===seq)pending=null}
  }
  window.addEventListener('storage',e=>{if(!e.key||/customer|loggedInUser/i.test(e.key)){clear();inbox()}});
  if(list){
