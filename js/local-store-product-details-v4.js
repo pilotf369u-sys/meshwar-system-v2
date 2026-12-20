@@ -84,7 +84,7 @@
   },true);
 
   const script=document.createElement('script');
-  script.src='js/local-store-product-details-v4-core.js?v=20261017-store-control-v1';
+  script.src='js/local-store-product-details-v4-core.js?v=gallery1';
   script.dataset.mwProductDetailsV4Core='1';
   script.onload=()=>{
     const variant=document.createElement('script');

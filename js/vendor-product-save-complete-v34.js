@@ -77,7 +77,8 @@
       const optionsTouched=!id||win.__mwVendorOptionsTouchedV69===true;
       const variantTouched=!id||win.__mwVendorVariantStockTouchedV69===true;
       const fields=Object.fromEntries(['productImage','productColors','productSizes','productVolumes','mwProductMainCategory','mwProductSubCategory'].map(key=>[key,$(key)?.value]));
-      const files=Array.from($('productImageFile')?.files||[]);
+      const gallery=win.vendorGallery?.snapshot(id);
+      const files=gallery?.files??Array.from($('productImageFile')?.files||[]);
       const featured=$('mwProductFeatured')?!!$('mwProductFeatured').checked:null;
       const touched=!!win.__mwTaxonomyTouchedV10;
       const shadow={...win.__mwTaxonomySelectionV10};
@@ -99,10 +100,15 @@
         if(files.length){
           notice('جاري رفع صور المنتج...');
           for(const file of files)uploaded.push(await (runtime?.uploadProductImage||win.uploadProductImage)(file));
-          if(uploaded[0])imageUrl=uploaded[0];
+          if(uploaded.some(url=>!url))throw Error('تعذر رفع إحدى الصور');
+          if(!gallery||gallery.newMain||!imageUrl)imageUrl=uploaded[0];
         }
         const domGallery=Array.from(d.querySelectorAll('#productImageGallery img,#productImagesPreview img,[data-product-image-gallery] img')).map(img=>String(img.currentSrc||img.src||'').trim());
         const oldImages=uniq([...arr(oldOptions.images),...arr(oldOptions.image_urls),...arr(oldOptions.gallery),...arr(existing.images),...arr(existing.image_urls),String(existing.image_url||'').trim()]);
+        if(gallery?.primary){
+          if(!oldImages.includes(gallery.primary))throw Error('تغيّرت صور المنتج. أعد فتحه.');
+          imageUrl=gallery.primary;
+        }else if(gallery&&!gallery.newMain&&existing.image_url)imageUrl=existing.image_url;
         const images=uniq([imageUrl,...uploaded,...domGallery,...oldImages]);
         // An edit form may briefly show its empty/default option fields before late hydration finishes.
         // Existing options are authoritative unless the merchant actually changed an option field.
