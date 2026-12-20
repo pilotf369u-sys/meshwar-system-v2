@@ -1,0 +1,75 @@
+import {test,expect} from '@playwright/test';
+import {installMocks} from './helpers.mjs';
+for(const mobile of [false,true])test(`price alert inside product details (${mobile?'mobile':'desktop'})`,async({page})=>{
+ if(mobile)await page.setViewportSize({width:393,height:851});
+ await installMocks(page);await page.goto('/login.html');
+ await page.setContent('<div id="localStoreProductsGrid"><article class="local-v3-card" data-product-card="p1"><button class="local-v3-img-wrap"><img class="local-v3-img"></button><div class="local-v3-name">منتج</div><div class="local-v3-desc">الوصف المختصر</div><div class="local-v3-price">46000 IQD</div><button class="local-v3-order" data-pid="p1">عرض التفاصيل والطلب</button></article></div>');
+ await page.addStyleTag({url:'/css/storefront-premium-v145.css'});
+ await page.evaluate(()=>{
+  window.__cartCalls=[];window.__stockCalls=[];
+  window.__product={id:'p1',stock_quantity:10,options:{colors:['ذهبي'],detailed_description:'وصف تفصيلي كامل\nالسطر الثاني <b>نص آمن</b>'}};
+  window.KintoLocalCartV93={async loadStockProduct(id){__stockCalls.push(id);return __product},stockLimit:()=>10,getItems:()=>[]};
+  window.KintoLocalStoreCardV3={getProduct:()=>__product,productOptions:()=>({colors:['ذهبي'],sizes:[],volumes:[]}),async addToCart(...args){__cartCalls.push(args);return true}};
+  window.MeshwarDetailedDescriptionV8={applyModalDetailedDescription(){throw Error('LEGACY_DESCRIPTION_HYDRATION_MUST_NOT_REPLACE_SHORT_TEXT')}};
+ });
+ await page.evaluate(()=>{
+  const original=window.fetch;
+  window.fetch=(url,...args)=>{
+   if(String(url).endsWith('/product_review_summaries_v140'))return Promise.resolve(Response.json([]));
+   if(String(url).endsWith('/product_reviews_public_v141'))return Promise.resolve(Response.json({
+    count:1,items:[{rating:5,images:[{data_url:'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"/>'}]}]
+   }));
+   return original(url,...args);
+  };
+ });
+ await page.addStyleTag({url:'/css/store-product-reviews-v140.css'});
+ await page.addScriptTag({url:'/js/store-product-reviews-v140.js'});
+ await page.addScriptTag({url:'/js/storefront-product-modal-v145.js'});
+ await page.addScriptTag({url:'/js/kinto-local-product-image-zoom-v1.js'});
+ await page.evaluate(()=>{
+   document.querySelector('.local-v3-img').src='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"/>';
+   document.body.style.paddingBlock='1300px';
+   window.scrollTo(0,1100);
+ });
+ await page.evaluate(()=>{
+  window.KintoCustomerSessionV150={read:()=>({token:'test'})};
+  const original=window.fetch;
+  window.fetch=(url,opts)=>{
+   if(!String(url).endsWith('customer_price_watch_v1'))return original(url,opts);
+   const {p_action,p_product_id}=JSON.parse(opts.body);
+   if(p_product_id!=='p1')throw Error('wrong product');
+   return Promise.resolve(Response.json({enabled:p_action==='enable',baseline:46000}));
+  };
+ });
+ await page.addScriptTag({url:'/js/price-watch.js'});
+ await page.locator('.local-v3-img-wrap').click();
+ const button=page.locator('#kintoProductModalV145 .kinto-watch button');
+ await expect(page.locator('.local-v3-card .kinto-watch')).toHaveCount(0);
+ await expect(button).toContainText('التخفيض');
+ await button.click();
+ await expect(button).toContainText('إلغاء');
+ await expect(page.locator('.kinto-watch small')).toContainText('46,000');
+ await button.click();
+ await expect(button).toContainText('التخفيض');
+ await expect(page.locator('.kinto-detail-add')).toBeEnabled();
+});
+test('price inbox links to the correct product without replacing order notifications',async({page})=>{
+ await page.setContent('<div id="activeOrders"></div><div id="notificationsContainer">orders</div>');
+ await page.evaluate(()=>{
+  window.KintoCustomerSessionV150={read:()=>({token:'test'})};
+  window.fetch=async()=>Response.json([{id:'one',store_id:'shop',product_name:'Cream',store_name:'KINTO',baseline:5000,price:4000}]);
+ });
+ await page.addScriptTag({path:'js/price-watch.js'});
+ await expect(page.locator('.kinto-watch-inbox a')).toHaveAttribute('href','store.html?storeId=shop&productId=one');
+ await expect(page.locator('#notificationsContainer')).toHaveText('orders');
+});
+test('no personal inbox for delegated staff',async({page})=>{
+ await installMocks(page);await page.goto('/login.html?viewedBy=employee');
+ await page.setContent('<div id="notificationsContainer"></div>');
+ await page.evaluate(()=>{
+  window.KintoCustomerSessionV150={read:()=>({token:'test'})};
+  window.fetch=async()=>{window.called=true;return Response.json([])};
+ });
+ await page.addScriptTag({path:'js/price-watch.js'});
+ expect(await page.evaluate(()=>!!window.called)).toBe(false);
+});
