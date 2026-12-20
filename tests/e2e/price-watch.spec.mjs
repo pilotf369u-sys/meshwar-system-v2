@@ -105,7 +105,7 @@ for(const width of [360,1280]) test('drawer sum and independent notice tabs '+wi
  for(const name of ['customer-navigation-drawer-v156','price-watch','customer-admin-notices-v416'])await page.addScriptTag({path:'js/'+name+'.js'});
  const buttons=page.locator('#kintoNoticeSubtabsV430 button');
  const total=page.locator('[data-nav-key="notifications"] .kinto-drawer-badge');
- await expect(buttons.locator('b')).toHaveText(['2','3','1']);
+ await expect(buttons.locator('b')).toHaveText(['2','3','1','0']);
  await expect(total).toHaveText('6');
  await buttons.nth(1).click();
  await expect(page.locator('#notificationsContainer')).toBeVisible();
@@ -120,7 +120,7 @@ for(const width of [360,1280]) test('drawer sum and independent notice tabs '+wi
   a.addEventListener('click',e=>e.preventDefault());a.click();
  });
  await expect(total).toHaveText('5');
- await expect(buttons.locator('b')).toHaveText(['2','3','1']);
+ await expect(buttons.locator('b')).toHaveText(['2','3','1','0']);
  await page.evaluate(()=>{
   document.getElementById('notificationUnreadBadge').textContent='0';
   document.getElementById('kintoAdminNoticeBadgeV416').textContent='0';
@@ -130,4 +130,36 @@ for(const width of [360,1280]) test('drawer sum and independent notice tabs '+wi
  await buttons.first().click();
  await expect(page.locator('#kintoPricePanel')).toBeHidden();
  expect(await page.locator('#kintoNoticeSubtabsV430').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+});
+for(const width of [360,1280])test('follow store from details, group new products '+width,async({page})=>{
+ await page.setViewportSize({width,height:800});
+ await installMocks(page);await page.goto('/login.html?storeId=shop');
+ await page.setContent('<div class="local-v3-card"></div><div id="detail"><div class="kinto-product-price"></div></div><nav class="tabs-nav"><button data-tab="notifications"></button></nav><section id="notifications"><div id="notificationsContainer"></div></section>');
+ await page.evaluate(()=>{
+  window.KintoCustomerSessionV150={read:()=>({token:'mock'})};
+  window.ensureCustomerPortalSupabase=async()=>({rpc:async()=>({data:{unread:0,total:0,items:[]}})});
+  let on=false;
+  window.fetch=async(url,o)=>{
+   const {p_action:a,p_store_id:id}=JSON.parse(o.body);
+   if(a==='inbox')return Response.json(on?[{store_id:'shop',store_name:'KINTO',qty:3,newest:'Cream',latest:'2026-12-20'}]:[]);
+   if(id!=='shop')throw Error('store');
+   if(a==='enable')on=true;
+   if(a==='disable')on=false;
+   return Response.json({following:on,store_name:'KINTO'});
+  };
+ });
+ for(const name of ['customer-admin-notices-v416','store-follow'])await page.addScriptTag({path:'js/'+name+'.js'});
+ await page.evaluate(()=>document.querySelector('#detail').dispatchEvent(new CustomEvent('kinto:detail-open',{bubbles:true})));
+ await expect(page.locator('.local-v3-card button')).toHaveCount(0);
+ const btn=page.locator('#detail .kf-action');
+ await btn.click();
+ await expect(btn).toContainText('إلغاء المتابعة');
+ await page.locator('#kintoFollowTab').click();
+ await expect(page.locator('#kintoFollowPanel a')).toContainText('3');
+ await expect(page.locator('#kintoFollowPanel a')).toHaveAttribute('href','store.html?storeId=shop');
+ await expect(page.locator('#kintoNoticeTotal')).toHaveText('1');
+ await btn.click();
+ await expect(btn).toHaveAttribute('aria-pressed','false');
+ await page.locator('#kintoFollowTab').click();
+ await expect(page.locator('#kintoNoticeTotal')).toHaveText('0');
 });

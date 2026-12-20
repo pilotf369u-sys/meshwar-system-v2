@@ -37,8 +37,12 @@ function mountSubtabs(){
  host.insertBefore(price,orders);
  const priceBtn=orderBtn.cloneNode(false);
  priceBtn.textContent='تخفيضات تتابعها';priceBtn.id='kintoPriceTab';
- const buttons=[adminBtn,orderBtn,priceBtn],panels=[admin,orders,price],keys=['admin','orders','prices'];
- nav.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:10px 0 14px';
+ const follow=document.createElement('div'),followBtn=orderBtn.cloneNode(false);
+ follow.id='kintoFollowPanel';follow.textContent='جاري تحميل المتاجر…';
+ followBtn.textContent='متاجر تتابعها';followBtn.id='kintoFollowTab';
+ host.insertBefore(follow,orders);
+ const buttons=[adminBtn,orderBtn,priceBtn,followBtn],panels=[admin,orders,price,follow],keys=['admin','orders','prices','stores'];
+ nav.style.cssText='display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:10px 0 14px';
  const counters=buttons.map((btn,i)=>{
   btn.style.cssText+=';padding:8px 3px;font-size:clamp(11px,3vw,14px);line-height:1.45;white-space:normal;min-height:48px';
   btn.setAttribute('aria-controls',panels[i].id);
@@ -50,10 +54,11 @@ function mountSubtabs(){
  const tab=document.querySelector('.tabs-nav [data-tab="notifications"]');
  const sum=document.createElement('span');sum.id='kintoNoticeTotal';sum.className='tab-badge';tab?.append(sum);
  const css=document.createElement('style');
- css.textContent='#notificationUnreadBadge,#kintoAdminNoticeBadgeV416,#kintoNoticeTotal[hidden],#notifications [hidden]:is(#kintoPricePanel,#kintoOrderNoticePanelV430,#kintoAdminNoticePanelV430){display:none!important}';
+ css.textContent='@media(max-width:650px){#kintoNoticeSubtabsV430{grid-template-columns:repeat(2,minmax(0,1fr))!important}}#notificationUnreadBadge,#kintoAdminNoticeBadgeV416,#kintoNoticeTotal[hidden],#notifications [hidden]:is(#kintoFollowPanel,#kintoPricePanel,#kintoOrderNoticePanelV430,#kintoAdminNoticePanelV430){display:none!important}';
  document.head.append(css);
  function refresh(){
   const counts=['kintoAdminNoticeBadgeV416','notificationUnreadBadge','kintoPricePanel'].map((id,i)=>i===2?Number(price.dataset.unread||0):parseInt($(id)?.textContent,10)||0);
+  counts.push(Number(follow.dataset.unread||0));
   counters.forEach((c,i)=>{
    const n=counts[i];
    if(i===2){
@@ -73,6 +78,7 @@ function mountSubtabs(){
   sum.hidden=false;sum.classList.add('show');sum.title=n+' غير مقروءة';
  }
  if(tab)new MutationObserver(refresh).observe(tab,{childList:true,characterData:true,subtree:true});
+ new MutationObserver(refresh).observe(follow,{attributes:true,attributeFilter:['data-unread']});
  new MutationObserver(refresh).observe(price,{attributes:true,attributeFilter:['data-unread','data-total']});
  refresh();
  const activate=which=>{
@@ -86,6 +92,7 @@ function mountSubtabs(){
  };
  adminBtn.onclick=()=>{activate('admin');load(page)};
  orderBtn.onclick=()=>activate('orders');
+ followBtn.onclick=()=>activate('stores');
  priceBtn.onclick=()=>activate('prices');
  let saved;try{saved=sessionStorage.getItem(noticeSubtabKey())}catch{}
  activate(keys.includes(saved)?saved:'admin');

@@ -422,7 +422,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 window.addEventListener('beforeunload',async()=>{if(chatPollingTimer)clearInterval(chatPollingTimer);if(ordersPollingTimer)clearInterval(ordersPollingTimer);try{const sb=await ensureCustomerPortalSupabase();if(chatRealtimeChannel)await sb.removeChannel(chatRealtimeChannel);if(ordersRealtimeChannel)await sb.removeChannel(ordersRealtimeChannel)}catch(e){}});
 Object.assign(window,{applyCustomerDecisionReward,switchCustomerTab,loadMyPaymentsP5,openCustomerOrderDetails,closeCustomerOrderDetails,openCustomerDecisionPage,confirmCustomerReceipt,openCustomerReviewsFromInvoice,openCustomerDecisionTerms,handleCustomerDecisionPageAction,approveOrder,cancelOrder,saveAddress,saveSecondaryPhone,sendCustomerMessage,copyWarehouseAddress,logoutCustomer,handleCustomerChatFile,refreshCustomerUnreadCount,markCustomerMessagesRead});
 </script>
-<script defer src="js/customer-admin-notices-v416.js?v=notice4"></script>
+<script defer src="js/customer-admin-notices-v416.js?v=follow1"></script>
+<script defer src="js/store-follow.js?v=follow1"></script>
 <script src="js/customer-product-reviews-v135.js?v=guide2" defer></script>
 <script src="js/local-store-pricing.js?v=local-modal-v4-2"></script>\n<script src="js/customer-favorites-dashboard-v148.js?v=20261017-store-control-v1" defer></script>
 <button id="kintoPasswordOpen" type="button" hidden onclick="window.KintoCustomerPasswordV1?.open()"></button>
