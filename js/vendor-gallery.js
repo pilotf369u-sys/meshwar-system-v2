@@ -19,7 +19,20 @@
     b.onclick=action;
     return b;
   }
+  // Keep native upload consumers in sync, including when a new cover moves to first.
+  function syncPicker(){
+    const files=items.filter(item=>item.file).map(item=>item.file);
+    if(!files.length){picker.value='';return}
+    try{
+      const transfer=new DataTransfer();
+      files.forEach(file=>transfer.items.add(file));
+      picker.files=transfer.files;
+    }catch{
+      // Older WebViews still upload using the gallery snapshot.
+    }
+  }
   function render(){
+    syncPicker();
     grid.replaceChildren();
     items.forEach((item,index)=>{
       const cell=document.createElement('div');
@@ -64,14 +77,19 @@
       if(items.some(i=>i.file?.name===file.name&&i.file.size===file.size&&i.file.lastModified===file.lastModified))continue;
       items.push({file,src:URL.createObjectURL(file)});
     }
-    picker.value='';
     render();
   };
+  function verify(saved,cover,images){
+    const urls=optionsOf(saved?.options).images;
+    if(saved?.image_url!==cover||!Array.isArray(urls)||images.some(url=>!urls.includes(url))){
+      throw Error('لم يؤكد الخادم حفظ صور المنتج. أبقينا اختيارك للمراجعة.');
+    }
+  }
   function snapshot(id){
     if(String(id)!==owner)throw Error('أعد فتح المنتج للتحقق من صوره.');
     return {files:items.filter(i=>i.file).map(i=>i.file),primary:chosen&&!items[0]?.file?items[0]?.src:null,newMain:!!items[0]?.file};
   }
   // The stock editor can intercept the add button before openProductModal.
   document.addEventListener("click",e=>{if(e.target.closest?.('#addNewProductBtn,button[onclick="openProductModal()"]'))reset()},true);
-  window.vendorGallery={reset,snapshot,optionsOf};
+  window.vendorGallery={reset,snapshot,optionsOf,verify};
 })();

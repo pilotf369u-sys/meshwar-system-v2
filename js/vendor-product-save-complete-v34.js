@@ -77,7 +77,9 @@
       const optionsTouched=!id||win.__mwVendorOptionsTouchedV69===true;
       const variantTouched=!id||win.__mwVendorVariantStockTouchedV69===true;
       const fields=Object.fromEntries(['productImage','productColors','productSizes','productVolumes','mwProductMainCategory','mwProductSubCategory'].map(key=>[key,$(key)?.value]));
-      const gallery=win.vendorGallery?.snapshot(id);
+      let gallery;
+      try{gallery=win.vendorGallery?.snapshot(id)}
+      catch(error){notice(error.message,true);win.alert(error.message);return}
       const files=gallery?.files??Array.from($('productImageFile')?.files||[]);
       const featured=$('mwProductFeatured')?!!$('mwProductFeatured').checked:null;
       const touched=!!win.__mwTaxonomyTouchedV10;
@@ -130,6 +132,10 @@
         if(id){query=query.eq('stock_quantity',existing.stock_quantity);query=existing.options==null?query.is('options',null):query.eq('options',JSON.stringify(existing.options));}
         const{data,error}=await query.select('*');if(error)throw error;
         if(!data?.length)throw new Error('تغير المنتج أثناء الحفظ. أعد فتحه وراجع الكميات ثم احفظ.');
+        if(gallery&&(files.length||gallery.primary)){
+          const row=id?data.find(item=>String(item.id)===id):data[0];
+          win.vendorGallery.verify(row,imageUrl,images);
+        }
         if(costInput)delete costInput.dataset.mwCostDirty;
         win.closeProductModal();notice(id?'تم تحديث المنتج وحفظ جميع الحقول.':'تمت إضافة المنتج وحفظ جميع الحقول.');await (runtime?.loadProducts||win.loadProducts)();
       }catch(e){console.error('Product complete save error:',e);const message=e?.message||String(e);notice('تعذر حفظ المنتج: '+message,true);win.alert(message)}

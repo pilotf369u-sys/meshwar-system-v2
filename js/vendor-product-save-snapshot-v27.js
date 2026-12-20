@@ -19,7 +19,7 @@
   function activateCompleteSave(win){
     if(window.MeshwarVendorProductSaveCompleteV34){window.MeshwarVendorProductSaveCompleteV34.install(win);return}
     let s=document.querySelector('script[data-mw-complete-save-v34]');
-    if(!s){s=document.createElement('script');s.src='js/vendor-product-save-complete-v34.js?v=20261016-product-session-v1';s.async=false;s.dataset.mwCompleteSaveV34='1';document.head.appendChild(s)}
+    if(!s){s=document.createElement('script');s.src='js/vendor-product-save-complete-v34.js?v=gallery2';s.async=false;s.dataset.mwCompleteSaveV34='1';document.head.appendChild(s)}
     s.addEventListener('load',()=>window.MeshwarVendorProductSaveCompleteV34?.install(win),{once:true});
   }
   function install(win){if(!win||win.__mwVendorProductSaveSnapshotV27)return;const bind=()=>{const d=win.document;d.querySelectorAll('button[onclick*="saveProduct"],button[onclick*="closeProductModal"]').forEach(btn=>btn.type='button');d.addEventListener('click',e=>{const btn=e.target?.closest?.('button[onclick*="saveProduct"]');if(!btn||win.__mwVendorProductSaveCompleteV34)return;const s=capture(win);if(!s.storeId||!s.name)return;pending=s;window.__mwVendorProductSaveV27Pending=s},{capture:true});win.__mwVendorProductSaveSnapshotV27=true;activateCompleteSave(win);resume()};if(win.document.readyState==='loading')win.document.addEventListener('DOMContentLoaded',bind,{once:true});else bind()}
