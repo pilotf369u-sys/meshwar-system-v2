@@ -7,7 +7,7 @@ for(const width of [390,320,1280])test('store product cards '+width,async({page}
   const url=new URL(r.request().url()),path=url.pathname;
   if(path==='/mock.svg')return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="white"/><rect x="50" y="70" width="200" height="150" fill="#d4b887"/><text x="70" y="130" font-size="36">KINTO</text></svg>'});
   if(url.hostname==='127.0.0.1')return r.continue();
-  return r.fulfill({json:path.includes('local_products')?products:path.includes('stores_public')?[{id,store_name:'متجر',status:'active',commission_rate:10,exchange_rate:1450}]:path.includes('review_summaries')?[{product_id:products[0].id,review_count:8,average_rating:4.8}]:[]});
+  return r.fulfill({json:path.includes('local_products')?products:path.includes('stores_public')?[{id,store_name:'متجر',status:'active',commission_rate:10,exchange_rate:1450}]:path.includes('review_summaries')?[{product_id:products[0].id,review_count:23,average_rating:4.8}]:[]});
  });
  await page.goto('/store.html?storeId='+id);
  const grid=page.locator('#localStoreProductsGrid'),cards=grid.locator('.local-v3-card'),first=cards.first();
@@ -42,7 +42,16 @@ for(const width of [390,320,1280])test('store product cards '+width,async({page}
  await expect(first.locator('.local-v3-low-stock')).toContainText('متبقي 2');
  await expect(first.locator('.local-v3-order')).toHaveText('عرض المنتج');
  await expect(cards.nth(2).locator('.local-v3-order')).toBeDisabled();
- await expect(cards.nth(1).locator('.kinto-rating-summary')).toBeHidden();
+ await expect(cards.nth(1).locator('.kinto-rating-summary')).toHaveText(/☆ \(0\)/);
+ await expect(first.locator('.kinto-rating-count')).toHaveText('(23)');
+ expect(dimensions.height).toBeLessThanOrEqual({320:306,390:344,1280:365}[width]);
+ const rating=first.locator('.kinto-rating-summary');
+ const price=await first.locator('.local-v3-money').boundingBox(),stars=await rating.boundingBox();
+ expect(stars.x+stars.width).toBeLessThanOrEqual(price.x+1);
+ expect(Math.abs(stars.y-price.y)).toBeLessThan(5);
+ await rating.click();
+ await expect(page.locator('#kintoStoreReviewsModal')).toBeVisible();
+ await page.locator('#kintoStoreReviewsModal .kinto-reviews-close').click();
  await expect(first.locator('.kinto-rating-summary')).toContainText('4.8');
  await first.locator('.kinto-product-share').click();
  await expect(page.locator('.kinto-share-dialog')).toBeVisible();

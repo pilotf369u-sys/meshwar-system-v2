@@ -87,8 +87,7 @@ html[data-mw-global-theme="light"] #localStoreProductsGrid .local-v3-card[data-p
   display:-webkit-box!important; -webkit-box-orient:vertical; -webkit-line-clamp:2;
   overflow:hidden!important; overflow-wrap:anywhere; unicode-bidi:plaintext; text-align:right;
 }
-#localStoreProductsGrid .local-v3-card :is(.local-v3-desc,.local-v3-note,.local-v3-sold-out,.kinto-rating-cta),
-#localStoreProductsGrid .local-v3-card .kinto-rating-summary:has(.kinto-rating-empty){display:none!important}
+#localStoreProductsGrid .local-v3-card :is(.local-v3-desc,.local-v3-note,.local-v3-sold-out,.kinto-rating-cta){display:none!important}
 #localStoreProductsGrid .local-v3-card .kinto-rating-summary {
   min-height:0!important; height:19px!important; padding:0!important; margin:0!important;
   font-size:11px!important; justify-content:flex-start!important;
@@ -137,4 +136,34 @@ html[data-mw-global-theme="light"] #localStoreProductsGrid .local-v3-card[data-p
 }
 #localStoreProductsGrid .kinto-gallery-controls button:is(:hover,:focus-visible) {
   background:rgba(212,175,55,.18);
+}
+
+#localStoreProductsGrid .kinto-card-summary {
+  display:flex; align-items:flex-start; justify-content:space-between; gap:3px; margin-top:auto;
+}
+#localStoreProductsGrid .kinto-card-summary .local-v3-price {
+  width:auto!important; min-width:0; margin:0!important; align-self:start!important;
+  flex-direction:column; align-items:flex-start; gap:0; overflow-wrap:anywhere;
+}
+#localStoreProductsGrid .kinto-card-summary .local-v3-price .local-v3-local::after {content:none}
+#localStoreProductsGrid .kinto-card-summary .local-v3-price :is(.local-v3-local,.local-v3-money){
+  font-size:clamp(11px,8.4cqi,18px)!important; white-space:normal!important;
+}
+#localStoreProductsGrid .kinto-card-summary .kinto-rating-summary {
+  display:flex!important; width:auto!important; direction:ltr; gap:3px!important;
+  align-items:center; flex:none; white-space:nowrap; color:var(--ink)!important;
+  height:clamp(16px,11cqi,23px)!important; font-size:clamp(10px,6.6cqi,13px)!important;
+}
+#localStoreProductsGrid .kinto-card-summary .kinto-rating-summary :is(.kinto-rating-stars,.kinto-rating-empty,.kinto-rating-count) {
+  font-size:inherit!important; letter-spacing:0!important; color:var(--ink)!important;
+}
+#localStoreProductsGrid .kinto-card-summary .kinto-rating-summary .kinto-rating-count {
+  color:var(--subtle)!important;font-weight:600!important;
+}
+/* Extend the touch target into the existing gaps without moving the price. */
+#localStoreProductsGrid .kinto-card-summary .kinto-rating-summary {
+  position:relative; min-width:34px!important;
+}
+#localStoreProductsGrid .kinto-card-summary .kinto-rating-summary::before {
+  content:""; position:absolute; inset:-3px -2px -3px -5px;
 }
