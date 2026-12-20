@@ -56,16 +56,24 @@ function mountSubtabs(){
   const counts=['kintoAdminNoticeBadgeV416','notificationUnreadBadge','kintoPricePanel'].map((id,i)=>i===2?Number(price.dataset.unread||0):parseInt($(id)?.textContent,10)||0);
   counters.forEach((c,i)=>{
    const n=counts[i];
+   if(i===2){
+    const total=Number(price.dataset.total||0);
+    c.textContent=String(total);
+    c.title=total+' تخفيضات، '+n+' غير مقروءة';
+    c.setAttribute('aria-label',c.title);
+    c.style.background=n?'#b52238':'#173e38';c.style.color='#fff';
+    return;
+   }
    c.textContent=n>99?'99+':String(n);
    c.style.background=n?'#b52238':'#173e38';c.style.color='#fff';
    c.setAttribute('aria-label',n+' غير مقروء');
   });
   const n=counts.reduce((a,b)=>a+b,0),value=n>99?'99+':String(n);
   if(sum.textContent!==value)sum.textContent=value;
-  sum.hidden=!n;sum.classList.toggle('show',n>0);
+  sum.hidden=false;sum.classList.add('show');sum.title=n+' غير مقروءة';
  }
  if(tab)new MutationObserver(refresh).observe(tab,{childList:true,characterData:true,subtree:true});
- new MutationObserver(refresh).observe(price,{attributes:true,attributeFilter:['data-unread']});
+ new MutationObserver(refresh).observe(price,{attributes:true,attributeFilter:['data-unread','data-total']});
  refresh();
  const activate=which=>{
   try{sessionStorage.setItem(noticeSubtabKey(),which)}catch{}
@@ -74,7 +82,7 @@ function mountSubtabs(){
    panels[i].hidden=!selected;btn.setAttribute('aria-pressed',String(selected));
    btn.style.background=selected?'#d8b554':'transparent';btn.style.color=selected?'#0a2f23':'inherit';
   });
-  if(which==='prices')document.dispatchEvent(new Event('kinto:show-prices'));
+
  };
  adminBtn.onclick=()=>{activate('admin');load(page)};
  orderBtn.onclick=()=>activate('orders');

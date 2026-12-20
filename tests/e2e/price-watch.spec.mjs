@@ -114,8 +114,19 @@ for(const width of [360,1280]) test('drawer sum and independent notice tabs '+wi
  await buttons.nth(2).click();
  await expect(page.locator('#notificationsContainer')).toBeHidden();
  await expect(page.locator('#kintoPricePanel a')).toBeVisible();
+ await expect(total).toHaveText('6');
+ expect(await page.evaluate(()=>window.reads)).toBe(0);
+ await page.locator('#kintoPricePanel a').evaluate(a=>{
+  a.addEventListener('click',e=>e.preventDefault());a.click();
+ });
  await expect(total).toHaveText('5');
- await expect(buttons.locator('b')).toHaveText(['2','3','0']);
+ await expect(buttons.locator('b')).toHaveText(['2','3','1']);
+ await page.evaluate(()=>{
+  document.getElementById('notificationUnreadBadge').textContent='0';
+  document.getElementById('kintoAdminNoticeBadgeV416').textContent='0';
+ });
+ await expect(total).toHaveText('0');
+ await expect(total).toHaveClass(/is-visible/);
  await buttons.first().click();
  await expect(page.locator('#kintoPricePanel')).toBeHidden();
  expect(await page.locator('#kintoNoticeSubtabsV430').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
