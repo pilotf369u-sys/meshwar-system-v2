@@ -64,9 +64,16 @@ async function load(){
  loadedGrid=grid;const token=++loadToken;
  try{
   const url=SB+'/rest/v1/local_products?select=id,product_name,image_url,store_id,is_featured&store_id=eq.'+encodeURIComponent(storeId)+'&is_featured=eq.true&order=id.asc&limit=1000';
-  const res=await fetch(url,{cache:'no-store',headers:{apikey:KEY,Authorization:'Bearer '+KEY,Accept:'application/json'}});
-  if(!res.ok)throw Error('featured fetch '+res.status);
-  const rows=await res.json();if(token!==loadToken||activeGrid!==grid||!strip?.isConnected)return;
+  const catalog=await window.kintoOpeningCatalog?.(storeId);
+  let rows;
+  if(catalog){
+   rows=catalog.filter(p=>p.is_featured===true).sort((a,b)=>String(a.id).localeCompare(String(b.id)));
+  }else{
+   const res=await fetch(url,{cache:'no-store',headers:{apikey:KEY,Authorization:'Bearer '+KEY,Accept:'application/json'}});
+   if(!res.ok)throw Error('featured fetch '+res.status);
+   rows=await res.json();
+  }
+  if(token!==loadToken||activeGrid!==grid||!strip?.isConnected)return;
   const valid=(Array.isArray(rows)?rows:[]).filter(p=>p.id&&p.image_url);if(!valid.length){loadedGrid=grid;return}
   const row=strip.querySelector('.kfs-row');row.replaceChildren();
   valid.forEach(p=>{const b=document.createElement('button');b.type='button';b.className='kfs-item';b.setAttribute('role','listitem');b.dataset.productId=String(p.id);b.title=String(p.product_name||'عرض المنتج');b.setAttribute('aria-label','فتح '+b.title);const img=document.createElement('img');img.src=String(p.image_url);img.alt=String(p.product_name||'منتج مميز');img.loading='lazy';img.decoding='async';b.append(img);b.addEventListener('click',()=>openProduct(p.id));row.append(b)});

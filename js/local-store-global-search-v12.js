@@ -103,7 +103,7 @@
   async function loadProducts(storeId){
     const sid=String(storeId||currentStoreId()).trim();if(!sid)return;
     state.storeId=sid;
-    const rows=await rest(`local_products?select=id,product_name,barcode,stock_quantity,is_out_of_stock&store_id=eq.${q(sid)}&order=created_at.desc`);
+    const rows=await window.kintoOpeningCatalog?.(sid)??await rest(`local_products?select=id,product_name,barcode,stock_quantity,is_out_of_stock&store_id=eq.${q(sid)}&order=created_at.desc`);
     state.products=new Map((Array.isArray(rows)?rows:[]).map(p=>[String(p.id),p]));
   }
 

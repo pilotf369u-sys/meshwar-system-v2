@@ -485,7 +485,7 @@
     state.frontStoreId=sid;injectCss();injectStorefrontCss();cleanupLegacyCategoryBars();ensureProductsContainer();
     const [cats,products]=await Promise.all([
       loadCategoryRows('id,parent_id,name,slug,sort_order,is_visible',sid),
-      rest(`local_products?select=id,category_id,is_featured&store_id=eq.${q(sid)}`)
+      (async()=>await window.kintoOpeningCatalog?.(sid)??rest(`local_products?select=id,category_id,is_featured&store_id=eq.${q(sid)}`))()
     ]);
     state.frontCategories=new Map((Array.isArray(cats)?cats:[]).map(c=>[String(c.id),c]));
     state.frontProducts=new Map((Array.isArray(products)?products:[]).map(p=>[String(p.id),p]));

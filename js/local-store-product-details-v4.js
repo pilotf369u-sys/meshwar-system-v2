@@ -104,7 +104,7 @@
           detailed.dataset.mwDetailedDescriptionV8='1';
           detailed.onload=()=>{
             const categories=document.createElement('script');
-            categories.src='js/local-store-categories-v9.js?v=20261201-category-visibility-v1';
+            categories.src='js/local-store-categories-v9.js?v=firstphotos1';
             categories.dataset.mwStoreCategoriesV9='1';
             categories.onload=()=>{
               const taxonomy=document.createElement('script');
@@ -112,7 +112,7 @@
               taxonomy.dataset.mwTaxonomyPersistenceV10='1';
               taxonomy.onload=()=>{
                 const globalSearch=document.createElement('script');
-                globalSearch.src='js/local-store-global-search-v12.js?v=customer-global-search-v12';
+                globalSearch.src='js/local-store-global-search-v12.js?v=firstphotos1';
                 globalSearch.dataset.mwGlobalStoreSearchV12='1';
                 globalSearch.onload=()=>resolveCore();
                 globalSearch.onerror=()=>{console.warn('تعذر تحميل البحث الشامل للمتجر.');resolveCore()};

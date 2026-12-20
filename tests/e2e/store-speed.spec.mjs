@@ -64,3 +64,26 @@ test('late store response cannot replace another store or revive inactive produc
  await expect(page.locator('#localStoreProductsGrid .local-v3-card')).toHaveCount(0);
  await expect(page.locator('#localStoreProductsGrid')).toContainText('غير متاح');
 });
+
+test('directory primes photos and featured items share the current catalog',async({page})=>{
+ let reads=0;
+ const rows=[1,2].map(n=>({id:id.slice(0,-1)+n,store_id:id,product_name:'Cream '+n,barcode:'123456'+n,category_id:null,is_featured:n===1,image_url:'https://hsmmbloouskqdnptiiad.supabase.co/storage/v1/object/public/product-images/'+n+'.webp',stock_quantity:3,base_price:12,options:{}}));
+ await page.route('**/*',async r=>{
+  const u=new URL(r.request().url());
+  if(u.hostname==='127.0.0.1')return r.continue();
+  if(u.pathname.includes('/storage/'))return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"/>'});
+  if(u.pathname.endsWith('/kinto_local_stores_public_v1'))return r.fulfill({json:[{id,store_name:'KINTO',status:'active',commission_rate:10,exchange_rate:1400}]});
+  if(u.pathname.endsWith('/local_products')){
+   if(u.searchParams.get('select')==='image_url')return r.fulfill({json:rows.map(({image_url})=>({image_url}))});
+   reads++;
+   return r.fulfill({json:rows});
+  }
+  return r.fulfill({json:[]});
+ });
+ await page.goto('/local-stores.html');
+ await expect.poll(()=>page.evaluate(id=>!!sessionStorage.getItem('kinto-photo-hints:'+id),id)).toBe(true);
+ await page.goto('/store.html?storeId='+id);
+ await expect(page.locator('.local-v3-name')).toHaveCount(2);
+ await expect(page.locator('.kfs-item img').first()).toHaveAttribute('src',rows[0].image_url);
+ expect(reads).toBe(1);
+});
