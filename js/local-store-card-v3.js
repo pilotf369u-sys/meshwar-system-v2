@@ -91,21 +91,36 @@ async function restRequest(path,{method='GET',body=null,timeout=3000,returnRepre
     if(!res.ok){const text=await res.text().catch(()=>res.statusText);throw new Error(`Supabase REST ${res.status}: ${text||res.statusText}`)}
     if(res.status===204)return null;
     const text=await res.text();try{return text?JSON.parse(text):null}catch{throw new Error('استجابة Supabase ليست JSON صالحاً: '+text.slice(0,300))}
-  }catch(e){if(e?.name==='AbortError')throw new Error('انتهت مهلة الاتصال بـ Supabase بعد 3 ثوانٍ.');throw e}finally{clearTimeout(timer)}
+  }catch(e){if(e?.name==='AbortError')throw new Error('انتهت مهلة الاتصال بعد '+timeout/1000+' ثوانٍ.');throw e}finally{clearTimeout(timer)}
 }
 
 function cacheKey(storeId){return CACHE_PREFIX+String(storeId)}
 function saveCache(storeId,store,products){try{localStorage.setItem(cacheKey(storeId),JSON.stringify({store,products,savedAt:Date.now()}))}catch{}}
 function readCache(storeId){try{const v=JSON.parse(localStorage.getItem(cacheKey(storeId))||'null');return v&&v.store&&Array.isArray(v.products)?v:null}catch{return null}}
 
+let startup=window.kintoStoreStart;
 async function fetchStoreBundle(storeId){
   const encoded=encodeURIComponent(storeId);
-  const [stores,products]=await Promise.all([restRequest(`kinto_local_stores_public_v1?select=id,store_name,commission_rate,exchange_rate,status&id=eq.${encoded}&status=eq.active&limit=1`,{timeout:3000}),restRequest(`local_products?select=id,product_name,image_url,description,base_price,discount_price,stock_quantity,low_stock_threshold,is_out_of_stock,options&store_id=eq.${encoded}&order=created_at.desc`,{timeout:3000})]);
-  const store=Array.isArray(stores)?stores[0]:null;if(!store)throw new Error('المتجر غير موجود أو غير نشط، أو أن RLS يمنع قراءته.');return{store,products:Array.isArray(products)?products:[]};
+  const initial=startup;
+  startup=null;
+  if(initial)delete window.kintoStoreStart;
+  let stores,products;
+  if(initial?.id===storeId){
+    const [info,list]=await Promise.all([initial.store,initial.products]);
+    if(info.error)throw info.error;
+    stores=info.data;
+    products=list.data;
+  }else{
+    [stores,products]=await Promise.all([restRequest(`kinto_local_stores_public_v1?select=id,store_name,commission_rate,exchange_rate,status&id=eq.${encoded}&status=eq.active&limit=1`,{timeout:12000}),restRequest(`local_products?select=id,product_name,image_url,description,base_price,discount_price,stock_quantity,low_stock_threshold,is_out_of_stock,options&store_id=eq.${encoded}&order=created_at.desc`,{timeout:12000})]);
+  }
+  const store=Array.isArray(stores)?stores[0]:null;
+  if(Array.isArray(stores)&&!store) return {inactive:true};
+  if(!store||String(store.id)!==storeId||!Array.isArray(products))throw Error('Incomplete store response');
+  return {store,products};
 }
 
 function renderCards(grid,store,products,{fromCache=false}={}){
-  const cards=(products||[]).map(p=>{
+  const cards=(products||[]).map((p,index)=>{
     const base=Number(p.base_price),discount=Number(p.discount_price),hasDiscount=p.discount_price!==null&&p.discount_price!==''&&Number.isFinite(base)&&Number.isFinite(discount)&&base>0&&discount>=0&&discount<base;
     const hasStock=p.stock_quantity!==null&&p.stock_quantity!==undefined&&p.stock_quantity!=='';const stock=hasStock?Math.max(0,Math.floor(Number(p.stock_quantity)||0)):null;
     const iqd=customerPriceIqd(p,store),oldIqd=hasDiscount?oldCustomerPriceIqd(p,store):null,unavailable=!!p.is_out_of_stock||(hasStock&&stock===0)||!hasVisibleProductOptions(p)||iqd===null;
@@ -113,7 +128,7 @@ function renderCards(grid,store,products,{fromCache=false}={}){
     const old=hasDiscount&&oldIqd!==null?`<div class="local-v3-old-row"><span class="local-v3-old" dir="ltr" style="text-decoration: line-through !important; -webkit-text-decoration-line: line-through !important; color: #94a3b8 !important; font-size: 0.85rem; display: inline-block; direction:ltr; unicode-bidi:isolate;">${esc(iqdLabel(oldIqd))}</span></div>`:'';
     const discountPct=hasDiscount?Pricing.discountPercent(base,discount):null;const badge=discountPct!==null?`<span class="local-v3-discount-badge">خصم ${esc(discountPct)}%</span>`:'';
     const stockNotice=unavailable?'<div class="local-v3-sold-out">نفدت الكمية</div>':hasStock&&stock>0&&stock<=3?`<div class="local-v3-low-stock">🔥 سارع بالطلب، متبقي ${esc(stock)} قطع فقط!</div>`:'';
-    return `<article class="local-v3-card" data-product-card="${esc(p.id)}" data-product-store-id="${esc(store.id)}" data-stock="${hasStock?esc(stock):''}">${badge}<div class="local-v3-img-wrap"><img class="local-v3-img" src="${esc(p.image_url||placeholder)}" onerror="this.onerror=null;this.src='${esc(placeholder)}'" alt="${esc(p.product_name||'منتج')}"></div><div class="local-v3-body"><div class="local-v3-name">${esc(p.product_name||'منتج')}</div><div class="local-v3-desc">${esc(p.description||'')}</div>${stockNotice}<div class="local-v3-price">${unavailable?'غير متوفر':`${old}<div class="local-v3-local"><span class="local-v3-money" dir="ltr">${esc(iqdLabel(iqd))}</span></div><small class="local-v3-note">السعر للقطعة — التوصيل يحدد لاحقاً</small>`}</div><button type="button" class="local-v3-order" ${unavailable?'disabled':''} data-pid="${esc(p.id)}">${unavailable?'نفدت الكمية':'أضف للسلة'}</button></div></article>`;
+    return `<article class="local-v3-card" data-product-card="${esc(p.id)}" data-product-store-id="${esc(store.id)}" data-stock="${hasStock?esc(stock):''}">${badge}<div class="local-v3-img-wrap"><img class="local-v3-img" decoding="async" loading="${index<6?'eager':'lazy'}" src="${esc(p.image_url||placeholder)}" onerror="this.onerror=null;this.src='${esc(placeholder)}'" alt="${esc(p.product_name||'منتج')}"></div><div class="local-v3-body"><div class="local-v3-name">${esc(p.product_name||'منتج')}</div><div class="local-v3-desc">${esc(p.description||'')}</div>${stockNotice}<div class="local-v3-price">${unavailable?'غير متوفر':`${old}<div class="local-v3-local"><span class="local-v3-money" dir="ltr">${esc(iqdLabel(iqd))}</span></div><small class="local-v3-note">السعر للقطعة — التوصيل يحدد لاحقاً</small>`}</div><button type="button" class="local-v3-order" ${unavailable?'disabled':''} data-pid="${esc(p.id)}">${unavailable?'نفدت الكمية':'أضف للسلة'}</button></div></article>`;
   }).join('');
   grid.innerHTML=`${fromCache?'<div class="local-v3-cache-note">يتم عرض نسخة محفوظة مؤقتاً بسبب تعذر الاتصال المباشر.</div>':''}${cards||'<div class="local-v3-state">لا توجد منتجات مضافة لهذا المتجر حالياً.</div>'}`;
   grid.querySelectorAll('[data-product-card]').forEach(card=>card.addEventListener('click',e=>{const action=e.target?.dataset?.qtyAction;if(!action)return;const valueEl=card.querySelector('[data-qty-value]');if(!valueEl)return;const stockRaw=card.dataset.stock,current=Math.max(1,Number(valueEl.textContent)||1),max=stockRaw===''?99:Math.max(1,Number(stockRaw)||1);valueEl.textContent=String(action==='plus'?Math.min(max,current+1):Math.max(1,current-1))}));
@@ -157,16 +172,58 @@ async function createOrder(product,store,selection={},requestedQuantity=1){
 }
 window.createLocalStoreOrder=createOrder;
 
-async function renderStoreProductsV3(storeIdOverride){
-  const storeId=String(storeIdOverride||new URLSearchParams(location.search).get('storeId')||'').trim();const grid=document.getElementById('localStoreProductsGrid');if(!storeId||!grid)return;grid.innerHTML='<div class="local-v3-state">جاري تحميل المنتجات...</div>';
-  try{const{store,products}=await fetchStoreBundle(storeId);saveCache(storeId,store,products);renderCards(grid,store,products)}catch(error){console.error('Local storefront V3 load error:',error);const cached=readCache(storeId);if(cached){renderCards(grid,cached.store,cached.products,{fromCache:true});return}const message=error?.message||String(error);grid.innerHTML=`<div class="local-v3-debug-error">حدث خطأ أثناء جلب المنتجات: ${esc(message)}<br><button type="button" class="local-v3-retry">إعادة المحاولة</button></div>`;grid.querySelector('.local-v3-retry')?.addEventListener('click',()=>renderStoreProductsV3(storeId))}
+let activeRead=null,displayedStore='',lastRender=null;
+function renderStoreProductsV3(storeIdOverride){
+  const id=String(storeIdOverride||new URLSearchParams(location.search).get('storeId')||'').trim();
+  const grid=document.getElementById('localStoreProductsGrid');
+  if(!id||!grid)return;
+  if(activeRead?.id===id)return activeRead.promise;
+  const request=activeRead={id};
+  if(displayedStore!==id){
+    displayedStore='';lastRender=null;
+    window.KintoLocalStoreCardV3=undefined;
+    grid.innerHTML='<div class="local-v3-state">جاري تحميل المنتجات...</div>';
+  }
+  request.promise=fetchStoreBundle(id).then(({store,products,inactive})=>{
+    if(activeRead!==request)return;
+    if(inactive){
+      displayedStore='';
+      window.KintoLocalStoreCardV3=undefined;
+      try{localStorage.removeItem(cacheKey(id))}catch{}
+      grid.innerHTML='<div class="local-v3-state">المتجر غير متاح حالياً.</div>';
+      return;
+    }
+    renderCards(grid,store,products);
+    displayedStore=id;
+    lastRender=request;
+    const save=()=>{if(displayedStore===id&&lastRender===request)saveCache(id,store,products)};
+    if(window.requestIdleCallback)window.requestIdleCallback(save,{timeout:1500});
+    else setTimeout(save,50);
+  }).catch(error=>{
+    if(activeRead!==request)return;
+    console.warn('Store refresh unavailable',error);
+    if(displayedStore!==id){
+      const cached=readCache(id);
+      if(cached&&String(cached.store.id)===id&&Date.now()-cached.savedAt<600000){
+        renderCards(grid,cached.store,cached.products,{fromCache:true});
+        displayedStore=id;
+      }else grid.replaceChildren();
+    }
+    grid.querySelector('.local-v3-retry')?.parentElement?.remove();
+    const notice=document.createElement('div');
+    notice.className='local-v3-state';
+    notice.innerHTML='تعذّر تحديث المنتجات. <button type="button" class="local-v3-retry">إعادة المحاولة</button>';
+    notice.querySelector('button').onclick=()=>renderStoreProductsV3(id);
+    grid.append(notice);
+  }).finally(()=>{if(activeRead===request)activeRead=null});
+  return request.promise;
 }
 
 window.loadLocalStoreProductsV3=renderStoreProductsV3;
 const originalLoadStoreDetails=window.loadStoreDetails;
 window.loadStoreDetails=async function(storeId){const result=typeof originalLoadStoreDetails==='function'?await originalLoadStoreDetails(storeId):undefined;await renderStoreProductsV3(storeId);return result};
 renderStoreProductsV3();
-window.addEventListener('load',()=>setTimeout(()=>renderStoreProductsV3(),80),{once:true});
+if(!document.getElementById('localStoreProductsGrid'))window.addEventListener('load',()=>renderStoreProductsV3(),{once:true});
 
 /* DIRECT_PRODUCT_PULSE_V32_STRONG — visual focus only; no modal */
 (()=>{if(document.getElementById('directProductPulseV32Strong'))return;const st=document.createElement('style');st.id='directProductPulseV32Strong';st.textContent=`@keyframes kintoDirectProductPulseV32Strong{0%,100%{transform:scale(1);filter:brightness(1)}25%{transform:scale(1.045);filter:brightness(1.16) drop-shadow(0 0 14px #fbbf24)}50%{transform:scale(.985);filter:brightness(1.04) drop-shadow(0 0 28px #fde68a)}75%{transform:scale(1.035);filter:brightness(1.18) drop-shadow(0 0 18px #d99b27)}}.local-v3-card[data-direct-product-focus="true"]{animation:kintoDirectProductPulseV32Strong 1.2s ease-in-out 20!important;transform-origin:center!important;will-change:transform,filter!important;z-index:20!important}`;document.head.appendChild(st)})();

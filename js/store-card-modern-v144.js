@@ -99,9 +99,6 @@
       wrap.after(labels);
     }
     setupGallery(card,wrap,image);
-    const backdrop=document.createElement('span');backdrop.className='kinto-media-backdrop';backdrop.setAttribute('aria-hidden','true');
-    const backdropImage=document.createElement('img');backdropImage.alt='';backdropImage.src=image.currentSrc||image.src;backdrop.appendChild(backdropImage);wrap.prepend(backdrop);
-    image.addEventListener('load',()=>{backdropImage.src=image.currentSrc||image.src},{passive:true});
     const productId=String(card.dataset.productCard||'');
     const button=document.createElement('button');button.type='button';button.className='kinto-favorite-btn';button.innerHTML=heart;
     const sync=()=>{const active=read().some(item=>String(item.productId)===productId);button.setAttribute('aria-pressed',String(active));button.setAttribute('aria-label',active?'إزالة من المفضلة':'إضافة إلى المفضلة');button.title=button.getAttribute('aria-label')};
