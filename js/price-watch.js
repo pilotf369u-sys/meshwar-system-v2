@@ -61,7 +61,10 @@
     const link=document.createElement('a');
     link.style.cssText=style;
     link.href='store.html?'+new URLSearchParams({storeId:row.store_id,productId:row.id});
-    link.textContent=row.store_name+' · '+row.product_name+' — نزل من '+money(row.baseline)+' إلى '+money(row.price)+' · عرض المنتج';
+    const reduced=row.reduced??row.price;
+    const current=Number(row.price)===Number(reduced)?'':
+     (Number(row.price)>=Number(row.baseline)?' · انتهى التخفيض':'')+' · السعر الآن '+money(row.price);
+    link.textContent=row.store_name+' · '+row.product_name+' — نزل من '+money(row.baseline)+' إلى '+money(reduced)+current+' · عرض المنتج';
     section.append(link);
    }
    list.before(section);
@@ -69,7 +72,7 @@
    try{if(stamp&&sessionStorage.getItem('kinto-price-seen')===stamp)return}catch{}
    const notice=document.createElement('button');
    notice.type='button';notice.className='kinto-watch-inbox';notice.style.cssText=style;
-   notice.textContent='🔔 عندك تخفيضات على منتجات تتابعها ('+rows.length+') · عرض';
+   notice.textContent='🔔 تنبيهات أسعار المنتجات ('+rows.length+') · عرض';
    notice.onclick=()=>{
     const tab=document.querySelector('[data-tab="notifications"]');
     if(!tab)return;
@@ -77,7 +80,8 @@
     try{sessionStorage.setItem('kinto-price-seen',stamp)}catch{}
     notice.remove();
    };
-   document.querySelector('#activeOrders')?.prepend(notice);
+   const orders=document.querySelector('#activeOrders');
+   if(orders&&!list.closest('.tab-panel.active'))orders.before(notice);
   }catch{}
  }
  window.addEventListener('storage',e=>{if(!e.key||/customer|loggedInUser/i.test(e.key)){clear();inbox()}});
@@ -86,6 +90,7 @@
   window.addEventListener('pagehide',clear);
   window.addEventListener('pageshow',e=>{if(e.persisted)inbox()});
   document.addEventListener('visibilitychange',inbox);
-  setInterval(inbox,300000);
+  document.querySelector('[data-tab="notifications"]')?.addEventListener('click',inbox);
+  setInterval(inbox,30000);
  }
 })();

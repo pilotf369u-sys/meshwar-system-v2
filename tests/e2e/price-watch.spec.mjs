@@ -73,3 +73,17 @@ test('no personal inbox for delegated staff',async({page})=>{
  await page.addScriptTag({path:'js/price-watch.js'});
  expect(await page.evaluate(()=>!!window.called)).toBe(false);
 });
+test('opening notifications refreshes expired offers with both prices',async({page})=>{
+ await page.setContent('<button data-tab="notifications">alerts</button><div id="activeOrders"></div><div id="notificationsContainer">orders</div>');
+ await page.evaluate(()=>{
+  window.KintoCustomerSessionV150={read:()=>({token:'test'})};
+  let reads=0;
+  window.fetch=async()=>Response.json(reads++?[{id:'one',store_id:'shop',product_name:'Cream',store_name:'KINTO',baseline:5000,reduced:4000,price:5100}]:[]);
+ });
+ await page.addScriptTag({path:'js/price-watch.js'});
+ await page.locator('[data-tab="notifications"]').click();
+ const link=page.locator('.kinto-watch-inbox a');
+ await expect(link).toContainText('انتهى التخفيض');
+ await expect(link).toContainText('4,000');
+ await expect(link).toContainText('5,100');
+});
