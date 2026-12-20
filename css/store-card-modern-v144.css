@@ -33,3 +33,89 @@ html[data-mw-global-theme="light"] .store-hero-logo{background:#e2e3db}html[data
 html[data-mw-global-theme="dark"] .store-hero-logo{background:rgba(242,239,224,.94)}html[data-mw-global-theme="dark"] .store-meta{color:#d2e0dc!important}
 @media(max-width:640px){#localStoreProductsGrid{grid-template-columns:repeat(2,minmax(0,1fr))!important;max-width:none!important;margin-inline:0!important}#localStoreProductsGrid .local-v3-card{min-width:0!important}#localStoreProductsGrid .local-v3-img-wrap{height:150px!important}#localStoreProductsGrid .local-v3-img{padding:3px!important}#localStoreProductsGrid .local-v3-body{min-height:202px!important}.kinto-favorite-btn{top:6px;left:6px;width:30px;height:30px}.kinto-favorite-btn svg{width:16px;height:16px}#localStoreProductsGrid .local-v3-name{min-height:35px!important;font-size:.8rem!important}#localStoreProductsGrid .local-v3-desc{min-height:20px!important;max-height:20px!important;font-size:.65rem!important;line-height:20px!important}.kinto-rating-cta{display:none!important}.store-hero-logo{width:58px;height:58px;flex-basis:58px;border-radius:14px}.store-hero-identity{gap:10px}}
 @media(max-width:370px){#localStoreProductsGrid{grid-template-columns:repeat(2,minmax(0,1fr))!important;max-width:none!important}#localStoreProductsGrid .local-v3-img-wrap{height:126px!important}}
+
+/* Local shop grid only. Keep the full artwork and the original price in the details dialog. */
+#localStoreProductsGrid .local-v3-card[data-product-card] {
+  container-type:inline-size;
+  --ink:#ffe087;
+  --subtle:#c6dcd5;
+}
+html[data-mw-global-theme="light"] #localStoreProductsGrid .local-v3-card[data-product-card] {
+  --ink:#805600;
+  --subtle:#456357;
+}
+#localStoreProductsGrid .local-v3-card .local-v3-img-wrap {
+  position:relative!important;
+  height:auto!important; min-height:0!important; aspect-ratio:1/1.15;
+  padding:0!important; flex:none!important; background:white!important;
+}
+#localStoreProductsGrid .local-v3-card .local-v3-img-wrap .local-v3-img {
+  position:absolute!important; inset:0!important; object-fit:contain!important;
+  width:100%!important; height:100%!important; transform:none!important;
+}
+#localStoreProductsGrid .local-v3-card .local-v3-img-wrap:has(.kinto-photo-labels) .local-v3-img {
+  height:calc(100% - 22px)!important;
+}
+#localStoreProductsGrid .local-v3-card .kinto-photo-labels {
+  position:absolute; inset:auto 4px 4px; display:flex; justify-content:space-between;
+  align-items:center; gap:2px; z-index:5; pointer-events:none;
+}
+#localStoreProductsGrid .local-v3-card .kinto-photo-labels > div,
+#localStoreProductsGrid .local-v3-card .kinto-photo-labels > span {
+  position:static!important; transform:none!important; width:auto!important; min-width:0!important;
+  margin:0!important; padding:2px 5px!important; line-height:15px!important; white-space:nowrap!important;
+  font-size:clamp(9px,6cqi,11px)!important; border-radius:6px!important; box-shadow:none!important;
+}
+#localStoreProductsGrid .local-v3-card .kinto-photo-labels .local-v3-low-stock {
+  background:#fff0d5!important; color:#913800!important; border:0!important; margin-right:auto!important;
+}
+#localStoreProductsGrid .local-v3-card :is(.kinto-favorite-btn,.kinto-product-share) {
+  top:5px!important; width:28px!important; height:28px!important; min-width:28px!important; min-height:28px!important;
+  padding:0!important; border-radius:50%!important; z-index:7!important;
+  display:grid!important; place-items:center!important; box-shadow:0 1px 4px #0002!important;
+}
+#localStoreProductsGrid .local-v3-card .kinto-favorite-btn{left:5px!important;right:auto!important}
+#localStoreProductsGrid .local-v3-card .kinto-product-share {
+  right:5px!important;left:auto!important;background:#063e34eb!important;color:#ffe28b!important;
+}
+#localStoreProductsGrid .local-v3-card :is(.kinto-favorite-btn,.kinto-product-share) svg {width:15px!important;height:15px!important}
+#localStoreProductsGrid .local-v3-card .local-v3-body {
+  min-height:0!important; height:auto!important; padding:6px 7px 7px!important; gap:3px!important;
+}
+#localStoreProductsGrid .local-v3-card .local-v3-name {
+  font-size:clamp(12px,7.3cqi,15px)!important; font-weight:700!important; line-height:1.35!important;
+  min-height:0!important; max-height:2.7em!important; margin:0!important; padding:0!important;
+  display:-webkit-box!important; -webkit-box-orient:vertical; -webkit-line-clamp:2;
+  overflow:hidden!important; overflow-wrap:anywhere; unicode-bidi:plaintext; text-align:right;
+}
+#localStoreProductsGrid .local-v3-card :is(.local-v3-desc,.local-v3-note,.local-v3-sold-out,.kinto-rating-cta),
+#localStoreProductsGrid .local-v3-card .kinto-rating-summary:has(.kinto-rating-empty){display:none!important}
+#localStoreProductsGrid .local-v3-card .kinto-rating-summary {
+  min-height:0!important; height:19px!important; padding:0!important; margin:0!important;
+  font-size:11px!important; justify-content:flex-start!important;
+}
+#localStoreProductsGrid .local-v3-card .local-v3-price {
+  display:flex!important; align-items:baseline; flex-wrap:wrap; gap:2px 6px; margin:auto 0 0!important;
+  padding:0!important; border:0!important; background:none!important; line-height:1.25!important;
+}
+#localStoreProductsGrid .local-v3-card .local-v3-price .local-v3-old-row {order:2;margin:0!important}
+#localStoreProductsGrid .local-v3-card .local-v3-price :is(.local-v3-money,.local-v3-local) {
+  font-size:clamp(14px,9cqi,19px)!important; color:var(--ink)!important; line-height:1.3!important;
+}
+#localStoreProductsGrid .local-v3-card .local-v3-price .local-v3-local::after {
+  content:' للقطعة';font-size:10px;font-weight:500;color:var(--subtle);
+}
+#localStoreProductsGrid .local-v3-card .local-v3-order {
+  min-height:34px!important; height:auto!important; margin:1px 0 0!important;
+  padding:5px!important; font-size:12px!important; line-height:1.35!important;
+}
+
+/* Keep the share control visible even when the external icon font is unavailable. */
+#localStoreProductsGrid .local-v3-card .kinto-product-share i{display:none!important}
+#localStoreProductsGrid .local-v3-card .kinto-product-share::before{
+  content:"";width:16px;height:16px;
+  background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ffe28b'%3E%3Cpath d='M5 12 18 5M5 12l13 7' stroke='%23ffe28b' stroke-width='2.2'/%3E%3Ccircle cx='5' cy='12' r='3.6'/%3E%3Ccircle cx='18' cy='5' r='3.6'/%3E%3Ccircle cx='18' cy='19' r='3.6'/%3E%3C/svg%3E");
+}
+#localStoreProductsGrid .local-v3-card .local-v3-price .local-v3-old-row .local-v3-old {
+  font-size:11px!important;color:var(--subtle)!important;opacity:1!important;
+}
