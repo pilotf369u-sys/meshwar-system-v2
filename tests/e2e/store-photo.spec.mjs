@@ -25,6 +25,17 @@ for(const width of [390,320,1280])test('store product cards '+width,async({page}
  expect(dimensions.gap).toBeGreaterThanOrEqual(0);
  if(width===390){expect(dimensions.height).toBeLessThan(370);expect(dimensions.image).toBeGreaterThan(160)}
  if(width<500)expect((await cards.nth(1).boundingBox()).y).toBeCloseTo((await first.boundingBox()).y,0);
+ for(const card of await cards.all()){
+  expect(await card.evaluate(c=>{
+   const rect=s=>c.querySelector(s).getBoundingClientRect();
+   const image=rect('.local-v3-img'),order=rect('.local-v3-order');
+   const heart=rect('.kinto-favorite-btn'),share=rect('.kinto-product-share');
+   const badges=c.querySelector('.kinto-photo-labels')?.getBoundingClientRect();
+   return heart.right<=order.left && order.right<=share.left &&
+    heart.top>=image.bottom && share.top>=image.bottom &&
+    Math.abs(order.top-share.top)<2 && (!badges||badges.top>=image.bottom-1);
+  })).toBe(true);
+ }
  await grid.screenshot({path:test.info().outputPath('cards.png')});
  console.log(width,await first.evaluate(c=>[c.offsetHeight,c.offsetWidth,c.querySelector('.local-v3-img').offsetHeight]));
  await expect(first.locator('.local-v3-discount-badge')).toHaveCount(1);
@@ -33,7 +44,11 @@ for(const width of [390,320,1280])test('store product cards '+width,async({page}
  await expect(cards.nth(2).locator('.local-v3-order')).toBeDisabled();
  await expect(cards.nth(1).locator('.kinto-rating-summary')).toBeHidden();
  await expect(first.locator('.kinto-rating-summary')).toContainText('4.8');
- await first.locator('.local-v3-name').click();
+ await first.locator('.kinto-product-share').click();
+ await expect(page.locator('.kinto-share-dialog')).toBeVisible();
+ await expect(page.locator('.kinto-share-whatsapp')).toHaveAttribute('href',/productId/);
+ await page.locator('.kinto-share-close').click();
+ await first.locator(width===320?'.local-v3-order':width===390?'.local-v3-img':'.local-v3-name').click();
  await expect(page.locator('#kintoProductTitle')).toContainText('KIRIŞIKLIK');
  await expect(page.locator('.kinto-product-description')).toContainText('وصف المنتج');
  await expect(page.locator('.kinto-product-price')).toContainText('التوصيل');

@@ -46,18 +46,15 @@ html[data-mw-global-theme="light"] #localStoreProductsGrid .local-v3-card[data-p
 }
 #localStoreProductsGrid .local-v3-card .local-v3-img-wrap {
   position:relative!important;
-  height:auto!important; min-height:0!important; aspect-ratio:1/1.15;
+  height:auto!important; min-height:0!important; aspect-ratio:1/1.02;
   padding:0!important; flex:none!important; background:white!important;
 }
 #localStoreProductsGrid .local-v3-card .local-v3-img-wrap .local-v3-img {
   position:absolute!important; inset:0!important; object-fit:contain!important;
   width:100%!important; height:100%!important; transform:none!important;
 }
-#localStoreProductsGrid .local-v3-card .local-v3-img-wrap:has(.kinto-photo-labels) .local-v3-img {
-  height:calc(100% - 22px)!important;
-}
 #localStoreProductsGrid .local-v3-card .kinto-photo-labels {
-  position:absolute; inset:auto 4px 4px; display:flex; justify-content:space-between;
+  display:flex; flex-wrap:wrap; justify-content:space-between; padding:4px 6px 0;
   align-items:center; gap:2px; z-index:5; pointer-events:none;
 }
 #localStoreProductsGrid .local-v3-card .kinto-photo-labels > div,
@@ -70,13 +67,15 @@ html[data-mw-global-theme="light"] #localStoreProductsGrid .local-v3-card[data-p
   background:#fff0d5!important; color:#913800!important; border:0!important; margin-right:auto!important;
 }
 #localStoreProductsGrid .local-v3-card :is(.kinto-favorite-btn,.kinto-product-share) {
-  top:5px!important; width:28px!important; height:28px!important; min-width:28px!important; min-height:28px!important;
-  padding:0!important; border-radius:50%!important; z-index:7!important;
+  position:absolute!important;top:auto!important;bottom:7px!important;
+  width:32px!important;height:34px!important;min-width:0!important;min-height:0!important;
+  margin:0!important;box-sizing:border-box!important;
+  padding:0!important; border-radius:10px!important; z-index:7!important;
   display:grid!important; place-items:center!important; box-shadow:0 1px 4px #0002!important;
 }
 #localStoreProductsGrid .local-v3-card .kinto-favorite-btn{left:5px!important;right:auto!important}
 #localStoreProductsGrid .local-v3-card .kinto-product-share {
-  right:5px!important;left:auto!important;background:#063e34eb!important;color:#ffe28b!important;
+  right:5px!important;left:auto!important;background:#063e34!important;color:#ffe28b!important;border:1px solid #d4af3766!important;
 }
 #localStoreProductsGrid .local-v3-card :is(.kinto-favorite-btn,.kinto-product-share) svg {width:15px!important;height:15px!important}
 #localStoreProductsGrid .local-v3-card .local-v3-body {
@@ -106,8 +105,10 @@ html[data-mw-global-theme="light"] #localStoreProductsGrid .local-v3-card[data-p
   content:' للقطعة';font-size:10px;font-weight:500;color:var(--subtle);
 }
 #localStoreProductsGrid .local-v3-card .local-v3-order {
-  min-height:34px!important; height:auto!important; margin:1px 0 0!important;
-  padding:5px!important; font-size:12px!important; line-height:1.35!important;
+  min-height:34px!important; height:34px!important; margin:1px auto 0!important;
+  width:calc(100% - 68px)!important;min-width:0!important;align-self:center!important;
+  white-space:normal!important;box-sizing:border-box!important;
+  padding:1px!important; font-size:clamp(10px,7cqi,13px)!important; line-height:1.25!important;
 }
 
 /* Keep the share control visible even when the external icon font is unavailable. */

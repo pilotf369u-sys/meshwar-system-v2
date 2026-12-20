@@ -26,7 +26,7 @@
         low.textContent='🔥 متبقي '+card.dataset.stock;
         labels.append(low);
       }
-      wrap.append(labels);
+      wrap.after(labels);
     }
     const backdrop=document.createElement('span');backdrop.className='kinto-media-backdrop';backdrop.setAttribute('aria-hidden','true');
     const backdropImage=document.createElement('img');backdropImage.alt='';backdropImage.src=image.currentSrc||image.src;backdrop.appendChild(backdropImage);wrap.prepend(backdrop);
@@ -37,7 +37,7 @@
     sync();button.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();let items=read();const exists=items.some(item=>String(item.productId)===productId);
       if(exists)items=items.filter(item=>String(item.productId)!==productId);else items.unshift({productId,storeId:String(window.__KINTO_STORE_ID__||''),name:String(card.querySelector('.local-v3-name')?.textContent||'منتج').trim(),image:String(image.currentSrc||image.src||''),savedAt:new Date().toISOString()});
       write(items);sync();window.dispatchEvent(new CustomEvent('kinto:favorites-changed',{detail:{productId,favorite:!exists,items}}));
-    });wrap.appendChild(button);
+    });card.appendChild(button);
   }
   const decorateAll=()=>grid.querySelectorAll('.local-v3-card[data-product-card]').forEach(decorate);
   let queued=false;const observer=new MutationObserver(records=>{
