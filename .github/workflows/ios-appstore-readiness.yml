@@ -1,0 +1,47 @@
+name: iOS App Store SDK readiness
+on:
+  push:
+    branches: [app/ios-appstore-readiness]
+    paths: [.github/workflows/ios-appstore-readiness.yml, mobile/ios/**]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify required Apple tools
+        run: |
+          xcodebuild -version
+          VERSION="$(xcodebuild -version | awk '/^Xcode/{print $2}')"
+          SDK="$(xcrun --sdk iphoneos --show-sdk-version)"
+          echo "iPhoneOS SDK: $SDK"
+          python3 -c 'import sys; assert int(sys.argv[1].split(".")[0]) >= 26; assert int(sys.argv[2].split(".")[0]) >= 26' "$VERSION" "$SDK"
+      - name: Test URL isolation and handoff contracts
+        run: |
+          xcrun swiftc mobile/ios/Sources/KintoURLPolicy.swift mobile/ios/Tests/main.swift -o "$RUNNER_TEMP/url-check"
+          "$RUNNER_TEMP/url-check"
+          xcrun swiftc mobile/ios/Sources/KintoURLPolicy.swift mobile/ios/Sources/WorldOrderHandoff.swift mobile/ios/Sources/PendingWorldOrder.swift mobile/ios/HandoffTests/main.swift -o "$RUNNER_TEMP/handoff-check"
+          "$RUNNER_TEMP/handoff-check"
+      - name: Build unsigned iPhone candidate
+        run: |
+          xcodebuild -project mobile/ios/KintoPreview.xcodeproj -target KintoPreview -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO SYMROOT="$RUNNER_TEMP/KintoRelease" build
+          APP="$RUNNER_TEMP/KintoRelease/Release-iphoneos/KintoPreview.app"
+          test -f "$APP/KintoPreview"
+          test -f "$APP/Assets.car"
+          xcrun lipo "$APP/KintoPreview" -verify_arch arm64
+          if /usr/bin/strings "$APP/KintoPreview" | grep -E -- '--deletion-test|--deletion-fixture|--isolation-test|--reader-test'; then exit 1; fi
+      - name: Build simulator preview
+        run: bash mobile/ios/build-simulator.sh
+      - name: Package preview for internal tests
+        run: |
+          cd "$RUNNER_TEMP"
+          /usr/bin/ditto -c -k --keepParent KintoPreview.app Kinto-iOS-Simulator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kinto-ios-xcode26-simulator
+          path: ${{ runner.temp }}/Kinto-iOS-Simulator.zip
+          if-no-files-found: error
+          retention-days: 14
