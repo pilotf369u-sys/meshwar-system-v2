@@ -19,6 +19,8 @@ jobs:
           SDK="$(xcrun --sdk iphoneos --show-sdk-version)"
           echo "iPhoneOS SDK: $SDK"
           python3 -c 'import sys; assert int(sys.argv[1].split(".")[0]) >= 26; assert int(sys.argv[2].split(".")[0]) >= 26' "$VERSION" "$SDK"
+      - name: Test domain association generation
+        run: node mobile/ios/tools/aasa.test.mjs
       - name: Test URL isolation and handoff contracts
         run: |
           xcrun swiftc mobile/ios/Sources/KintoURLPolicy.swift mobile/ios/Tests/main.swift -o "$RUNNER_TEMP/url-check"
