@@ -121,6 +121,31 @@ enum KintoURLPolicy {
         return parts.percentEncodedPath.range(of: "^/[1-9][0-9]{8,14}/?$", options: .regularExpression) != nil
     }
 
+    // Universal links are untrusted input. Accept only the existing public
+    // storefront/product share format; account and payment routes are excluded.
+    static func publicStoreLink(_ url: URL) -> URL? {
+        let raw = url.absoluteString
+        guard raw.utf8.count <= 2048,
+              !raw.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
+              let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              parts.scheme?.lowercased() == "https",
+              parts.host?.lowercased() == "shopkinto.com",
+              parts.user == nil, parts.password == nil,
+              parts.port == nil || parts.port == 443,
+              parts.path == "/store.html", parts.fragment == nil,
+              let query = parts.queryItems, query.count >= 1, query.count <= 2 else { return nil }
+        var seen = Set<String>()
+        for item in query {
+            guard ["storeId", "productId"].contains(item.name),
+                  seen.insert(item.name).inserted,
+                  let value = item.value, !value.isEmpty, value.utf8.count <= 80,
+                  value.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil
+            else { return nil }
+        }
+        guard seen.contains("storeId") else { return nil }
+        return url
+    }
+
     static func classify(_ raw: String) -> Destination {
         guard let url = URLComponents(string: raw),
               url.scheme?.lowercased() == "https",
