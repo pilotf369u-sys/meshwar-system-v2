@@ -44,30 +44,69 @@
   preferences.set(id,entry);
   return entry.result;
  }
- document.addEventListener('kinto:detail-open',async e=>{
+ const header=document.getElementById('storeFollow'),id=params.get('storeId');
+ const message=document.getElementById('storeFollowStatus');
+ let headerToken;
+ function followLabel(button){
+  button.innerHTML='＋ متابعة<span class="kf-long"> المتجر</span>';
+ }
+ function paint(wrap,data){
+  const button=wrap.querySelector('button'),on=data.following;
+  button.setAttribute('aria-pressed',String(on));
+  button.textContent=wrap===header?(on?'✓ متابَع':'＋ متابعة المتجر'):(on?'✓ تتابع المتجر · إلغاء المتابعة':'＋ متابعة المتجر');
+  if(wrap===header&&!on)followLabel(button);
+  button.title=on?'إلغاء متابعة المتجر':'متابعة المتجر';
+  button.setAttribute('aria-label',button.title);
+  if(wrap!==header)wrap.querySelector('small').textContent=on?'تابع جديد '+data.store_name+' في إشعاراتك':'يصلك إشعار داخل حسابك عند إضافة منتجات جديدة';
+  wrap.hidden=false;
+ }
+ async function update(token,action,source){
+  if(!token||session()!==token){mount();return}
+  const controls=[header,active].filter(w=>w?.isConnected);
+  controls.forEach(w=>w.querySelector('button').disabled=true);
+  if(message)message.textContent='';
+  try{
+   const data=await preference(token,action,id);
+   if(session()!==token||account!==token)return;
+   for(const w of controls)if(w.isConnected)paint(w,data);
+  }catch{
+   if(session()!==token)return;
+   if(action==='status'){
+    if(source===header){header.hidden=false;header.firstChild.textContent='إعادة المحاولة'}
+    else source.remove();
+   }else (source===header?message:source.querySelector('small')).textContent='تعذر تأكيد التغيير. حاول مجدداً.';
+  }finally{controls.forEach(w=>{if(w.firstChild)w.firstChild.disabled=false})}
+ }
+ function attach(wrap,token){
+  const b=document.createElement('button');b.type='button';b.className='kf-action';
+  b.onclick=()=>update(token,!b.hasAttribute('aria-pressed')?'status':b.getAttribute('aria-pressed')==='true'?'disable':'enable',wrap);
+  wrap.append(b);
+ }
+ function mount(){
+  if(!header||!id)return;
+  const token=session();
+  if(token===headerToken&&header.firstChild)return;
+  headerToken=token;header.replaceChildren();header.hidden=true;message.textContent='';
   active?.remove();
-  const id=params.get('storeId'),token=session(),price=e.target.querySelector('.kinto-product-price');
-  if(!id||!token||!price)return;
-  const wrap=document.createElement('div'),button=document.createElement('button'),note=document.createElement('small');
-  active=wrap;wrap.className='kf-detail';wrap.hidden=true;button.type='button';button.className='kf-action';
-  note.setAttribute('role','status');wrap.append(button,note);price.after(wrap);
-  async function update(action){
-   if(session()!==token)return wrap.remove();
-   button.disabled=true;
-   try{
-    const data=await preference(token,action,id);
-    if(active!==wrap)return;
-    wrap.hidden=false;
-    button.setAttribute('aria-pressed',String(data.following));
-    button.textContent=data.following?'✓ تتابع المتجر · إلغاء المتابعة':'＋ متابعة المتجر';
-    note.textContent=data.following?'تابع جديد '+data.store_name+' في إشعاراتك':'يصلك إشعار داخل حسابك عند إضافة منتجات جديدة';
-    button.onclick=()=>update(data.following?'disable':'enable');
-   }catch{
-    if(action==='status'||session()!==token)wrap.remove();
-    else note.textContent='تعذر تأكيد التغيير. حاول مجدداً.';
-   }finally{button.disabled=false}
+  if(!token){
+   const b=document.createElement('button');b.type='button';b.className='kf-action';followLabel(b);b.setAttribute('aria-label','متابعة المتجر');
+   b.onclick=()=>{location.href='login.html'};header.append(b);header.hidden=false;return;
   }
-  await update('status');
+  attach(header,token);update(token,'status',header);
+ }
+ if(header){
+  mount();window.addEventListener('pageshow',mount);
+  window.addEventListener('storage',mount);
+  window.addEventListener('pagehide',()=>{header.replaceChildren();header.hidden=true});
+ }
+ document.addEventListener('kinto:detail-open',e=>{
+  active?.remove();
+  const token=session(),price=e.target.querySelector('.kinto-product-price');
+  if(!id||!token||!price)return;
+  const wrap=document.createElement('div'),note=document.createElement('small');
+  active=wrap;wrap.className='kf-detail';wrap.hidden=true;attach(wrap,token);
+  note.setAttribute('role','status');wrap.append(note);price.after(wrap);
+  update(token,'status',wrap);
  });
  function start(){
  const panel=document.getElementById('kintoFollowPanel');

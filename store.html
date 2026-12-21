@@ -102,6 +102,34 @@
 #kintoMobileAppNav :is(button,a):active{box-shadow:inset 0 0 0 2px #f7d568}
 #mwCategoryShell,#mwGlobalStoreSearch,#localStoreProductsGrid .kinto-favorite-btn{backdrop-filter:none!important}
 }</style>
+<style>
+body section.store-hero{display:block!important;min-height:0!important;margin:8px 0 12px!important;padding:10px 12px!important}
+body .store-hero .store-hero-identity{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 9px;align-items:center}
+#localStoreLogo{grid-column:1;grid-row:1/3;width:50px!important;height:50px!important;padding:3px}
+.store-hero .store-hero-copy{grid-column:2;grid-row:1;gap:1px;overflow-wrap:anywhere}
+#localStoreProductsTitle.store-title{font-size:clamp(16px,3.9vw,20px)!important;line-height:1.3!important;margin:0!important}
+html[data-mw-global-theme="dark"] #localStoreProductsTitle{color:#ffe39a!important}
+#localStoreProductsMeta{font-size:12px!important;line-height:1.4;margin:0!important}
+body .store-hero .store-hero-identity::after{grid-column:2;grid-row:2;justify-self:start;margin:0!important;padding:2px 7px!important;font:700 10px/1.4 system-ui!important}
+#storeActions{grid-column:3;grid-row:1/3;display:flex;align-items:center;gap:6px}
+#storeActions button{margin:0;min-height:44px;padding:6px 10px;font-size:13px;white-space:nowrap}
+#storeFollowStatus{grid-column:1/-1;font-size:12px}
+#storeFollowStatus:empty{display:none}
+@media(max-width:600px){
+ #storeActions #kintoStoreShareButton span{display:none}
+ #storeActions #kintoStoreShareButton{width:44px;justify-content:center}
+ #storeActions button{padding:5px 7px;font-size:12px}
+ body section.store-hero{padding:8px!important}
+ #localStoreLogo{width:42px!important;height:42px!important}
+ body .store-hero .store-hero-identity{column-gap:6px}
+}
+@media(max-width:359px){
+ #storeFollow .kf-long{display:none}
+ #storeActions{gap:4px}
+ #storeActions button{padding:4px}
+ #localStoreLogo{width:36px!important;height:36px!important}
+}
+</style>
 </head>
 <body>
   <main class="store-shell">
@@ -131,8 +159,10 @@
       <div class="store-hero-identity">
         <img id="localStoreLogo" class="store-hero-logo" alt="شعار المتجر" hidden>
         <div class="store-hero-copy"><h1 id="localStoreProductsTitle" class="store-title">جاري فتح المتجر...</h1>
-        <p id="localStoreProductsMeta" class="store-meta">يتم التحقق من معرف المتجر وتحميل بياناته مباشرة.</p><button type="button" id="kintoStoreShareButton" class="kinto-share-trigger kinto-store-page-share" aria-label="مشاركة المتجر" title="مشاركة المتجر"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i><span>مشاركة المتجر</span></button><div id="kintoStoreCampaignPromo" hidden></div></div>
-      </div>
+        <p id="localStoreProductsMeta" class="store-meta">يتم التحقق من معرف المتجر وتحميل بياناته مباشرة.</p></div>
+        <div id="storeActions"><div id="storeFollow" hidden></div><button type="button" id="kintoStoreShareButton" class="kinto-share-trigger kinto-store-page-share" aria-label="مشاركة المتجر" title="مشاركة المتجر"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M6 12 18 5M6 12l12 7" stroke="currentColor" stroke-width="2.4"/><circle cx="6" cy="12" r="4"/><circle cx="18" cy="5" r="4"/><circle cx="18" cy="19" r="4"/></svg><span>مشاركة</span></button></div>
+        <div id="storeFollowStatus" role="status"></div>
+      </div><div id="kintoStoreCampaignPromo" hidden></div>
     </section>
 
     <section id="localStoreProductsPanel">
@@ -195,7 +225,7 @@
   <script src="js/store-product-reviews-v140.js?v=rating1" defer></script>
   <script src="js/store-card-modern-v144.js?v=store-speed1" defer></script>
   <script defer src="js/price-watch.js?v=smooth1"></script>
-<script defer src="js/store-follow.js?v=smooth1"></script>
+<script defer src="js/store-follow.js?v=hero1"></script>
   <script defer src="js/product-view.js?v=interest1"></script>
   <script src="js/storefront-product-modal-v145.js?v=smooth1" defer></script>
   <script src="js/kinto-local-product-image-zoom-v1.js?v=back1" defer></script>
