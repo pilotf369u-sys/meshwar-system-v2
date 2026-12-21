@@ -30,6 +30,17 @@ final class KintoAppDelegate: UIResponder, UIApplicationDelegate {
         self.window = window
         return true
     }
+
+    func application(_ application: UIApplication, continue userActivity: NSUserActivity,
+                     restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void) -> Bool {
+        guard userActivity.activityType == NSUserActivityTypeBrowsingWeb,
+              let raw = userActivity.webpageURL,
+              let safe = KintoURLPolicy.publicStoreLink(raw),
+              let nav = window?.rootViewController as? UINavigationController,
+              let account = nav.viewControllers.first as? BrowserController else { return false }
+        account.openPublicStoreLink(safe)
+        return true
+    }
 }
 
 // A tap fetches only the existing public support settings, without cookies,
@@ -117,6 +128,25 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private let mode: Mode
     private var browser: WKWebView!
     private var store: WKWebsiteDataStore?
+    private var pendingPublicStoreLink: URL?
+
+    func openPublicStoreLink(_ url: URL) {
+        guard case .account = mode, let safe = KintoURLPolicy.publicStoreLink(url) else { return }
+        pendingPublicStoreLink = safe
+        openPendingPublicStoreLink()
+    }
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        openPendingPublicStoreLink()
+    }
+    private func openPendingPublicStoreLink() {
+        guard isViewLoaded, view.window != nil,
+              presentedViewController == nil,
+              navigationController?.presentedViewController == nil,
+              let url = pendingPublicStoreLink, browser != nil else { return }
+        pendingPublicStoreLink = nil
+        browser.load(URLRequest(url: url))
+    }
 #if !KINTO_DISTRIBUTION_CANDIDATE
     private var invoiceTestState = "initial"
     private var nativeHandoffFixtureStarted = false
