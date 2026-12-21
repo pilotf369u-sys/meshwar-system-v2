@@ -31,7 +31,7 @@
     b.type='button';
     if(item.present){
      card.append(node('p','تحقق من الهوية والطلبات والحقوق المالية. راجع البيانات والصور المرتبطة واحذف ما لا يلزم الاحتفاظ به قانوناً قبل إبلاغ العميل.'));
-     if(item.reviews||item.deals)card.append(node('p','توجد ارتباطات قد تمنع الحذف. أحِلها للمراجعة دون تجاوز القيود. '+(item.reviews?'تقييمات ':'')+(item.deals?'عروض':'')));
+     if(item.reviews||item.deals)card.append(node('p','الحذف يشمل التقييمات وصورها. وجود سجل عرض يوقف الحذف للمراجعة. الارتباطات الحالية '+(item.reviews?'تقييمات ':'')+(item.deals?'عروض':'')));
      b.disabled=!item.code;
      b.onclick=()=>{
       if(token()!==t)return clear();
@@ -67,3 +67,32 @@
  window.addEventListener('pagehide',clear);
  window.addEventListener('storage',()=>{if(token()!==owner)clear()});
 })();
+
+// Paths are supplied only by the admin RPC for committed removals.
+window.retryCustomerMedia=async function(client,session){
+ const pending=async()=>{
+  if(!session||window.KintoAdminSessionV147.read()?.token!==session)throw Error();
+  const {data,error}=await client.rpc('admin_customer_media_retry_v1',{p_admin_session_token:session});
+  if(error||!data?.ok||!Array.isArray(data.paths))throw Error();
+  return data.paths;
+ };
+ const paths=await pending();
+ if(!paths.length)return true;
+ if(paths.some(path=>!/^reviews\/[a-f0-9-]{36}\/[a-f0-9-]{36}\.(jpg|png|webp)$/.test(path)))return false;
+ for(let i=0;i<paths.length;i+=50){
+  if(window.KintoAdminSessionV147.read()?.token!==session)return false;
+  const {error}=await client.storage.from('product-review-images').remove(paths.slice(i,i+50));
+  if(error)return false;
+ }
+ return !(await pending()).length;
+};
+document.getElementById('retryCustomerMediaBtn')?.addEventListener('click',async e=>{
+ const button=e.currentTarget;
+ button.disabled=true;
+ try{
+  const session=window.KintoAdminSessionV147.read()?.token;
+  if(!await window.retryCustomerMedia(await window.ensureCustomerSupabase(),session))throw Error();
+  alert('لا توجد صور تقييمات معلّقة للحسابات المحذوفة.');
+ }catch{alert('تعذر تأكيد إزالة الصور. أعد المحاولة قبل إغلاق الطلب.')}
+ finally{button.disabled=false}
+});
