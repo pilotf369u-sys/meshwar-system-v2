@@ -32,6 +32,8 @@ jobs:
           xcodebuild -project mobile/ios/KintoPreview.xcodeproj -target KintoPreview -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO SYMROOT="$RUNNER_TEMP/KintoRelease" build
           APP="$RUNNER_TEMP/KintoRelease/Release-iphoneos/KintoPreview.app"
           test -f "$APP/KintoPreview"
+          test -s "$APP/ios-deletion-candidate.js"
+          node --test mobile/ios/account-deletion/*.test.cjs
           test -f "$APP/Assets.car"
           xcrun lipo "$APP/KintoPreview" -verify_arch arm64
           if /usr/bin/strings "$APP/KintoPreview" | grep -E -- '--deletion-test|--deletion-fixture|--isolation-test|--reader-test'; then exit 1; fi

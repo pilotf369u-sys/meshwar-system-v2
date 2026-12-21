@@ -61,6 +61,7 @@ test('customer interface confirms, reports failures and never says an account wa
   fail = false;
   await button.click();
   assert.match(status.textContent, /لم يُحذف الحساب بعد/);
-  assert.equal(button.disabled, false);
+  assert.equal(button.disabled, true);
+  await button.click();
   assert.equal(calls, 2);
 });

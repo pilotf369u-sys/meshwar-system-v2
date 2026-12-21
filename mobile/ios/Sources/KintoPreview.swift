@@ -186,34 +186,19 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                   }, true);
                 })();
                 """
-#if !KINTO_DISTRIBUTION_CANDIDATE
-                // Opt-in simulator experiment only. Never enabled in distribution builds.
-                if ProcessInfo.processInfo.arguments.contains("--deletion-test"),
-                   let file = Bundle.main.url(forResource: "ios-deletion-candidate", withExtension: "js"),
+                // The account menu is built dynamically by the trusted storefront.
+                // Keep synthetic session injection strictly outside the release build.
+                if let file = Bundle.main.url(forResource: "ios-deletion-candidate", withExtension: "js"),
                    let candidate = try? String(contentsOf: file, encoding: .utf8) {
-                    let mount = """
-                    (() => {
-                      if (location.origin !== 'https://shopkinto.com' || location.pathname !== '/dashboard.html') return;
-                      const params = new URLSearchParams(location.search);
-                      if (params.has('viewedBy') || params.has('customerId')) return;
-                      const start = () => {
-                        const target = document.querySelector('.dashboard-header');
-                        if (!target || !window.KintoDeletionCandidate) return;
-                        window.KintoDeletionCandidate.mountCustomer({
-                          document, container: target,
-                          readSession: () => window.KintoCustomerSessionV150?.read?.(),
-                          getClient: () => ensureCustomerPortalSupabase(),
-                          confirm: text => window.confirm(text)
-                        });
-                      };
-                      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, {once:true});
-                      else start();
-                    })();
-                    """
-                    config.userContentController.addUserScript(WKUserScript(
-                        source: candidate + "\n" + mount, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-                }
+                    var mount = "\nwindow.KintoDeletionCandidate.bindAccountMenu();"
+#if !KINTO_DISTRIBUTION_CANDIDATE
+                    if ProcessInfo.processInfo.arguments.contains("--deletion-fixture") {
+                        mount = "\nwindow.KintoDeletionCandidate.bindAccountMenu(true);"
+                    }
 #endif
+                    config.userContentController.addUserScript(WKUserScript(
+                        source: candidate + mount, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+                }
                 // Hide only the retired floating product-request shortcut on
                 // the trusted global-store directory. Keep all shopping paths.
                 let hideRetiredGlobalShortcut = """
