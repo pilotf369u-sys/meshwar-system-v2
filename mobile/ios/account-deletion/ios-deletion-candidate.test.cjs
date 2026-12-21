@@ -65,3 +65,31 @@ test('customer interface confirms, reports failures and never says an account wa
   await button.click();
   assert.equal(calls, 2);
 });
+
+test('session changes before client readiness prevent request submission', async () => {
+  let current = 'original-session', calls = 0;
+  const result = await submit({
+    confirmed: true,
+    readSession: () => current ? { token: current } : null,
+    getClient: async () => {
+      current = 'other-session';
+      return { rpc: async () => { calls++; return {}; } };
+    }
+  });
+  assert.equal(result.state, 'login_required');
+  assert.equal(calls, 0);
+});
+test('session changes while request is in flight do not report receipt to another user', async () => {
+  let current = 'original-session', calls = 0;
+  const result = await submit({
+    confirmed: true,
+    readSession: () => current ? { token: current } : null,
+    getClient: async () => ({ rpc: async () => {
+      calls++;
+      current = 'other-session';
+      return { data: { ok: true, status: 'pending', request_id: 10, requested_at: '2026-01-01' } };
+    } })
+  });
+  assert.equal(result.state, 'login_required');
+  assert.equal(calls, 1);
+});
