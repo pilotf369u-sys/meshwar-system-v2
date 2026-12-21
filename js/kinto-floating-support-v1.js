@@ -14,7 +14,6 @@ function parse(v){if(Array.isArray(v))return parse(v[0]);if(typeof v==='string')
 function phone(settings){
  if(settings.whatsapp_active!==true&&String(settings.whatsapp_active)!=='true')return'';
  const valid=value=>{const digits=String(value||'').replace(/\D/g,'').replace(/^00/,'');return /^[1-9][0-9]{8,14}$/.test(digits)?digits:''};
- const primary=valid(settings.support_phone);if(primary)return primary;
  try{
   const u=new URL(String(settings.whatsapp_url||''));
   if(u.protocol!=='https:'||!/(^|\.)(wa\.me|whatsapp\.com)$/i.test(u.hostname))return'';
