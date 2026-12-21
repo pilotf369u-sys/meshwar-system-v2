@@ -2,7 +2,7 @@
 (()=>{'use strict';
 const store=String(window.__KINTO_STORE_ID__||'');
 if(!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(store)||!window.crypto?.randomUUID)return;
-const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Istanbul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Baghdad',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const get=(area,key)=>{try{const storage=window[area];let id=storage.getItem(key);if(!/^[0-9a-f-]{36}$/i.test(id||'')){id=crypto.randomUUID();storage.setItem(key,id)}return id}catch{return crypto.randomUUID()}};
 const browser=get('localStorage','kinto_store_browser_'+store);
 const slot='kinto_store_entry_'+store+'_'+day;
