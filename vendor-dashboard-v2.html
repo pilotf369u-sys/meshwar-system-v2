@@ -192,6 +192,7 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
 
     <!-- Read-only phase-one analytics shells: no database writes, no synthetic sales figures. -->
     <section id="vendorTab-growth" class="vendor-tab-panel" aria-label="أداء متجري">
+      <details id="productInterest" class="glass rounded-3xl p-4 mb-4" dir="rtl"><summary style="cursor:pointer;font-weight:800;padding:8px">اهتمام العملاء بالمنتجات</summary></details>
       <div class="glass rounded-3xl p-5 md:p-7" dir="rtl">
         <h2 class="text-xl font-black text-emerald-300">📈 أداء متجري</h2>
         <p class="mt-3 text-sm text-slate-300">سيعرض هذا القسم نمو المبيعات والطلبات والمنتجات والعملاء بعد ربطه بمصادر المتجر المالية المعتمدة. لن نعرض أرقاماً تقديرية على أنها بيانات حقيقية.</p>
@@ -839,6 +840,7 @@ const restored=storeSession();if(restored){vendorStore=restored;openDashboard()}
 <script defer src="js/vendor-order-indicators-v66.js?v=20261008-v67-runtime-ready"></script>
 <script defer src="js/vendor-settlement-archive-v163.js?v=20261010-live-archive"></script>
 <script defer src="js/vendor-dashboard-summary-v166.js?v=20261010-lifetime"></script>
+<script defer src="js/vendor-interest.js?v=interest1"></script>
 <script defer src="js/vendor-growth-v167.js?v=20261011-v167-growth"></script>
 <script defer src="js/vendor-visits-v171.js?v=20261012-v171"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" crossorigin="anonymous"></script>
