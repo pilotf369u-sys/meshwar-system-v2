@@ -140,3 +140,20 @@ precondition(supportSettings(#"{"whatsapp_active":true,"whatsapp_url":"https://w
 precondition(supportSettings(#"{"whatsapp_active":true,"whatsapp_url":"https://wa.me@evil.test/905551234567"}"#) == nil)
 precondition(supportSettings("invalid") == nil)
 print("Retailer WhatsApp settings checks passed")
+
+func storeLink(_ text: String) -> Bool {
+    guard let url = URL(string: text) else { return false }
+    return KintoURLPolicy.publicStoreLink(url) != nil
+}
+precondition(storeLink("https://shopkinto.com/store.html?storeId=store-123"))
+precondition(storeLink("https://shopkinto.com/store.html?storeId=abc-123&productId=xyz_456"))
+precondition(!storeLink("https://shopkinto.com.evil.test/store.html?storeId=store-123"))
+precondition(!storeLink("http://shopkinto.com/store.html?storeId=store-123"))
+precondition(!storeLink("https://name@shopkinto.com/store.html?storeId=store-123"))
+precondition(!storeLink("https://shopkinto.com:444/store.html?storeId=store-123"))
+precondition(!storeLink("https://shopkinto.com/dashboard.html?storeId=store-123"))
+precondition(!storeLink("https://shopkinto.com/store.html?productId=1"))
+precondition(!storeLink("https://shopkinto.com/store.html?storeId=1&storeId=2"))
+precondition(!storeLink("https://shopkinto.com/store.html?storeId=1&token=secret"))
+precondition(!storeLink("https://shopkinto.com/store.html?storeId=1#fragment"))
+print("Universal link validation checks passed")
