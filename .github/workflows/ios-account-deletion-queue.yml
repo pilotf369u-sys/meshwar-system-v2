@@ -1,7 +1,7 @@
 name: Isolated iOS account deletion queue
 on:
   push:
-    branches: [app/ios-account-deletion-isolated]
+    branches: [app/ios-account-deletion-isolated, app/ios-appstore-readiness]
     paths:
       - 'mobile/ios/account-deletion/**'
       - '.github/workflows/ios-account-deletion-queue.yml'
