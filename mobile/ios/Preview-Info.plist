@@ -7,11 +7,11 @@
 <key>CFBundleName</key><string>KINTO</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>1.0.0</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleVersion</key><string>2</string>
 <key>LSRequiresIPhoneOS</key><true/>
 <key>MinimumOSVersion</key><string>15.0</string>
-<key>NSCameraUsageDescription</key><string>لالتقاط صورة تختار إرفاقها برسالة الدعم أو بطلبك.</string>
-<key>NSPhotoLibraryUsageDescription</key><string>لاختيار صورة لإرفاقها برسالة الدعم أو بطلبك.</string>
+<key>NSCameraUsageDescription</key><string>لالتقاط صورة تختار إرفاقها بتقييم المنتج أو برسالة الدعم أو بطلبك.</string>
+<key>NSPhotoLibraryUsageDescription</key><string>لاختيار صورة لإرفاقها بتقييم المنتج أو برسالة الدعم أو بطلبك.</string>
 <key>UILaunchScreen</key><dict/>
 <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
 </dict></plist>

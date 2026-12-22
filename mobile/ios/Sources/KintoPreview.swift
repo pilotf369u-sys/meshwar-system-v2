@@ -167,11 +167,9 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         retry.isHidden = true
         let rules = #"""
         [
-          {"trigger":{"url-filter":".*/js/store-product-reviews-.*","resource-type":["script"]},"action":{"type":"block"}},
-          {"trigger":{"url-filter":".*/js/customer-product-reviews-.*","resource-type":["script"]},"action":{"type":"block"}},
           {"trigger":{"url-filter":".*/js/kinto-world-panels-.*","resource-type":["script"]},"action":{"type":"block"}},
           {"trigger":{"url-filter":".*/js/kinto-world-draft-handoff-.*","resource-type":["script"]},"action":{"type":"block"}},
-          {"trigger":{"url-filter":".*"},"action":{"type":"css-display-none","selector":"a[href*='global-stores.html'],a[href*='global-order-review.html'],[data-tab='productReviews'],#productReviews,[href*='tab=productReviews'],#kintoWorldEmbedded"}}
+          {"trigger":{"url-filter":".*"},"action":{"type":"css-display-none","selector":"a[href*='global-stores.html'],a[href*='global-order-review.html'],#kintoWorldEmbedded"}}
         ]
         """#
         WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "KINTO-local-1",
@@ -184,7 +182,8 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             if ProcessInfo.processInfo.arguments.contains("--deletion-fixture") {
                 // Offline fixture: no real customer session, backend call or deletion.
                 let html = """
-                <html><body><a id="outside" href="global-stores.html">global</a><a id="inside" href="local-stores.html">local</a><div class="dashboard-header"></div><script>
+                <html><body><a id="outside" href="global-stores.html">global</a><a id="inside" href="local-stores.html">local</a><div class="dashboard-header"></div>
+                <div id="kintoReviewsList"><article class="kinto-review-item"><button data-helpful-review="12345678-1234-1234-1234-123456789abc"></button></article></div><script>
                 window.__deletionCalls = [];
                 window.KintoCustomerSessionV150 = { read: () => ({token: 'synthetic-token'}) };
                 window.ensureCustomerPortalSupabase = async () => ({
@@ -268,6 +267,48 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             if case .account = mode {
                 let script = """
                 (() => {
+                  if (location.origin !== 'https://shopkinto.com') return;
+                  // Review and share controls run in the isolated support world.
+                  const send = value => window.webkit.messageHandlers.kintoSupportTap.postMessage(value);
+                  function decorateReviews() {
+                    document.querySelectorAll('#kintoReviewsList .kinto-review-item [data-helpful-review]').forEach(anchor => {
+                      const id = anchor.dataset.helpfulReview;
+                      const item = anchor.closest('.kinto-review-item');
+                      if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id) ||
+                          item.querySelector('[data-kinto-report]')) return;
+                      const button = document.createElement('button');
+                      button.type = 'button';
+                      button.dataset.kintoReport = id;
+                      button.style.cssText = 'min-height:44px;padding:8px 14px;margin:4px;border:1px solid #953626;border-radius:12px;background:white;color:#822516;font:inherit';
+                      button.textContent = 'إبلاغ عن التقييم أو الصورة';
+                      button.addEventListener('click', event => {
+                        if (!event.isTrusted) return;
+                        event.stopPropagation();
+                        send('report:' + id);
+                      });
+                      anchor.after(button);
+                    });
+                  }
+                  new MutationObserver(changes => {
+                    if (changes.some(change => change.addedNodes.length)) decorateReviews();
+                  }).observe(document,{childList:true,subtree:true});
+                  decorateReviews();
+                  document.addEventListener('click', event => {
+                    if (!event.isTrusted) return;
+                    const b = event.target.closest?.('[data-share-store-id],#kintoStoreShareButton,[data-share-product-id]');
+                    if (!b) return;
+                    const store = b.dataset.shareStoreId || b.closest('.local-v3-card')?.dataset.productStoreId ||
+                      new URLSearchParams(location.search).get('storeId');
+                    const product = b.dataset.shareProductId;
+                    const valid = id => typeof id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(id);
+                    if (!valid(store) || (b.hasAttribute('data-share-product-id') && !valid(product))) return;
+                    const url = new URL('https://shopkinto.com/store.html');
+                    url.searchParams.set('storeId', store);
+                    if (product) url.searchParams.set('productId', product);
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                    send('share:' + url.href);
+                  }, true);
                   document.addEventListener('click', e => {
                     if (!e.isTrusted || !e.target || typeof e.target.closest !== 'function') return;
                     if (!e.target.closest('#kinto-support-v1-panel .kinto-support-choice')) return;
@@ -421,14 +462,60 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard case .account = mode, message.name == "kintoSupportTap",
               message.webView === browser, message.frameInfo.isMainFrame,
-              message.world == supportWorld, message.body as? String == "support-tap",
+              message.world == supportWorld, let action = message.body as? String,
               message.frameInfo.securityOrigin.protocol.lowercased() == "https",
               message.frameInfo.securityOrigin.host.lowercased() == "shopkinto.com",
               message.frameInfo.securityOrigin.port == 0 || message.frameInfo.securityOrigin.port == 443,
               let current = browser.url?.absoluteString,
               KintoURLPolicy.classify(current) == .account else { return }
+        if action.hasPrefix("report:"), let id = UUID(uuidString: String(action.dropFirst(7))) {
+            showReport(id)
+            return
+        }
+        if action.hasPrefix("share:"), let url = URL(string: String(action.dropFirst(6))),
+           let safe = KintoURLPolicy.publicStoreLink(url), presentedViewController == nil {
+            let sheet = UIActivityViewController(activityItems: [safe], applicationActivities: nil)
+            sheet.popoverPresentationController?.sourceView = view
+            sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+            present(sheet, animated: true)
+            return
+        }
+        guard action == "support-tap" else { return }
         supportTapAt = ProcessInfo.processInfo.systemUptime
         supportTapPage = current
+    }
+
+    private func showReport(_ id: UUID) {
+        guard presentedViewController == nil else { return }
+        let address = "support@shopkinto.com"
+        let subject = "KINTO review " + id.uuidString.lowercased()
+        let alert = UIAlertController(title: "إبلاغ الإدارة", message: "اختر السبب ثم أرسل الرسالة إلى " + address + " من تطبيق البريد. يمكنك طلب حظر الكاتب. لا ترفق معلومات شخصية.", preferredStyle: .alert)
+        for reason in ["تعليق مسيء", "صورة مسيئة", "إزعاج أو طلب حظر الكاتب", "سبب آخر"] {
+            alert.addAction(UIAlertAction(title: reason, style: .default) { [weak self] _ in
+                var mail = URLComponents()
+                mail.scheme = "mailto"
+                mail.path = address
+                mail.queryItems = [URLQueryItem(name: "subject", value: subject), URLQueryItem(name: "body", value: reason)]
+                guard let url = mail.url else { return }
+                UIApplication.shared.open(url, options: [:]) { opened in
+                    if !opened { self?.reportFallback(address, subject + " — " + reason) }
+                }
+            })
+        }
+        alert.addAction(UIAlertAction(title: "نسخ بيانات البلاغ للإرسال يدوياً", style: .default) { _ in
+            UIPasteboard.general.string = address + " — " + subject
+        })
+        alert.addAction(UIAlertAction(title: "إلغاء", style: .cancel))
+        present(alert, animated: true)
+    }
+
+    private func reportFallback(_ address: String, _ text: String) {
+        let alert = UIAlertController(title: "لم يُرسل البلاغ", message: "تعذّر فتح البريد. أرسل رقم التقييم والسبب إلى " + address + " من بريدك.", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "نسخ العنوان والبلاغ", style: .default) { _ in
+            UIPasteboard.general.string = address + " — " + text
+        })
+        alert.addAction(UIAlertAction(title: "إغلاق", style: .cancel))
+        present(alert, animated: true)
     }
 
     private func consumeSupportPopup(_ action: WKNavigationAction, url: URL) -> Bool {
@@ -833,7 +920,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 (() => {
                   const status = document.querySelector('[data-kinto-delete-account] [role=status]');
                   const call = window.__deletionCalls && window.__deletionCalls[0];
-                  return Boolean(getComputedStyle(document.querySelector('#outside')).display === 'none' &&
+                  return Boolean(document.querySelectorAll('[data-kinto-report]').length === 1 && getComputedStyle(document.querySelector('#outside')).display === 'none' &&
                     getComputedStyle(document.querySelector('#inside')).display !== 'none' &&
                     status && status.textContent.includes('لم يُحذف الحساب بعد') &&
                     window.__deletionCalls.length === 1 &&

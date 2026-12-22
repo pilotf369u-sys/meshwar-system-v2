@@ -1,7 +1,7 @@
 name: iOS App Store SDK readiness
 on:
   push:
-    branches: [app/ios-kinto-rc1]
+    branches: [app/ios-kinto-rc2]
     paths: [.github/workflows/ios-appstore-readiness.yml, mobile/ios/**]
   workflow_dispatch:
     inputs:
@@ -14,8 +14,8 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: ${{ inputs.runner || 'macos-26' }}
-    timeout-minutes: 18
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Prefer newest installed stable Xcode
@@ -52,12 +52,12 @@ jobs:
           if /usr/bin/strings "$APP/KintoPreview" | grep -E -- '--deletion-test|--deletion-fixture|--isolation-test|--reader-test'; then exit 1; fi
       - name: Build simulator preview
         run: bash mobile/ios/build-simulator.sh
-      - name: Exercise offline deletion interface in iOS WebKit
-        timeout-minutes: 8
+      - name: Exercise offline reporting controls and deletion interface in iOS WebKit
+        timeout-minutes: 16
         run: |
           DEVICE="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for runtime,items in sorted(d["devices"].items(),reverse=True) if "iOS" in runtime for x in items if x["name"].startswith("iPhone")))')"
           xcrun simctl boot "$DEVICE" || true
-          python3 -c 'import subprocess,sys; subprocess.run(["xcrun","simctl","bootstatus",sys.argv[1],"-b"],timeout=300,check=True)' "$DEVICE"
+          python3 -c 'import subprocess,sys; subprocess.run(["xcrun","simctl","bootstatus",sys.argv[1],"-b"],timeout=720,check=True)' "$DEVICE"
           xcrun simctl install "$DEVICE" "$RUNNER_TEMP/KintoPreview.app"
           xcrun simctl launch "$DEVICE" com.shopkinto.ios --deletion-test --deletion-fixture
           CONTAINER="$(xcrun simctl get_app_container "$DEVICE" com.shopkinto.ios data)"
