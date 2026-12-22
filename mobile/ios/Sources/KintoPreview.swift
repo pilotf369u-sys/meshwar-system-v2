@@ -180,6 +180,25 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             guard let list = list else { self.retry.isHidden = false; return }
             self.browser.configuration.userContentController.add(list)
             self.localReady = true
+#if !KINTO_DISTRIBUTION_CANDIDATE
+            if ProcessInfo.processInfo.arguments.contains("--deletion-fixture") {
+                // Offline fixture: no real customer session, backend call or deletion.
+                let html = """
+                <html><body><a id="outside" href="global-stores.html">global</a><a id="inside" href="local-stores.html">local</a><div class="dashboard-header"></div><script>
+                window.__deletionCalls = [];
+                window.KintoCustomerSessionV150 = { read: () => ({token: 'synthetic-token'}) };
+                window.ensureCustomerPortalSupabase = async () => ({
+                  rpc: async (name, args) => {
+                    window.__deletionCalls.push({name, args});
+                    return {data:{ok:true,status:'pending',request_id:7,requested_at:'2026-01-01'}};
+                  }
+                });
+                </script></body></html>
+                """
+                self.browser.loadHTMLString(html, baseURL: URL(string: "https://shopkinto.com/dashboard.html"))
+                return
+            }
+#endif
             let start = self.launchTarget ?? URL(string: "https://shopkinto.com/local-stores.html")!
             self.launchTarget = nil
             self.browser.load(URLRequest(url: start))
@@ -320,20 +339,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         case .account:
 #if !KINTO_DISTRIBUTION_CANDIDATE
             if ProcessInfo.processInfo.arguments.contains("--deletion-fixture") {
-                // Offline fixture: no real customer session, backend call or deletion.
-                let html = """
-                <html><body><div class="dashboard-header"></div><script>
-                window.__deletionCalls = [];
-                window.KintoCustomerSessionV150 = { read: () => ({token: 'synthetic-token'}) };
-                window.ensureCustomerPortalSupabase = async () => ({
-                  rpc: async (name, args) => {
-                    window.__deletionCalls.push({name, args});
-                    return {data:{ok:true,status:'pending',request_id:7,requested_at:'2026-01-01'}};
-                  }
-                });
-                </script></body></html>
-                """
-                browser.loadHTMLString(html, baseURL: URL(string: "https://shopkinto.com/dashboard.html"))
+                startLocalShopping()
             } else if nativeHandoffFixture {
                 browser.loadHTMLString("<html><body>synthetic account</body></html>", baseURL: URL(string: "https://shopkinto.com/__native_handoff_fixture"))
             } else {
@@ -827,7 +833,9 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 (() => {
                   const status = document.querySelector('[data-kinto-delete-account] [role=status]');
                   const call = window.__deletionCalls && window.__deletionCalls[0];
-                  return Boolean(status && status.textContent.includes('لم يُحذف الحساب بعد') &&
+                  return Boolean(getComputedStyle(document.querySelector('#outside')).display === 'none' &&
+                    getComputedStyle(document.querySelector('#inside')).display !== 'none' &&
+                    status && status.textContent.includes('لم يُحذف الحساب بعد') &&
                     window.__deletionCalls.length === 1 &&
                     call.name === 'kinto_ios_request_account_deletion_v1' &&
                     call.args.p_session_token === 'synthetic-token');

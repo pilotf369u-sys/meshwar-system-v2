@@ -46,6 +46,20 @@ jobs:
           if /usr/bin/strings "$APP/KintoPreview" | grep -E -- '--deletion-test|--deletion-fixture|--isolation-test|--reader-test'; then exit 1; fi
       - name: Build simulator preview
         run: bash mobile/ios/build-simulator.sh
+      - name: Exercise offline deletion interface in iOS WebKit
+        run: |
+          DEVICE="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for runtime,items in d["devices"].items() if "iOS" in runtime for x in items if x["name"].startswith("iPhone")))')"
+          xcrun simctl boot "$DEVICE" || true
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl install "$DEVICE" "$RUNNER_TEMP/KintoPreview.app"
+          xcrun simctl launch "$DEVICE" com.shopkinto.ios --deletion-test --deletion-fixture
+          CONTAINER="$(xcrun simctl get_app_container "$DEVICE" com.shopkinto.ios data)"
+          for i in {1..90}; do
+            [ -f "$CONTAINER/Documents/deletion-result.txt" ] && break
+            sleep 1
+          done
+          cat "$CONTAINER/Documents/deletion-result.txt"
+          test "$(cat "$CONTAINER/Documents/deletion-result.txt")" = PASS
       - name: Package preview for internal tests
         run: |
           cd "$RUNNER_TEMP"
