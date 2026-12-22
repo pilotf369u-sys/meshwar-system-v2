@@ -7,6 +7,46 @@
  const clear=()=>{seq++;owner='';count.textContent='';status.textContent='';list.replaceChildren()};
  const format=v=>new Date(v).toLocaleString('ar-IQ',{timeZone:'Asia/Baghdad'});
  const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n};
+ let busy=false;
+ const reasons={
+ OPEN_ORDER:'يوجد طلب غير مكتمل. انتظر التسليم أو الإلغاء.',
+ FINANCIAL_REVIEW:'راجع المدفوعات وتسويات المتجر قبل الحذف.',
+ SHIPPING_REVIEW:'راجع مرفقات الشحن والطلبات العالمية والقديمة.',
+ ATTACHMENT_REVIEW:'تحقق من ملكية مرفقات المحادثة قبل الحذف.',
+ UPLOAD_PENDING:'يوجد رفع قيد التنفيذ. أعد المحاولة لاحقاً.',
+ MEDIA_REVIEW:'تحقق من صور التقييمات المشتركة.',
+ REQUEST_REQUIRED:'لا يوجد طلب حذف معلّق لهذا العميل.',
+ ACCOUNT_NOT_FOUND:'الحساب غير موجود. حدّث القائمة.'
+ };
+ async function media(client,t){
+  if(!t||token()!==t)return false;
+  const {data,error}=await client.rpc('admin_customer_media_retry_v1',{p_admin_session_token:t});
+  if(error||!data?.ok||!Array.isArray(data.paths)||token()!==t)return false;
+  if(!data.chat_pending&&!data.paths.length)return true;
+  const res=await client.functions.invoke('kinto-removal-media-v1',{body:{token:t}});
+  return !res.error&&res.data?.ok===true;
+ }
+ async function remove(item,client,t){
+  if(busy||!t||token()!==t)return;
+  busy=true;
+  let deleted=false;
+  try{
+   for(const confirm of [false,true]){
+    if(token()!==t)return clear();
+    const {data,error}=await client.rpc('admin_remove_customer_v1',{p_admin_session_token:t,p_customer:item.customer_id,p_confirm:confirm});
+    if(token()!==t)return clear();
+    if(error)throw Error();
+    if(!data?.ok)return alert(reasons[data?.error]||'تعذر الحذف. راجع الطلب.');
+    if(!confirm&&(!data.preview||!window.confirm('حذف نهائي للعميل '+(item.code||item.customer_id)+' ضمن الطلب '+item.request_id+'؟\nستُحذف الرسائل ('+data.messages+') والتقييمات ('+data.reviews+') وتنتهي المكافآت. تبقى سجلات المبيعات. لا يمكن التراجع.')))return;
+   }
+   deleted=true;
+   const done=await media(client,t);
+   if(token()!==t)return clear();
+   if(typeof window.loadCustomers==='function')await window.loadCustomers();
+   alert(done?'تم حذف الحساب. راجع البيانات المتبقية ثم أبلغ العميل ووثّق الإبلاغ.':'حُذف الحساب. أعد محاولة تنظيف المرفقات قبل الإبلاغ.');
+  }catch{alert(deleted?'حُذف الحساب. تحقّق من المرفقات قبل الإبلاغ.':'تعذر التحقق من النتيجة. حدّث القائمة قبل المحاولة مجدداً.')}
+  finally{busy=false;if(token()===t)await load();else clear()}
+ }
  async function load(){
   const t=token();
   if(!t||owner!==t)clear();
@@ -27,19 +67,22 @@
     card.append(node('strong','طلب رقم '+item.request_id+' · '+(item.code||'بانتظار إبلاغ العميل')),
       node('p','تاريخ الطلب '+format(item.requested_at)+' · المهلة حتى '+format(item.due)+' بتوقيت بغداد'));
     if(Date.parse(item.due)<Date.now())card.append(node('strong','تجاوز مهلة ٧ أيام'));
-    const b=node('button',item.present?'البحث عن العميل':'تأكيد إتمام الحذف وإبلاغ العميل');
-    b.type='button';
+    const b=node('button',item.present?'حذف الحساب نهائياً':'تأكيد إتمام الحذف وإبلاغ العميل');
+    b.type='button';b.style.minHeight='44px';
     if(item.present){
-     card.append(node('p','تحقق من الهوية والطلبات والحقوق المالية. راجع البيانات والصور المرتبطة واحذف ما لا يلزم الاحتفاظ به قانوناً قبل إبلاغ العميل.'));
-     if(item.reviews||item.deals)card.append(node('p','توجد ارتباطات قد تمنع الحذف. أحِلها للمراجعة دون تجاوز القيود. '+(item.reviews?'تقييمات ':'')+(item.deals?'عروض':'')));
-     b.disabled=!item.code;
-     b.onclick=()=>{
-      if(token()!==t)return clear();
-      const search=document.getElementById('customerSearchInput');
-      document.getElementById('customerFilterSelect').value='all';
-      search.value=item.code;window.resetCustomerPageAndLoad();search.focus();
-     };
+     card.append(node('p','تحقق من هوية صاحب الطلب. يتأجل الحذف للطلبات المفتوحة. تنتهي المكافآت والقسائم غير المستخدمة عند الحذف.'));
+     b.disabled=!item.customer_id;
+     b.onclick=()=>remove(item,client,t);
     }else{
+     const retry=node('button','تحقق من تنظيف المرفقات');
+     retry.type='button';retry.style.minHeight='44px';
+     retry.onclick=async()=>{
+      retry.disabled=true;
+      try{if(await media(client,t)){b.disabled=false;retry.textContent='تم التحقق من المرفقات';return}}catch{}
+      retry.disabled=false;status.textContent='تعذر إكمال تنظيف المرفقات. أعد المحاولة قبل الإبلاغ.';
+     };
+     b.disabled=true;
+     card.append(retry);
      card.append(node('p','بعد التحقق من إزالة البيانات والصور غير المطلوب حفظها، أبلغ العميل يدوياً على الرقم المسجّل '+(item.phone||'غير متاح')+'. الزر يوثّق الإبلاغ فقط.'));
      b.onclick=async()=>{
       if(token()!==t)return clear();
@@ -58,6 +101,8 @@
    status.textContent=cards.length?'تُراجع الطلبات يدوياً خلال ٧ أيام. بعد حذف الحساب حدّث القائمة لإتمام الإبلاغ.':'لا توجد طلبات معلقة.';
   }catch{if(request===seq)status.textContent='تعذر تحديث طلبات الحذف. أعد المحاولة.'}
  }
+ // The list action only opens the verified request queue.
+ window.deleteCustomer=()=>{box.open=true;box.scrollIntoView({block:'start'});load()};
  box.querySelector('button').onclick=load;
  box.addEventListener('toggle',()=>{if(box.open)load()});
  document.addEventListener('click',e=>{
