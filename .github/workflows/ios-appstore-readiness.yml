@@ -4,11 +4,17 @@ on:
     branches: [app/ios-kinto-rc1]
     paths: [.github/workflows/ios-appstore-readiness.yml, mobile/ios/**]
   workflow_dispatch:
+    inputs:
+      runner:
+        type: choice
+        description: macOS image for the unsigned checks
+        default: macos-26
+        options: [macos-26, macos-15]
 permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
