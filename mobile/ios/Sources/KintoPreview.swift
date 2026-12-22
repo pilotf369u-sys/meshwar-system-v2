@@ -26,7 +26,7 @@ final class KintoAppDelegate: UIResponder, UIApplicationDelegate {
         window.rootViewController = accountNavigation
 #endif
         window.makeKeyAndVisible()
-        if let shortcut = launchOptions?[.shortcutItem] as? UIApplicationShortcutItem {
+        if let shortcut = options?[.shortcutItem] as? UIApplicationShortcutItem {
             _ = routeShortcut(shortcut)
             return false
         }
