@@ -1,7 +1,7 @@
 name: iOS App Store SDK readiness
 on:
   push:
-    branches: [app/ios-appstore-readiness]
+    branches: [app/ios-kinto-rc1]
     paths: [.github/workflows/ios-appstore-readiness.yml, mobile/ios/**]
   workflow_dispatch:
 permissions:
@@ -12,6 +12,10 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
+      - name: Prefer newest installed stable Xcode
+        run: |
+          XCODE=$(python3 -c 'import glob,re; paths=[x for x in glob.glob("/Applications/Xcode_*.app") if re.fullmatch(r".*/Xcode_[0-9.]+[.]app",x)]; print(max(paths,key=lambda x:tuple(map(int,re.findall(r"[0-9]+",x)))) if paths else "/Applications/Xcode.app")')
+          echo "DEVELOPER_DIR=$XCODE/Contents/Developer" >> "$GITHUB_ENV"
       - name: Verify required Apple tools
         run: |
           xcodebuild -version
@@ -35,6 +39,9 @@ jobs:
           test -s "$APP/ios-deletion-candidate.js"
           node --test mobile/ios/account-deletion/*.test.cjs
           test -f "$APP/Assets.car"
+          plutil -lint "$APP/PrivacyInfo.xcprivacy"
+          test "$(plutil -extract CFBundleDisplayName raw "$APP/Info.plist")" = KINTO
+          test "$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist")" = com.shopkinto.ios
           xcrun lipo "$APP/KintoPreview" -verify_arch arm64
           if /usr/bin/strings "$APP/KintoPreview" | grep -E -- '--deletion-test|--deletion-fixture|--isolation-test|--reader-test'; then exit 1; fi
       - name: Build simulator preview
@@ -45,7 +52,7 @@ jobs:
           /usr/bin/ditto -c -k --keepParent KintoPreview.app Kinto-iOS-Simulator.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: kinto-ios-xcode26-simulator
+          name: kinto-ios-rc1-simulator
           path: ${{ runner.temp }}/Kinto-iOS-Simulator.zip
           if-no-files-found: error
           retention-days: 14

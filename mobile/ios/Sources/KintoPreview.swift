@@ -1,8 +1,7 @@
 import UIKit
 import WebKit
 
-// Early simulator-only foundation. Retailer product capture and order handoff are
-// intentionally unavailable until each store and the cross-origin boundary are tested.
+// The first release focuses on local shopping. External ordering remains out of scope.
 @main
 final class KintoAppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
@@ -27,8 +26,31 @@ final class KintoAppDelegate: UIResponder, UIApplicationDelegate {
         window.rootViewController = accountNavigation
 #endif
         window.makeKeyAndVisible()
+        if let shortcut = launchOptions?[.shortcutItem] as? UIApplicationShortcutItem {
+            _ = routeShortcut(shortcut)
+            return false
+        }
+        application.shortcutItems = [
+            UIApplicationShortcutItem(type: "local", localizedTitle: "المتاجر المحلية", localizedSubtitle: nil,
+                                      icon: UIApplicationShortcutIcon(systemImageName: "bag"), userInfo: nil),
+            UIApplicationShortcutItem(type: "orders", localizedTitle: "متابعة طلباتي", localizedSubtitle: nil,
+                                      icon: UIApplicationShortcutIcon(systemImageName: "shippingbox"), userInfo: nil)
+        ]
         self.window = window
         return true
+    }
+
+    private func routeShortcut(_ item: UIApplicationShortcutItem) -> Bool {
+        guard let nav = window?.rootViewController as? UINavigationController,
+              let controller = nav.viewControllers.first as? BrowserController,
+              let path = ["local":"local-stores.html","orders":"dashboard.html?tab=activeOrders"][item.type],
+              let url = URL(string: "https://shopkinto.com/" + path) else { return false }
+        return controller.openShortcut(url)
+    }
+
+    func application(_ application: UIApplication, performActionFor shortcutItem: UIApplicationShortcutItem,
+                     completionHandler: @escaping (Bool) -> Void) {
+        completionHandler(routeShortcut(shortcutItem))
     }
 
     func application(_ application: UIApplication, continue userActivity: NSUserActivity,
@@ -130,6 +152,54 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private var store: WKWebsiteDataStore?
     private var pendingPublicStoreLink: URL?
 
+    private var localReady = false
+    private var launchTarget: URL?
+    private let retry = UIButton(type: .system)
+    func openShortcut(_ url: URL) -> Bool {
+        guard case .account = mode, presentedViewController == nil else { return false }
+        if localReady { browser.load(URLRequest(url: url)) }
+        else { launchTarget = url }
+        return true
+    }
+
+    // Compile rules before loading the first document, including on a cold shortcut launch.
+    private func startLocalShopping() {
+        retry.isHidden = true
+        let rules = #"""
+        [
+          {"trigger":{"url-filter":".*/js/store-product-reviews-.*","resource-type":["script"]},"action":{"type":"block"}},
+          {"trigger":{"url-filter":".*/js/customer-product-reviews-.*","resource-type":["script"]},"action":{"type":"block"}},
+          {"trigger":{"url-filter":".*/js/kinto-world-panels-.*","resource-type":["script"]},"action":{"type":"block"}},
+          {"trigger":{"url-filter":".*/js/kinto-world-draft-handoff-.*","resource-type":["script"]},"action":{"type":"block"}},
+          {"trigger":{"url-filter":".*"},"action":{"type":"css-display-none","selector":"a[href*='global-stores.html'],a[href*='global-order-review.html'],[data-tab='productReviews'],#productReviews,[href*='tab=productReviews'],#kintoWorldEmbedded"}}
+        ]
+        """#
+        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "KINTO-local-1",
+            encodedContentRuleList: rules) { [weak self] list, _ in
+            guard let self = self else { return }
+            guard let list = list else { self.retry.isHidden = false; return }
+            self.browser.configuration.userContentController.add(list)
+            self.localReady = true
+            let start = self.launchTarget ?? URL(string: "https://shopkinto.com/local-stores.html")!
+            self.launchTarget = nil
+            self.browser.load(URLRequest(url: start))
+        }
+    }
+
+    @objc private func retryShopping() {
+        retry.isHidden = true
+        if localReady {
+            browser.load(URLRequest(url: URL(string: "https://shopkinto.com/local-stores.html")!))
+        } else { startLocalShopping() }
+    }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        guard webView === browser, case .account = mode, (error as NSError).code != NSURLErrorCancelled else { return }
+        retry.isHidden = false
+    }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if webView === browser { retry.isHidden = true }
+    }
+
     func openPublicStoreLink(_ url: URL) {
         guard case .account = mode, let safe = KintoURLPolicy.publicStoreLink(url) else { return }
         pendingPublicStoreLink = safe
@@ -224,8 +294,22 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         browser = WKWebView(frame: .zero, configuration: config)
         browser.navigationDelegate = self
         browser.uiDelegate = self
+        browser.allowsBackForwardNavigationGestures = true
         browser.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(browser)
+        retry.isHidden = true
+        retry.setTitle("تعذّر الاتصال · إعادة فتح المتاجر", for: .normal)
+        retry.backgroundColor = .systemBackground
+        retry.layer.cornerRadius = 12
+        retry.translatesAutoresizingMaskIntoConstraints = false
+        retry.addTarget(self, action: #selector(retryShopping), for: .touchUpInside)
+        view.addSubview(retry)
+        NSLayoutConstraint.activate([
+            retry.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            retry.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            retry.heightAnchor.constraint(greaterThanOrEqualToConstant: 52),
+            retry.widthAnchor.constraint(equalTo: view.safeAreaLayoutGuide.widthAnchor, multiplier: 0.9)
+        ])
         NSLayoutConstraint.activate([
             browser.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             browser.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
@@ -253,12 +337,10 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             } else if nativeHandoffFixture {
                 browser.loadHTMLString("<html><body>synthetic account</body></html>", baseURL: URL(string: "https://shopkinto.com/__native_handoff_fixture"))
             } else {
-                guard let home = URL(string: "https://shopkinto.com/") else { return }
-                browser.load(URLRequest(url: home))
+                startLocalShopping()
             }
 #else
-            guard let home = URL(string: "https://shopkinto.com/") else { return }
-            browser.load(URLRequest(url: home))
+            startLocalShopping()
 #endif
         case .invoiceFixture:
 #if !KINTO_DISTRIBUTION_CANDIDATE
@@ -357,6 +439,8 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
 
     private func openRetailer(_ url: URL) {
+#if !KINTO_DISTRIBUTION_CANDIDATE
+        guard nativeHandoffFixture else { return }
         guard presentedViewController == nil else { return }
         let retailer = BrowserController(mode: .retailer(url))
         retailer.onDraftReady = { [weak self, weak retailer] draft in
@@ -365,6 +449,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
         let panel = UINavigationController(rootViewController: retailer)
         present(panel, animated: true)
+#endif
     }
 
     private func installRetailerSupportButton() {
@@ -540,6 +625,10 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url ?? (action.targetFrame == nil ? URL(string: "about:blank") : nil) else { decisionHandler(.cancel); return }
+        if case .account = mode, ["global-stores.html","global-order-review.html"].contains(url.lastPathComponent.lowercased()) {
+            decisionHandler(.cancel)
+            return
+        }
 #if !KINTO_DISTRIBUTION_CANDIDATE
         if nativeHandoffFixture && url.path == "/dashboard.html" {
             let fragment = URLComponents(url: url, resolvingAgainstBaseURL: false)?.fragment ?? ""
