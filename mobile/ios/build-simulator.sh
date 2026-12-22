@@ -14,11 +14,9 @@ cp "$ROOT"/mobile/ios/Resources/fixture-*.html "$OUT/"
 cp "$ROOT/mobile/ios/Resources/invoice-mobile.css" "$OUT/"
 # Synthetic simulator checks reuse the same website scripts as the Android flow.
 cp "$ROOT/js/kinto-world-core-v1.js" "$ROOT/js/kinto-world-workspace-v1.js" "$OUT/"
-for arch in arm64 x86_64; do
+arch="$(uname -m)"
 xcrun swiftc -parse-as-library -sdk "$SDK" -target "${arch}-apple-ios15.0-simulator" \
   "$ROOT/mobile/ios/Sources/KintoURLPolicy.swift" "$ROOT/mobile/ios/Sources/WorldOrderHandoff.swift" "$ROOT/mobile/ios/Sources/PendingWorldOrder.swift" "$ROOT/mobile/ios/Sources/ProductReviewService.swift" "$ROOT/mobile/ios/Sources/InvoiceDocumentController.swift" "$ROOT/mobile/ios/Sources/IsolationTestController.swift" "$ROOT/mobile/ios/Sources/ReaderTestController.swift" "$ROOT/mobile/ios/Sources/KintoPreview.swift" \
-  -o "$OUT.$arch"
-done
-xcrun lipo -create "$OUT.arm64" "$OUT.x86_64" -output "$OUT/KintoPreview"
+  -o "$OUT/KintoPreview"
 codesign --force --sign - "$OUT"
 echo "$OUT"
