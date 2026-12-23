@@ -62,6 +62,8 @@ final class KintoAppDelegate: UIResponder, UIApplicationDelegate, UNUserNotifica
         application.shortcutItems = [
             UIApplicationShortcutItem(type: "local", localizedTitle: "المتاجر المحلية", localizedSubtitle: nil,
                                       icon: UIApplicationShortcutIcon(systemImageName: "bag"), userInfo: nil),
+            UIApplicationShortcutItem(type: "notices", localizedTitle: "الإشعارات", localizedSubtitle: nil,
+                                      icon: UIApplicationShortcutIcon(systemImageName: "bell"), userInfo: nil),
             UIApplicationShortcutItem(type: "orders", localizedTitle: "متابعة طلباتي", localizedSubtitle: nil,
                                       icon: UIApplicationShortcutIcon(systemImageName: "shippingbox"), userInfo: nil)
         ]
@@ -71,7 +73,7 @@ final class KintoAppDelegate: UIResponder, UIApplicationDelegate, UNUserNotifica
     private func routeShortcut(_ item: UIApplicationShortcutItem) -> Bool {
         guard let nav = window?.rootViewController as? UINavigationController,
               let controller = nav.viewControllers.first as? BrowserController,
-              let path = ["local":"local-stores.html","orders":"dashboard.html?tab=activeOrders"][item.type],
+              let path = ["notices":"dashboard.html?tab=notifications","local":"local-stores.html","orders":"dashboard.html?tab=activeOrders"][item.type],
               let url = URL(string: "https://shopkinto.com/" + path) else { return false }
         return controller.openShortcut(url)
     }
@@ -397,7 +399,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
 #if targetEnvironment(simulator)
             deviceNotice("نسخة المحاكي لا تتصل بخادم إشعارات Apple. استخدم اختبار التنبيه المحلي.")
 #else
-            enablePush()
+            choosePush()
 #endif
             return
         }
@@ -481,7 +483,31 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             }
         }
     }
-    private func enablePush() {
+    private var offersAllowed = false
+    private func choosePush() {
+        let sheet = UIAlertController(title: "إشعارات الآيفون", message: "الإشعارات اختيارية. تشمل العروض رسائل الإدارة الترويجية وتخفيضات المنتجات وجديد المتاجر التي تتابعها. يمكنك تغيير اختيارك هنا في أي وقت.", preferredStyle: .alert)
+        sheet.addAction(UIAlertAction(title: "الطلبات والتقييمات فقط", style: .default) { [weak self] _ in self?.enablePush(false) })
+        sheet.addAction(UIAlertAction(title: "أوافق على الكل بما فيه العروض", style: .default) { [weak self] _ in self?.enablePush(true) })
+        sheet.addAction(UIAlertAction(title: "إيقاف تنبيهات الحساب على كل الأجهزة", style: .destructive) { [weak self] _ in
+            guard let self = self else { return }
+            self.registrationID = nil
+            self.browser.callAsyncJavaScript("""
+            const token=window.KintoCustomerSessionV150?.read()?.token;
+            if(!token || (typeof staffCustomerReadOnlyV151 !== 'undefined' && staffCustomerReadOnlyV151))return false;
+            const client=await window.ensureCustomerPortalSupabase();
+            if(token!==window.KintoCustomerSessionV150?.read()?.token)return false;
+            const r=await client.rpc('kinto_stop_ios_v2',{p_session_token:token});
+            return !r.error && r.data===true;
+            """, arguments:[:], in:nil, in:.page) { [weak self] result in
+                let stopped = (try? result.get()) as? Bool == true
+                self?.deviceNotice(stopped ? "تم إيقاف إشعارات الحساب على كل الأجهزة." : "لم يتأكد الإيقاف. تحقق من الاتصال أو أوقف التنبيهات من الإعدادات.",settings:!stopped)
+            }
+        })
+        sheet.addAction(UIAlertAction(title: "إلغاء", style: .cancel))
+        present(sheet, animated:true)
+    }
+    private func enablePush(_ offers: Bool) {
+        offersAllowed = offers
         let request = UUID()
         registrationID = request
         browser.evaluateJavaScript("""
@@ -489,10 +515,10 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
           const token = window.KintoCustomerSessionV150?.read()?.token;
           if (!token || typeof window.ensureCustomerPortalSupabase !== 'function' ||
               (typeof staffCustomerReadOnlyV151 !== 'undefined' && staffCustomerReadOnlyV151)) return false;
-          window.kintoBindDevice = async (device,environment) => {
+          window.kintoBindDevice = async (device,environment,offers) => {
             const client = await window.ensureCustomerPortalSupabase();
             if (token !== window.KintoCustomerSessionV150?.read()?.token) return false;
-            const result = await client.rpc('kinto_register_ios_v1',{p_session_token:token,p_device:device,p_environment:environment});
+            const result = await client.rpc('kinto_register_ios_v2',{p_session_token:token,p_device:device,p_environment:environment,p_offers:offers});
             return !result.error && result.data === true;
           };
           return true;
@@ -519,9 +545,9 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
 #else
         let environment = "production"
 #endif
-        browser.callAsyncJavaScript("return await window.kintoBindDevice(device,env)", arguments: ["device":token,"env":environment], in: nil, in: .page) { [weak self] result in
+        browser.callAsyncJavaScript("return await window.kintoBindDevice(device,env,offers)", arguments: ["device":token,"env":environment,"offers":offersAllowed], in: nil, in: .page) { [weak self] result in
             let ok = (try? result.get()) as? Bool
-            self?.deviceNotice(ok == true ? "تم تسجيل الجهاز لتبليغات الإدارة والطلبات والتخفيضات وجديد المتاجر التي تتابعها." : "تعذّر ربط التنبيهات بحسابك. حاول لاحقاً.")
+            self?.deviceNotice(ok == true ? "تم حفظ اختيار إشعارات هذا الجهاز." : "تعذّر ربط التنبيهات بحسابك. حاول لاحقاً.")
         }
     }
     private let supportWorld = WKContentWorld.world(name: "KINTO.SupportGesture")
@@ -542,7 +568,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
 #endif
             config.preferences.javaScriptCanOpenWindowsAutomatically = true
             if case .account = mode {
-                let deviceScript = """
+                var deviceScript = """
                 (() => {
                   if (location.origin !== 'https://shopkinto.com') return;
                   const directory = window===top && ['/','/index.html','/local-stores.html'].includes(location.pathname);
@@ -571,8 +597,8 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                     }
                     if(store) append(byId('mwGlobalStoreSearchBtn'),'iosStoreScan','مسح');
                     if(vendor) append(byId('productBarcode'),'iosProductScan','مسح الباركود');
-                    if(customer) append(byId('notifications')?.querySelector('.panel-head,h2'),'iosNotify','تفعيل إشعارات كينتو على الآيفون');
-                    if(customer) append(byId('iosNotify'),'iosLocalTest','تجربة تنبيه محلي بعد ٣ ثوانٍ');
+                    if(customer) append(byId('notifications')?.querySelector('.panel-head,h2'),'iosNotify','إدارة إشعارات الآيفون');
+                    if(customer && window.__kintoLocalTesting) append(byId('iosNotify'),'iosLocalTest','تجربة تنبيه محلي بعد ٣ ثوانٍ');
                   };
                   if(!directory && !store && !vendor && !customer) return;
                   paint();
@@ -609,6 +635,9 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                   };
                 })();
                 """
+#if targetEnvironment(simulator)
+                deviceScript = "window.__kintoLocalTesting=true;" + deviceScript
+#endif
                 config.userContentController.add(self, contentWorld: deviceWorld, name: "kintoDevice")
                 config.userContentController.addUserScript(WKUserScript(source: deviceScript,
                     injectionTime: .atDocumentStart, forMainFrameOnly: false, in: deviceWorld))
