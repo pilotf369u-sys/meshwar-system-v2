@@ -417,6 +417,8 @@
         image.src = url;
       });
       let width = Number(source.width || source.naturalWidth), height = Number(source.height || source.naturalHeight);
+      const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
       const ratio = Math.min(1, COMPRESSED_MAX_DIMENSION / Math.max(width, height));
       width = Math.max(1, Math.round(width * ratio)); height = Math.max(1, Math.round(height * ratio));
       const canvas = document.createElement('canvas'), encode = (type, quality) => new Promise(resolve => canvas.toBlob(resolve, type, quality));
@@ -425,12 +427,14 @@
         canvas.width = width; canvas.height = height;
         canvas.getContext('2d', { alpha: false }).drawImage(source, 0, 0, width, height);
         blob = await encode('image/webp', quality) || await encode('image/jpeg', quality);
+        if (apple && blob?.type === 'image/png') blob = await encode('image/jpeg', quality);
         if (blob && blob.size <= COMPRESSED_TARGET_BYTES) break;
         if (quality > .44) quality -= .07;
         else if (Math.max(width, height) > 240) { width = Math.max(1, Math.round(width * .88)); height = Math.max(1, Math.round(height * .88)); }
       }
       if (!blob) throw new Error('تعذر ضغط الصورة.');
       if (blob.size > COMPRESSED_MAX_BYTES) throw new Error('تعذر تجهيز الصورة بالحجم الآمن. جرّب صورة أخرى.');
+      if (apple && blob.type === 'image/jpeg') return new File([blob], 'review.jpg', {type:'image/jpeg', lastModified:Date.now()});
       return new File([blob], `${String(file.name || 'review').replace(/\.[^.]+$/, '')}.webp`, { type: blob.type || 'image/webp', lastModified: Date.now() });
     } finally { if (source && typeof source.close === 'function') source.close(); }
   }

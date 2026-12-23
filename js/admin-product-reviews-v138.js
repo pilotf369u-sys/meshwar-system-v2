@@ -24,6 +24,46 @@
       </div><div id="adminReviewMessage" class="mini"></div><div id="adminReviewGrid" class="admin-review-grid"></div>
       <div id="adminReviewPager" class="pagination-bar"></div>`;
     document.querySelector('.main-content')?.appendChild(section);
+    const panel = document.createElement('div');
+    panel.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0';
+    panel.innerHTML='<label for="reviewReportID">رقم التقييم الوارد بالبلاغ</label><input id="reviewReportID" dir="ltr" autocomplete="off" placeholder="UUID" style="flex:1;min-width:130px;min-height:44px"><button type="button" class="btn-blue" style="min-height:44px" id="reviewLookup">فحص البلاغ</button><div role="status" style="width:100%;overflow-wrap:anywhere"></div>';
+    section.querySelector('.admin-review-toolbar').before(panel);
+    const field=panel.querySelector('input'),lookup=panel.querySelector('button'),status=panel.querySelector('[role=status]');
+    const session=()=>window.KintoAdminSessionV147?.read()?.token;
+    let working=false;
+    async function reviewAccess(id){
+      if(working||state.busy)return;
+      if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)){status.textContent='أدخل رقم تقييم صحيحاً من رسالة البلاغ.';return}
+      const token=session();
+      if(!token){alert('سجّل الدخول كمسؤول أولاً.');return}
+      working=lookup.disabled=field.disabled=true;
+      status.textContent='جاري التحقق…';
+      try{
+        const sb=await ensureCustomerSupabase();
+        async function call(action){
+          if(session()!==token)throw Error();
+          const {data,error}=await sb.rpc('kinto_review_access_v1',{p_session_token:token,p_review_id:id,p_action:action});
+          if(error||session()!==token||data?.id!==id.toLowerCase()||typeof data.blocked!=='boolean')throw Error();
+          return data;
+        }
+        const current=await call('check');
+        const question=current.blocked?'رفع حظر التقييمات عن الكاتب؟ تبقى التقييمات المخفية مخفية.':'حظر الكاتب من التقييمات وإخفاء جميع تقييماته المنشورة والمعلقة؟ لن تتأثر مشترياته.';
+        status.textContent=current.blocked?'الكاتب محظور من التقييمات.':'الكاتب غير محظور.';
+        if(!confirm(question+'\n'+id+'\n'+(current.comment||'تقييم بلا نص')))return;
+        const result=await call(current.blocked?'unblock':'block');
+        if(result.blocked===current.blocked)throw Error();
+        status.textContent=result.blocked?'تم حظر الكاتب من التقييمات.':'تم رفع حظر التقييمات.';
+        await load();
+      }catch{status.textContent='تعذّر التحقق. راجع رقم التقييم وجلسة الإدارة ثم افحص الحالة مجدداً.'}
+      finally{working=lookup.disabled=field.disabled=false}
+    }
+    lookup.onclick=()=>reviewAccess(field.value.trim());
+    section.addEventListener('click',e=>{
+      const button=e.target.closest('[data-review-access]');
+      if(!button||working)return;
+      field.value=button.closest('[data-id]').dataset.id;
+      reviewAccess(field.value);
+    });
     const lightbox=document.createElement('div');lightbox.id='adminReviewLightbox';lightbox.className='modal-overlay';lightbox.innerHTML='<div class="modal-content" style="max-width:900px"><button type="button" data-close-review-lightbox class="btn-dark">إغلاق ×</button><img alt="صورة التقييم بالحجم الكامل" style="display:block;max-width:100%;max-height:75vh;margin:12px auto;border-radius:12px"></div>';document.body.appendChild(lightbox);lightbox.addEventListener('click',e=>{if(e.target===lightbox||e.target.closest('[data-close-review-lightbox]'))lightbox.style.display='none'});
     document.getElementById('adminReviewStatus').addEventListener('change', event => { state.status = event.target.value; state.page = 1; load(); });
     document.getElementById('adminReviewRefresh').addEventListener('click', load);
@@ -53,10 +93,11 @@
   function render() {
     const grid = document.getElementById('adminReviewGrid');
     document.getElementById('adminReviewCount').textContent = `${state.total} تقييم`;
-    grid.innerHTML = state.items.map(item => `<article class="admin-review-card" data-id="${escReview(item.id)}">
+    grid.innerHTML = state.items.map(item => `<article class="admin-review-card" data-id="${escReview(item.id)}"><div dir="rtl">رقم التقييم للبلاغات <code dir="ltr" style="overflow-wrap:anywhere;user-select:all">${escReview(item.id)}</code></div>
       <div class="admin-review-head">${item.product_image ? `<img src="${escReview(item.product_image)}" alt="">` : ''}<div><b>${escReview(item.product_name)}</b><small>المتجر: ${escReview(item.store_name||'غير محدد')}</small><small>${escReview(item.customer_name)} · ${new Date(item.created_at).toLocaleDateString('ar')}</small></div><strong>${'★'.repeat(Number(item.rating)||0)}</strong></div>
       <p>${escReview(item.comment || 'لا يوجد تعليق')}</p><div class="admin-review-images">${(item.images||[]).map(image=>`<span data-review-image="${escReview(image.id)}">جاري تحميل الصورة…</span>`).join('')}</div><select class="admin-review-reason"><option value="">اختر سبب الرفض الجاهز</option><option>المحتوى لا يتعلق بتجربة استخدام المنتج.</option><option>المحتوى يتضمن ألفاظاً أو مادة غير ملائمة للنشر.</option><option>المحتوى يتضمن بيانات شخصية أو مادة دعائية.</option><option>المحتوى مكرر أو مصنف كمحتوى مشبوه.</option><option>المحتوى لا يستوفي إرشادات تقييمات KINTO.</option></select><textarea class="admin-review-note" maxlength="1000" placeholder="ملاحظة إضافية (اختيارية)">${escReview(item.moderation_note || '')}</textarea>
       <div class="admin-review-actions"><button class="btn-green" data-decision="published">موافقة ونشر</button><button class="btn-red" data-decision="rejected">رفض</button><button class="btn-dark" data-decision="hidden">إخفاء</button></div>
+      <button type="button" class="btn-dark" data-review-access style="min-height:44px">فحص حظر الكاتب أو تغييره</button>
     </article>`).join('') || '<div class="mini">لا توجد تقييمات في هذا القسم.</div>';
     const pages=Math.max(1,Math.ceil(state.total/state.size)),pager=document.getElementById('adminReviewPager');
     pager.innerHTML=`<button data-review-page="${state.page-1}" ${state.page===1?'disabled':''}>السابق</button><span>صفحة ${state.page} من ${pages} · ${state.total} تقييم</span><button data-review-page="${state.page+1}" ${state.page===pages?'disabled':''}>التالي</button>`;
