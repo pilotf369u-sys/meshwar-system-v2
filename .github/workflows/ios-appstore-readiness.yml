@@ -1,7 +1,7 @@
 name: iOS App Store SDK readiness
 on:
   push:
-    branches: [app/ios-kinto-rc2]
+    branches: [app/ios-kinto-rc3]
     paths: [.github/workflows/ios-appstore-readiness.yml, mobile/ios/**]
   workflow_dispatch:
     inputs:
@@ -73,7 +73,7 @@ jobs:
           /usr/bin/ditto -c -k --keepParent KintoPreview.app Kinto-iOS-Simulator.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: kinto-ios-rc1-simulator
+          name: kinto-ios-rc3-simulator
           path: ${{ runner.temp }}/Kinto-iOS-Simulator.zip
           if-no-files-found: error
           retention-days: 14

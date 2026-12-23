@@ -1,9 +1,33 @@
+import AVFoundation
+import UserNotifications
 import UIKit
 import WebKit
 
 // The first release focuses on local shopping. External ordering remains out of scope.
 @main
-final class KintoAppDelegate: UIResponder, UIApplicationDelegate {
+final class KintoAppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    private var account: BrowserController? {
+        (window?.rootViewController as? UINavigationController)?.viewControllers.first as? BrowserController
+    }
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        account?.pushResult(deviceToken.map { String(format: "%02x", $0) }.joined())
+    }
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        account?.pushResult(nil)
+    }
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner,.sound])
+    }
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        DispatchQueue.main.async {
+            if let url = URL(string:"https://shopkinto.com/dashboard.html?tab=activeOrders") {
+                _ = self.account?.openShortcut(url)
+            }
+            completionHandler()
+        }
+    }
     var window: UIWindow?
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
@@ -25,6 +49,8 @@ final class KintoAppDelegate: UIResponder, UIApplicationDelegate {
         accountNavigation.setNavigationBarHidden(true, animated: false)
         window.rootViewController = accountNavigation
 #endif
+        self.window = window
+        UNUserNotificationCenter.current().delegate = self
         window.makeKeyAndVisible()
         if let shortcut = options?[.shortcutItem] as? UIApplicationShortcutItem {
             _ = routeShortcut(shortcut)
@@ -36,7 +62,6 @@ final class KintoAppDelegate: UIResponder, UIApplicationDelegate {
             UIApplicationShortcutItem(type: "orders", localizedTitle: "متابعة طلباتي", localizedSubtitle: nil,
                                       icon: UIApplicationShortcutIcon(systemImageName: "shippingbox"), userInfo: nil)
         ]
-        self.window = window
         return true
     }
 
@@ -182,7 +207,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             if ProcessInfo.processInfo.arguments.contains("--deletion-fixture") {
                 // Offline fixture: no real customer session, backend call or deletion.
                 let html = """
-                <html><body><a id="outside" href="global-stores.html">global</a><a id="inside" href="local-stores.html">local</a><div class="dashboard-header"></div>
+                <html><body><a id="outside" href="global-stores.html">global</a><a id="inside" href="local-stores.html">local</a><div class="dashboard-header"></div><section id="notifications"><h2></h2></section>
                 <div id="kintoReviewsList"><article class="kinto-review-item"><button data-helpful-review="12345678-1234-1234-1234-123456789abc"></button></article></div><script>
                 window.__deletionCalls = [];
                 window.KintoCustomerSessionV150 = { read: () => ({token: 'synthetic-token'}) };
@@ -247,6 +272,89 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private var preparedDraft: WorldOrderHandoff.Draft?
     private var supportTapAt: TimeInterval = 0
     private var supportTapPage: String?
+    private let deviceWorld = WKContentWorld.world(name: "KINTO.Device")
+    private var registrationID: UUID?
+    private func deviceNotice(_ text: String, settings: Bool = false) {
+        guard presentedViewController == nil else { return }
+        let alert = UIAlertController(title: "KINTO", message: text, preferredStyle: .alert)
+        if settings {
+            alert.addAction(UIAlertAction(title: "الإعدادات", style: .default) { _ in
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            })
+        }
+        alert.addAction(UIAlertAction(title: "حسناً", style: .cancel))
+        present(alert, animated: true)
+    }
+    private func deviceAction(_ message: WKScriptMessage) {
+        let frame = message.frameInfo
+        let origin = frame.securityOrigin
+        guard case .account = mode, message.webView === browser, message.world == deviceWorld,
+              origin.protocol == "https", origin.host == "shopkinto.com", [0,443].contains(origin.port),
+              let current = browser.url, KintoURLPolicy.classify(current.absoluteString) == .account,
+              let action = message.body as? String, presentedViewController == nil else { return }
+        if action == "push", frame.isMainFrame, current.path == "/dashboard.html" {
+            enablePush()
+            return
+        }
+        guard action == "scan", ["/store.html","/vendor-dashboard.html","/vendor-dashboard-v2.html"].contains(current.path) else { return }
+        AVCaptureDevice.requestAccess(for: .video) { [weak self] allowed in
+            DispatchQueue.main.async {
+                guard let self = self, self.browser.url == current, self.presentedViewController == nil else { return }
+                guard allowed else { self.deviceNotice("اسمح باستخدام الكاميرا أو أدخل الباركود يدوياً.", settings: true); return }
+                let camera = BarcodeCamera()
+                camera.modalPresentationStyle = .fullScreen
+                camera.deliver = { [weak self] code in
+                    guard let self = self, self.browser.url == current else { return }
+                    self.browser.callAsyncJavaScript("window.kintoReceiveCode(value)", arguments: ["value":code],
+                        in: frame, in: self.deviceWorld, completionHandler: nil)
+                }
+                self.present(camera, animated: true)
+            }
+        }
+    }
+    private func enablePush() {
+        let request = UUID()
+        registrationID = request
+        browser.evaluateJavaScript("""
+        (() => {
+          const token = window.KintoCustomerSessionV150?.read()?.token;
+          if (!token || typeof window.ensureCustomerPortalSupabase !== 'function' ||
+              (typeof staffCustomerReadOnlyV151 !== 'undefined' && staffCustomerReadOnlyV151)) return false;
+          window.kintoBindDevice = async (device,environment) => {
+            const client = await window.ensureCustomerPortalSupabase();
+            if (token !== window.KintoCustomerSessionV150?.read()?.token) return false;
+            const result = await client.rpc('kinto_register_ios_v1',{p_session_token:token,p_device:device,p_environment:environment});
+            return !result.error && result.data === true;
+          };
+          return true;
+        })()
+        """) { [weak self] ok, _ in
+            guard let self = self, self.registrationID == request else { return }
+            guard ok as? Bool == true else { self.registrationID = nil; self.deviceNotice("سجّل الدخول بحساب العميل أولاً."); return }
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert,.sound,.badge]) { allowed, _ in
+                DispatchQueue.main.async {
+                    guard self.registrationID == request else { return }
+                    guard allowed else { self.registrationID = nil; self.deviceNotice("التنبيهات غير مفعّلة.", settings: true); return }
+                    UIApplication.shared.registerForRemoteNotifications()
+                }
+            }
+        }
+    }
+    func pushResult(_ token: String?) {
+        guard registrationID != nil else { return }
+        registrationID = nil
+        guard let url = browser.url, url.path == "/dashboard.html", KintoURLPolicy.classify(url.absoluteString) == .account else { return }
+        guard let token = token else { deviceNotice("تعذّر تسجيل الجهاز لدى Apple. حاول لاحقاً."); return }
+#if KINTO_APNS_SANDBOX
+        let environment = "sandbox"
+#else
+        let environment = "production"
+#endif
+        browser.callAsyncJavaScript("return await window.kintoBindDevice(device,env)", arguments: ["device":token,"env":environment], in: nil, in: .page) { [weak self] result in
+            let ok = (try? result.get()) as? Bool
+            self?.deviceNotice(ok == true ? "تم تسجيل الجهاز لتنبيهات الطلبات." : "تعذّر ربط التنبيهات بحسابك. حاول لاحقاً.")
+        }
+    }
     private let supportWorld = WKContentWorld.world(name: "KINTO.SupportGesture")
     private var onDraftReady: ((WorldOrderHandoff.Draft) -> Void)?
     init(mode: Mode) { self.mode = mode; super.init(nibName: nil, bundle: nil) }
@@ -265,6 +373,59 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
 #endif
             config.preferences.javaScriptCanOpenWindowsAutomatically = true
             if case .account = mode {
+                let deviceScript = """
+                (() => {
+                  if (location.origin !== 'https://shopkinto.com') return;
+                  const store = location.pathname === '/store.html';
+                  const vendor = ['/vendor-dashboard.html','/vendor-dashboard-v2.html'].includes(location.pathname);
+                  const customer = location.pathname === '/dashboard.html' && window === top &&
+                    ![...new URLSearchParams(location.search).keys()].some(x => /^(viewedby|customerid)$/i.test(x));
+                  const post = x => window.webkit.messageHandlers.kintoDevice.postMessage(x);
+                  const byId = id => document.getElementById(id);
+                  function append(input,id,title) {
+                    if (!input || byId(id)) return;
+                    const b = document.createElement('button');
+                    b.id=id; b.type='button'; b.textContent=title;
+                    b.style.cssText='min-height:44px;padding:7px 10px;border:1px solid #bca254;border-radius:12px;background:#073e33;color:white;font:inherit';
+                    input.after(b);
+                  }
+                  const paint=()=>{
+                    if(store) append(byId('mwGlobalStoreSearchBtn'),'iosStoreScan','مسح');
+                    if(vendor) append(byId('productBarcode'),'iosProductScan','مسح الباركود');
+                    if(customer) append(byId('notifications')?.querySelector('h2'),'iosNotify','تفعيل تنبيهات الطلبات على الآيفون');
+                  };
+                  if(!store && !vendor && !customer) return;
+                  paint();
+                  new MutationObserver(list=>{if(list.some(c=>c.addedNodes.length))paint()}).observe(document,{subtree:true,childList:true});
+                  const ids=store?{iosStoreScan:'mwGlobalStoreSearchInput'}:
+                    vendor?{vendorProductCameraBtn:'vendorSmartProductSearch',vendorOrderCameraBtn:'vendorOrderSmartSearch',iosProductScan:'productBarcode'}:{};
+                  let pending;
+                  document.addEventListener('click',e=>{
+                    if(!e.isTrusted)return;
+                    const b=e.target.closest?.('button');
+                    if(!b)return;
+                    if(customer && b.id==='iosNotify'){post('push');return}
+                    if(!Object.prototype.hasOwnProperty.call(ids,b.id))return;
+                    const input=byId(ids[b.id]);
+                    if(!input)return;
+                    e.preventDefault(); e.stopImmediatePropagation();
+                    pending=input;
+                    post('scan');
+                  },true);
+                  window.kintoReceiveCode=code=>{
+                    const input=pending; pending=null;
+                    if(!input?.isConnected || typeof code!=='string' || !code || code.length>128)return;
+                    input.value=code;
+                    input.dispatchEvent(new Event('input',{bubbles:true}));
+                    input.dispatchEvent(new Event('change',{bubbles:true}));
+                    if(store)byId('mwGlobalStoreSearchBtn')?.click();
+                    else if(input.id!=='productBarcode')input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+                  };
+                })();
+                """
+                config.userContentController.add(self, contentWorld: deviceWorld, name: "kintoDevice")
+                config.userContentController.addUserScript(WKUserScript(source: deviceScript,
+                    injectionTime: .atDocumentStart, forMainFrameOnly: false, in: deviceWorld))
                 let script = """
                 (() => {
                   if (location.origin !== 'https://shopkinto.com') return;
@@ -460,6 +621,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "kintoDevice" { deviceAction(message); return }
         guard case .account = mode, message.name == "kintoSupportTap",
               message.webView === browser, message.frameInfo.isMainFrame,
               message.world == supportWorld, let action = message.body as? String,
@@ -920,7 +1082,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 (() => {
                   const status = document.querySelector('[data-kinto-delete-account] [role=status]');
                   const call = window.__deletionCalls && window.__deletionCalls[0];
-                  return Boolean(document.querySelectorAll('[data-kinto-report]').length === 1 && getComputedStyle(document.querySelector('#outside')).display === 'none' &&
+                  return Boolean(document.getElementById('iosNotify') && document.querySelectorAll('[data-kinto-report]').length === 1 && getComputedStyle(document.querySelector('#outside')).display === 'none' &&
                     getComputedStyle(document.querySelector('#inside')).display !== 'none' &&
                     status && status.textContent.includes('لم يُحذف الحساب بعد') &&
                     window.__deletionCalls.length === 1 &&
@@ -999,4 +1161,72 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         try? (ok ? "PASS" : "FAIL: popup content").write(to: directory.appendingPathComponent("invoice-result.txt"), atomically: true, encoding: .utf8)
     }#endif
 
+}
+
+final class BarcodeCamera: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
+    let session = AVCaptureSession()
+    let queue = DispatchQueue(label: "com.shopkinto.camera")
+    var preview: AVCaptureVideoPreviewLayer?
+    var deliver: ((String) -> Void)?
+    private var done = false
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+        let cancel = UIButton(type: .system)
+        cancel.setTitle("إغلاق الماسح", for: .normal)
+        cancel.backgroundColor = .systemBackground
+        cancel.layer.cornerRadius = 12
+        cancel.addTarget(self, action: #selector(closeCamera), for: .touchUpInside)
+        let hint = UILabel()
+        hint.text = "وجّه الكاميرا نحو باركود واحد"
+        hint.backgroundColor = UIColor.black.withAlphaComponent(0.7)
+        hint.textColor = .white
+        for control in [cancel as UIView, hint as UIView] {
+            control.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(control)
+            control.centerXAnchor.constraint(equalTo: view.centerXAnchor).isActive = true
+        }
+        NSLayoutConstraint.activate([
+            cancel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -24),
+            cancel.widthAnchor.constraint(equalToConstant: 170), cancel.heightAnchor.constraint(equalToConstant: 52),
+            hint.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 30)])
+        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
+              let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) else { hint.text = "الكاميرا غير متاحة، أدخل الرقم يدوياً"; return }
+        session.addInput(input)
+        let output = AVCaptureMetadataOutput()
+        guard session.canAddOutput(output) else { hint.text = "الماسح غير متاح"; return }
+        session.addOutput(output)
+        output.setMetadataObjectsDelegate(self, queue: .main)
+        let formats: [AVMetadataObject.ObjectType] = [.ean8,.ean13,.upce,.code128,.code39,.code93,.itf14,.interleaved2of5,.qr,.dataMatrix]
+        output.metadataObjectTypes = formats.filter { output.availableMetadataObjectTypes.contains($0) }
+        let layer = AVCaptureVideoPreviewLayer(session: session)
+        layer.videoGravity = .resizeAspectFill
+        view.layer.insertSublayer(layer, at: 0)
+        preview = layer
+    }
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        preview?.frame = view.bounds
+        if let orientation = view.window?.windowScene?.interfaceOrientation,
+           let rotation = AVCaptureVideoOrientation(rawValue: orientation.rawValue),
+           preview?.connection?.isVideoOrientationSupported == true { preview?.connection?.videoOrientation = rotation }
+    }
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if preview != nil { queue.async { [session] in session.startRunning() } }
+    }
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        queue.async { [session] in session.stopRunning() }
+    }
+    @objc func closeCamera() { done = true; dismiss(animated: true) }
+    func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject], from connection: AVCaptureConnection) {
+        guard !done, objects.count == 1,
+              let value = (objects.first as? AVMetadataMachineReadableCodeObject)?.stringValue,
+              value.range(of: "^[A-Za-z0-9._/+ -]{1,128}$", options: .regularExpression) != nil else { return }
+        done = true
+        let callback = deliver
+        dismiss(animated: true) { callback?(value) }
+    }
 }
