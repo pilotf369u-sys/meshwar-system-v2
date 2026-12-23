@@ -7,7 +7,7 @@
 <key>CFBundleName</key><string>KINTO</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>1.0.0</string>
-<key>CFBundleVersion</key><string>4</string>
+<key>CFBundleVersion</key><string>5</string>
 <key>LSRequiresIPhoneOS</key><true/>
 <key>MinimumOSVersion</key><string>15.0</string>
 <key>NSCameraUsageDescription</key><string>لمسح باركود المنتجات والطلبات والتقاط صور التقييمات والمنتجات والدعم.</string>

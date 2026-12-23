@@ -1,3 +1,4 @@
+import Vision
 import AVFoundation
 import UserNotifications
 import UIKit
@@ -172,7 +173,7 @@ final class RetailerSupportButton: UIButton {
     }
 }
 
-final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
     enum Mode { case account, retailer(URL), invoiceFixture }
     private let mode: Mode
     private var browser: WKWebView!
@@ -287,6 +288,102 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         alert.addAction(UIAlertAction(title: "حسناً", style: .cancel))
         present(alert, animated: true)
     }
+    private var photoCallback: ((UIImage) -> Void)?
+    private func pickImage(camera: Bool, callback: @escaping (UIImage) -> Void) {
+        guard presentedViewController == nil else { return }
+        let picker = UIImagePickerController()
+        picker.delegate = self
+        picker.modalPresentationStyle = .fullScreen
+        picker.sourceType = camera ? .camera : .photoLibrary
+        if camera && UIImagePickerController.isCameraDeviceAvailable(.rear) { picker.cameraDevice = .rear }
+        if !camera && traitCollection.userInterfaceIdiom == .pad {
+            picker.modalPresentationStyle = .popover
+            picker.popoverPresentationController?.sourceView = view
+            picker.popoverPresentationController?.sourceRect = CGRect(x:view.bounds.midX,y:view.bounds.midY,width:1,height:1)
+        }
+        photoCallback = callback
+        present(picker, animated: true)
+    }
+    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+        photoCallback = nil
+        picker.dismiss(animated: true)
+    }
+    func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey:Any]) {
+        let callback = photoCallback
+        photoCallback = nil
+        picker.dismiss(animated: true) {
+            if let image = info[.originalImage] as? UIImage { callback?(image) }
+        }
+    }
+    private func normalizedPhoto(_ image: UIImage, limit: CGFloat) -> UIImage {
+        let scale = min(1, limit / max(image.size.width,image.size.height))
+        let size = CGSize(width: max(1,image.size.width*scale), height: max(1,image.size.height*scale))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: size,format: format).image { _ in
+            image.draw(in: CGRect(origin:.zero,size:size))
+        }
+    }
+    private func reviewPhoto(_ current: URL, camera: Bool) {
+        pickImage(camera: camera) { [weak self] image in
+            guard let self = self, self.browser.url == current else { return }
+            let photo = self.normalizedPhoto(image, limit:320)
+            guard let data = photo.jpegData(compressionQuality:0.82) else { return }
+            let attach = """
+            const field = document.querySelector('#productReviewModal.is-open #reviewCameraInput');
+            if(!field || field!==window.kintoPhotoTarget)return false;
+            delete window.kintoPhotoTarget;
+            const bytes=Uint8Array.from(atob(encoded),x=>x.charCodeAt(0));
+            const transfer=new DataTransfer();
+            transfer.items.add(new File([bytes],'review.jpg',{type:'image/jpeg'}));
+            field.files=transfer.files;
+            field.dispatchEvent(new Event('change',{bubbles:true}));
+            return true;
+            """
+            self.browser.callAsyncJavaScript(attach, arguments:["encoded":data.base64EncodedString()], in:nil, in:self.deviceWorld) { [weak self] result in
+                if (try? result.get()) as? Bool != true { self?.deviceNotice("تعذّر إرفاق الصورة. أعد فتح التقييم.") }
+            }
+        }
+    }
+    private func usePhotoInstead(_ reason: String, callback: @escaping () -> Void) {
+        let dialog = UIAlertController(title:"الكاميرا غير متاحة", message:reason, preferredStyle:.alert)
+        dialog.addAction(UIAlertAction(title:"اختيار صورة",style:.default) { _ in callback() })
+        dialog.addAction(UIAlertAction(title:"إلغاء",style:.cancel))
+        present(dialog,animated:true)
+    }
+    private func barcodeImage(_ deliver: @escaping (String) -> Void) {
+        pickImage(camera:false) { [weak self] image in
+            guard let self = self, let cg = self.normalizedPhoto(image,limit:2048).cgImage else { return }
+            DispatchQueue.global(qos:.userInitiated).async {
+                let request = VNDetectBarcodesRequest()
+                try? VNImageRequestHandler(cgImage:cg,options:[:]).perform([request])
+                let codes = Set((request.results ?? []).compactMap { $0.payloadStringValue }.filter {
+                    $0.range(of:"^[A-Za-z0-9._/+ -]{1,128}$",options:.regularExpression) != nil
+                })
+                DispatchQueue.main.async {
+                    if codes.count == 1, let code = codes.first { deliver(code) }
+                    else { self.deviceNotice("اختر صورة واضحة لباركود واحد أو أدخل الرقم يدوياً.") }
+                }
+            }
+        }
+    }
+    private func testAlert() {
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options:[.alert,.sound]) { [weak self] allowed,_ in
+            DispatchQueue.main.async {
+                guard allowed else { self?.deviceNotice("اسمح بالتنبيهات من إعدادات الجهاز.",settings:true); return }
+                let content = UNMutableNotificationContent()
+                content.title = "KINTO • اختبار محلي"
+                content.body = "هذا اختبار عرض فقط. لا يوجد طلب جديد."
+                content.userInfo = ["section":"orders"]
+                content.sound = .default
+                center.add(UNNotificationRequest(identifier:"kinto-local-test",content:content,trigger:UNTimeIntervalNotificationTrigger(timeInterval:3,repeats:false))) { error in
+                    if error != nil { DispatchQueue.main.async { self?.deviceNotice("تعذّر جدولة الاختبار.") } }
+                }
+            }
+        }
+    }
     private func deviceAction(_ message: WKScriptMessage) {
         let frame = message.frameInfo
         let origin = frame.securityOrigin
@@ -294,19 +391,20 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
               origin.protocol == "https", origin.host == "shopkinto.com", [0,443].contains(origin.port),
               let current = browser.url, KintoURLPolicy.classify(current.absoluteString) == .account,
               let action = message.body as? String, presentedViewController == nil else { return }
-        if action == "push", frame.isMainFrame, current.path == "/dashboard.html" {
+        let accountPage = frame.isMainFrame && current.path == "/dashboard.html"
+        if accountPage && action == "testAlert" { testAlert(); return }
+        if accountPage && action == "push" {
+#if targetEnvironment(simulator)
+            deviceNotice("نسخة المحاكي لا تتصل بخادم إشعارات Apple. استخدم اختبار التنبيه المحلي.")
+#else
             enablePush()
+#endif
             return
         }
+        let review = accountPage && action == "reviewPhoto"
         let directory = frame.isMainFrame && ["/","","/index.html","/local-stores.html"].contains(current.path)
-        guard action == "scan", directory || ["/store.html","/vendor-dashboard.html","/vendor-dashboard-v2.html"].contains(current.path) else { return }
-        AVCaptureDevice.requestAccess(for: .video) { [weak self] allowed in
-            DispatchQueue.main.async {
-                guard let self = self, self.browser.url == current, self.presentedViewController == nil else { return }
-                guard allowed else { self.deviceNotice("اسمح باستخدام الكاميرا أو أدخل الباركود يدوياً.", settings: true); return }
-                let camera = BarcodeCamera()
-                camera.modalPresentationStyle = .fullScreen
-                camera.deliver = { [weak self] code in
+        guard review || (action == "scan" && (directory || ["/store.html","/vendor-dashboard.html","/vendor-dashboard-v2.html"].contains(current.path))) else { return }
+        let deliver: (String) -> Void = { [weak self] code in
                     guard let self = self, self.browser.url == current else { return }
                     if directory {
                         let searchScript = """
@@ -363,6 +461,22 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                     self.browser.callAsyncJavaScript("window.kintoReceiveCode(value)", arguments: ["value":code],
                         in: frame, in: self.deviceWorld, completionHandler: nil)
                 }
+        guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+            usePhotoInstead(review ? "اختر صورة للمنتج من ألبوم الجهاز." : "اختر صورة فيها باركود واحد لقراءته من الألبوم.") { [weak self] in
+                guard let self = self, self.browser.url == current else { return }
+                if review { self.reviewPhoto(current,camera:false) }
+                else { self.barcodeImage(deliver) }
+            }
+            return
+        }
+        AVCaptureDevice.requestAccess(for:.video) { [weak self] allowed in
+            DispatchQueue.main.async {
+                guard let self = self, self.browser.url == current, self.presentedViewController == nil else { return }
+                guard allowed else { self.deviceNotice("اسمح باستخدام الكاميرا من إعدادات الجهاز.",settings:true); return }
+                if review { self.reviewPhoto(current,camera:true); return }
+                let camera = BarcodeCamera()
+                camera.modalPresentationStyle = .fullScreen
+                camera.deliver = deliver
                 self.present(camera, animated: true)
             }
         }
@@ -458,6 +572,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                     if(store) append(byId('mwGlobalStoreSearchBtn'),'iosStoreScan','مسح');
                     if(vendor) append(byId('productBarcode'),'iosProductScan','مسح الباركود');
                     if(customer) append(byId('notifications')?.querySelector('.panel-head,h2'),'iosNotify','تفعيل إشعارات كينتو على الآيفون');
+                    if(customer) append(byId('iosNotify'),'iosLocalTest','تجربة تنبيه محلي بعد ٣ ثوانٍ');
                   };
                   if(!directory && !store && !vendor && !customer) return;
                   paint();
@@ -469,6 +584,12 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                     if(!e.isTrusted)return;
                     const b=e.target.closest?.('button');
                     if(!b)return;
+                    if(customer && b.id==='reviewCameraBtn' && byId('reviewCameraInput')){
+                      e.preventDefault(); e.stopImmediatePropagation();
+                      window.kintoPhotoTarget=byId('reviewCameraInput');
+                      post('reviewPhoto'); return;
+                    }
+                    if(customer && b.id==='iosLocalTest'){post('testAlert');return}
                     if(customer && b.id==='iosNotify'){post('push');return}
                     if(!Object.prototype.hasOwnProperty.call(ids,b.id))return;
                     const input=byId(ids[b.id]);
@@ -1147,7 +1268,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 (() => {
                   const status = document.querySelector('[data-kinto-delete-account] [role=status]');
                   const call = window.__deletionCalls && window.__deletionCalls[0];
-                  return Boolean(document.getElementById('iosNotify') && document.querySelectorAll('[data-kinto-report]').length === 1 && getComputedStyle(document.querySelector('#outside')).display === 'none' &&
+                  return Boolean(document.getElementById('iosLocalTest') && document.getElementById('iosNotify') && document.querySelectorAll('[data-kinto-report]').length === 1 && getComputedStyle(document.querySelector('#outside')).display === 'none' &&
                     getComputedStyle(document.querySelector('#inside')).display !== 'none' &&
                     status && status.textContent.includes('لم يُحذف الحساب بعد') &&
                     window.__deletionCalls.length === 1 &&
