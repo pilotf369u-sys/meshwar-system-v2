@@ -22,7 +22,9 @@ final class KintoAppDelegate: UIResponder, UIApplicationDelegate, UNUserNotifica
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         DispatchQueue.main.async {
-            if let url = URL(string:"https://shopkinto.com/dashboard.html?tab=activeOrders") {
+            let requested = response.notification.request.content.userInfo["section"] as? String ?? ""
+            let section = ["admin","orders","prices","stores"].contains(requested) ? requested : "orders"
+            if let url = URL(string:"https://shopkinto.com/dashboard.html?tab=notifications&notice=" + section) {
                 _ = self.account?.openShortcut(url)
             }
             completionHandler()
@@ -296,7 +298,8 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             enablePush()
             return
         }
-        guard action == "scan", ["/store.html","/vendor-dashboard.html","/vendor-dashboard-v2.html"].contains(current.path) else { return }
+        let directory = frame.isMainFrame && ["/","","/index.html","/local-stores.html"].contains(current.path)
+        guard action == "scan", directory || ["/store.html","/vendor-dashboard.html","/vendor-dashboard-v2.html"].contains(current.path) else { return }
         AVCaptureDevice.requestAccess(for: .video) { [weak self] allowed in
             DispatchQueue.main.async {
                 guard let self = self, self.browser.url == current, self.presentedViewController == nil else { return }
@@ -305,6 +308,58 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 camera.modalPresentationStyle = .fullScreen
                 camera.deliver = { [weak self] code in
                     guard let self = self, self.browser.url == current else { return }
+                    if directory {
+                        let searchScript = """
+                        const input=document.getElementById('storeSearch') || document.getElementById('kintoV172LocalSearch');
+                        if(!input)return;
+                        document.getElementById('iosBarcodeResults')?.remove();
+                        const box=document.createElement('section');
+                        box.id='iosBarcodeResults';
+                        box.dir='rtl';
+                        box.style.cssText='background:#073e33;color:white;border-radius:12px;padding:12px;display:grid;gap:8px;grid-column:1/-1;width:100%;box-sizing:border-box';
+                        const close=document.createElement('button');
+                        close.textContent='إغلاق النتائج';close.type='button';close.onclick=()=>box.remove();
+                        close.style.cssText='color:white;background:transparent;border:1px solid #bfaa62;min-height:44px;border-radius:10px';
+                        const label=document.createElement('div');label.setAttribute('role','status');
+                        label.textContent='جاري البحث عن الباركود '+value;
+                        box.append(label,close);
+                        const host=input.closest('.kinto-v172-search-wrap') || input.closest('.hero-card') || input.parentElement;
+                        host.after(box);
+                        try {
+                         const sb=location.pathname==='/local-stores.html'?await window.ensureKintoSupabase():await window.ensureMainSupabase();
+                         const variants=[value];
+                         if(/^0[0-9]{12}$/.test(value))variants.push(value.slice(1));
+                         const ids=new Map();
+                         for(const barcode of variants){
+                           const result=await sb.from('local_products').select('id,product_name,store_id,stock_quantity,is_out_of_stock').eq('barcode',barcode).limit(100);
+                           if(result.error)throw result.error;
+                           for(const p of result.data||[])if(p.id&&p.store_id&&!ids.has(p.id))ids.set(p.id,p);
+                           if(ids.size)break;
+                         }
+                         const stores=new Map();
+                         const keys=[...new Set([...ids.values()].map(p=>p.store_id))];
+                         for(let i=0;i<keys.length;i+=20){
+                           const result=await sb.from('kinto_local_stores_public_v1').select('id,store_name').eq('status','active').in('id',keys.slice(i,i+20));
+                           if(result.error)throw result.error;
+                           for(const row of result.data||[])stores.set(row.id,row.store_name);
+                         }
+                         let n=0;
+                         for(const p of ids.values()){
+                           if(!stores.has(p.store_id))continue;
+                           const a=document.createElement('a');
+                           a.href='/store.html?'+new URLSearchParams({storeId:p.store_id,productId:p.id});
+                           a.textContent=stores.get(p.store_id)+' — '+p.product_name+(p.is_out_of_stock||p.stock_quantity===0?' · نفد المخزون':'');
+                           a.style.cssText='color:#ffdf83;padding:12px;text-decoration:underline;overflow-wrap:anywhere';
+                           box.insertBefore(a,close);n++;
+                         }
+                         label.textContent=n?'نتائج الباركود '+value:'ما لقينا منتج مطابق للباركود '+value;
+                        } catch {label.textContent='تعذّر البحث عن الباركود. تحقّق من الاتصال وحاول مجدداً.'}
+                        """
+                        self.browser.callAsyncJavaScript(searchScript, arguments: ["value":code], in: frame, in: .page) { [weak self] result in
+                            if case .failure = result { self?.deviceNotice("تعذّر البحث عن الباركود. حاول مجدداً.") }
+                        }
+                        return
+                    }
                     self.browser.callAsyncJavaScript("window.kintoReceiveCode(value)", arguments: ["value":code],
                         in: frame, in: self.deviceWorld, completionHandler: nil)
                 }
@@ -352,7 +407,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
 #endif
         browser.callAsyncJavaScript("return await window.kintoBindDevice(device,env)", arguments: ["device":token,"env":environment], in: nil, in: .page) { [weak self] result in
             let ok = (try? result.get()) as? Bool
-            self?.deviceNotice(ok == true ? "تم تسجيل الجهاز لتنبيهات الطلبات." : "تعذّر ربط التنبيهات بحسابك. حاول لاحقاً.")
+            self?.deviceNotice(ok == true ? "تم تسجيل الجهاز لتبليغات الإدارة والطلبات والتخفيضات وجديد المتاجر التي تتابعها." : "تعذّر ربط التنبيهات بحسابك. حاول لاحقاً.")
         }
     }
     private let supportWorld = WKContentWorld.world(name: "KINTO.SupportGesture")
@@ -376,6 +431,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 let deviceScript = """
                 (() => {
                   if (location.origin !== 'https://shopkinto.com') return;
+                  const directory = window===top && ['/','/index.html','/local-stores.html'].includes(location.pathname);
                   const store = location.pathname === '/store.html';
                   const vendor = ['/vendor-dashboard.html','/vendor-dashboard-v2.html'].includes(location.pathname);
                   const customer = location.pathname === '/dashboard.html' && window === top &&
@@ -389,15 +445,24 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                     b.style.cssText='min-height:44px;padding:7px 10px;border:1px solid #bca254;border-radius:12px;background:#073e33;color:white;font:inherit';
                     input.after(b);
                   }
+                  const directoryId = location.pathname==='/local-stores.html'?'storeSearch':'kintoV172LocalSearch';
+                  const requested=new URLSearchParams(location.search).get('notice');
+                  const panels={admin:'kintoAdminNoticePanelV430',orders:'kintoOrderNoticePanelV430',prices:'kintoPricePanel',stores:'kintoFollowPanel'};
+                  let selected=false;
                   const paint=()=>{
+                    if(directory) append(byId(directoryId),'iosDirectoryScan','📷 مسح باركود منتج');
+                    if(customer && !selected && Object.prototype.hasOwnProperty.call(panels,requested)){
+                      const tab=document.querySelector('#kintoNoticeSubtabsV430 button[aria-controls="'+panels[requested]+'"]');
+                      if(tab){selected=true;tab.click()}
+                    }
                     if(store) append(byId('mwGlobalStoreSearchBtn'),'iosStoreScan','مسح');
                     if(vendor) append(byId('productBarcode'),'iosProductScan','مسح الباركود');
-                    if(customer) append(byId('notifications')?.querySelector('h2'),'iosNotify','تفعيل تنبيهات الطلبات على الآيفون');
+                    if(customer) append(byId('notifications')?.querySelector('.panel-head,h2'),'iosNotify','تفعيل إشعارات كينتو على الآيفون');
                   };
-                  if(!store && !vendor && !customer) return;
+                  if(!directory && !store && !vendor && !customer) return;
                   paint();
                   new MutationObserver(list=>{if(list.some(c=>c.addedNodes.length))paint()}).observe(document,{subtree:true,childList:true});
-                  const ids=store?{iosStoreScan:'mwGlobalStoreSearchInput'}:
+                  const ids=directory?{iosDirectoryScan:directoryId}:store?{iosStoreScan:'mwGlobalStoreSearchInput'}:
                     vendor?{vendorProductCameraBtn:'vendorSmartProductSearch',vendorOrderCameraBtn:'vendorOrderSmartSearch',iosProductScan:'productBarcode'}:{};
                   let pending;
                   document.addEventListener('click',e=>{
