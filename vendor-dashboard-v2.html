@@ -441,6 +441,8 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
 #vendorPhotoViewer button,#imagePreviewContainer button{display:block;padding:5px;min-height:40px;border-radius:8px;background:#174563;color:white;font-size:12px;width:100%;margin-bottom:3px}
 #imagePreviewContainer button:disabled{background:#06634e;color:white}
 #productModal #imagePreviewContainer img{width:92px;height:80px;object-fit:contain;cursor:zoom-in}
+@media(max-width:767px){#productModal{box-sizing:border-box;max-height:100dvh;padding:8px!important;overflow:hidden}#productModal>.product-editor-shell{box-sizing:border-box;width:100%;max-height:calc(100vh - 16px)!important;max-height:calc(100dvh - 16px - env(safe-area-inset-bottom,0px))!important;min-height:0;overflow-y:auto!important;overscroll-behavior:contain;padding:12px!important}#productModal .product-editor-actions{position:sticky;bottom:0;z-index:3;background:#0b261d;padding:8px 0;margin-top:8px}html.light #productModal .product-editor-actions{background:#f8fafc}}
+
 #productsBody .vendor-inventory-product img{cursor:zoom-in}
 </style>
 <script src="js/vendor-gallery.js?v=gallery2"></script>
