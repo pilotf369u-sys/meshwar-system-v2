@@ -886,4 +886,13 @@ const restored=storeSession();if(restored){vendorStore=restored;openDashboard()}
 </script>
 <script defer src="js/kinto-storefront-ads.js?v=20261210-v1"></script>
 <script defer src="js/vendor-storefront-ads.js?v=20261210-v1"></script>
+<style id="kinto-mobile-product-editor-fit">
+@media screen and (max-width:900px){
+html body #productModal:not(.hidden){position:fixed!important;inset:0!important;width:100%!important;height:100%!important;max-height:100dvh!important;box-sizing:border-box!important;padding:10px!important;align-items:center!important;justify-content:center!important;overflow:hidden!important}
+html body #productModal > .product-editor-shell{display:flex!important;flex-direction:column!important;box-sizing:border-box!important;width:100%!important;height:82dvh!important;max-height:82dvh!important;min-height:0!important;overflow:hidden!important;padding:10px!important}
+html body #productModal .product-editor-heading{flex:0 0 auto!important}
+html body #productModal .product-editor-fields{flex:1 1 0!important;min-height:0!important;overflow-y:auto!important;overscroll-behavior:contain!important;align-content:start!important}
+html body #productModal .product-editor-actions{position:static!important;flex:0 0 auto!important;bottom:auto!important;margin-top:8px!important;padding:6px 0!important}
+}
+</style>
 </body></html>
