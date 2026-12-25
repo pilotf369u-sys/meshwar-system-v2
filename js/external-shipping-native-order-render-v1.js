@@ -153,7 +153,7 @@ function installAdmin(){
     const id=encodeURIComponent(String(o.id)),code=o.order_code||o.id,status=o.status||'انتظار رد الموظف',qty=o._quantity||adminOrderQuantity(o),price=product(o),url=adminOrderProductUrl(o),phone=o._customer_phone||o.customer_phone||'---',ext=fee(o),extCur=extCurrencyValue(o),due=collectionDue(o);
     return `<tr class="${rowClass(status)}">
 <td><b>${esc(code)}</b><br><input id="adminRef-${id}" value="${esc(o.reference_order_no||'')}" placeholder="Sipariş No"><svg class="barcode-svg" data-admin-barcode="${esc(code)}" data-admin-id="${esc(o.id)}"></svg><button class="btn-blue" onclick="printAdminOrderBarcode('${id}')">طباعة</button></td>
-<td><b>${esc(o.customer_name||'---')}</b><br><span dir="ltr">${esc(phone)}</span><br><span class="customer-code">${esc(orderCustomerCode(o))}</span>${secondaryContactHtml(o._secondary_phone)}</td>
+<td><b>${esc(o.customer_name||'---')}</b><br><span dir="ltr">${esc(phone)}</span><br><span class="customer-code">${esc(orderCustomerCode(o))}</span>${window.KintoCustomerPhone?.link(phone,o._contactCountry)||''}${secondaryContactHtml(o._secondary_phone,o._contactCountry)}</td>
 <td><span class="qty-badge">${esc(qty)}</span><div class="mini">📦 ${esc(adminOrderParcelsCount(o))}</div></td>
 <td>${o.image_url?`<img class="order-thumb" src="${esc(o.image_url)}">`:''}${url?`<br><a target="_blank" rel="noopener noreferrer" href="${esc(url)}">فتح الرابط</a>`:''}</td>
 <td><div class="mw-native-controls mw-admin-money-controls"><input id="adminPrice-${id}" type="number" min="0" step="0.01" value="${esc(price)}" placeholder="0"><select id="adminCurrency-${id}" onchange="syncAdminExternalCurrency('${id}')">${adminShortCurrencyOptions(o.currency||'USD')}</select></div></td>
