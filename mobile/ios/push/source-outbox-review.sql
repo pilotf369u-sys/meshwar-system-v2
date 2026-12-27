@@ -64,6 +64,14 @@ begin
  return result;
 end; $$;
 
+-- Pilot enrollment stays empty until a specific account is explicitly approved.
+create table private.kinto_ios_rollout_v3 (
+ owner_role text not null check(owner_role in ('customer','vendor','employee','admin')),
+ owner_id text not null,
+ primary key(owner_role,owner_id)
+);
+alter table private.kinto_ios_rollout_v3 enable row level security;
+revoke all on private.kinto_ios_rollout_v3 from public,anon,authenticated,service_role;
 create table private.kinto_ios_scan_v3 (
  environment text not null, device_token text not null, registered_at timestamptz not null,
  snapshot jsonb not null, scanned_at timestamptz not null default now(),
@@ -92,7 +100,8 @@ begin
  delete from private.kinto_ios_outbox_v3 q where q.created_at<now()-interval '15 minutes'
    or q.attempts>=4 or not exists(select 1 from private.kinto_ios_devices_v3 a where a.environment=q.environment and a.device_token=q.device_token and a.registered_at=q.registered_at);
  for d in select a.* from private.kinto_ios_devices_v3 a left join private.kinto_ios_scan_v3 s using(environment,device_token)
-  where (s.scanned_at is null or s.scanned_at<now()-interval '60 seconds' or s.registered_at<>a.registered_at)
+  where a.environment='production' and exists(select 1 from private.kinto_ios_rollout_v3 r where r.owner_role=a.owner_role and r.owner_id=a.owner_id)
+  and (s.scanned_at is null or s.scanned_at<now()-interval '60 seconds' or s.registered_at<>a.registered_at)
   order by s.scanned_at nulls first limit 25 for update of a skip locked
  loop
   old:=null;select s.snapshot into old from private.kinto_ios_scan_v3 s where s.environment=d.environment and s.device_token=d.device_token and s.registered_at=d.registered_at;
@@ -115,6 +124,7 @@ begin
  with due as (
   select q.id from private.kinto_ios_outbox_v3 q join private.kinto_ios_devices_v3 a using(environment,device_token)
   where q.available_at<=now() and q.registered_at=a.registered_at and q.owner_role=a.owner_role and private.kinto_ios_session_live_v3(a)
+  and a.environment='production' and exists(select 1 from private.kinto_ios_rollout_v3 r where r.owner_role=a.owner_role and r.owner_id=a.owner_id)
   order by q.created_at limit 25 for update of q skip locked
  ), leased as (
   update private.kinto_ios_outbox_v3 q set lease=gen_random_uuid(),available_at=now()+interval '2 minutes',attempts=q.attempts+1
@@ -124,6 +134,19 @@ begin
  from leased l join private.kinto_ios_devices_v3 a using(environment,device_token);
  return jobs;
 end;$$;
+-- Re-check every lease near send time. No client can invoke this RPC.
+create function public.kinto_ios_authorize_v3(p_id uuid,p_lease uuid)
+returns boolean language sql stable security definer set search_path='' as $
+ select exists(select 1 from private.kinto_ios_outbox_v3 q
+ join private.kinto_ios_devices_v3 a using(environment,device_token)
+ join private.kinto_ios_rollout_v3 r on r.owner_role=a.owner_role and r.owner_id=a.owner_id
+ where q.id=p_id and q.lease=p_lease and q.available_at>now()
+ and q.created_at>now()-interval '15 minutes'
+ and q.registered_at=a.registered_at and q.owner_role=a.owner_role
+ and a.environment='production' and private.kinto_ios_session_live_v3(a))
+$;
+revoke all on function public.kinto_ios_authorize_v3(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.kinto_ios_authorize_v3(uuid,uuid) to service_role;
 create function public.kinto_ios_finish_v3(p_id uuid,p_lease uuid,p_result text)
 returns boolean language plpgsql security definer set search_path='' as $$
 declare q private.kinto_ios_outbox_v3;
