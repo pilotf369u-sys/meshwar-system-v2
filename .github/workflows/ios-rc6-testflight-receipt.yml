@@ -15,16 +15,16 @@ jobs:
     runs-on: macos-15-intel
     timeout-minutes: 50
     steps:
-      - name: Checkout exact tested RC6 source
+      - name: Checkout RC6 source with orientation correction
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 4f0562f08566711af0033b0d5631972548d10625
+          ref: 53329fe6b403caff27f40fff958122b2624fd192
           persist-credentials: false
       - name: Select Xcode and check SDK
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 4f0562f08566711af0033b0d5631972548d10625
+          test "$(git rev-parse HEAD)" = 53329fe6b403caff27f40fff958122b2624fd192
           XCODE=$(python3 -c 'import glob,re; paths=[x for x in glob.glob("/Applications/Xcode_*.app") if re.fullmatch(r".*/Xcode_[0-9.]+[.]app",x)]; print(max(paths,key=lambda x:tuple(map(int,re.findall(r"[0-9]+",x)))) if paths else "/Applications/Xcode.app")')
           export DEVELOPER_DIR="$XCODE/Contents/Developer"
           echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
@@ -132,6 +132,12 @@ jobs:
           assert i['CFBundleDisplayName']=='KINTO'
           assert i['CFBundleShortVersionString']=='1.0.0'
           assert str(i['CFBundleVersion'])=='6'
+          expected={'UIInterfaceOrientationPortrait','UIInterfaceOrientationPortraitUpsideDown','UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight'}
+          assert set(i.get('UIDeviceFamily',[]))=={1,2}, 'Unexpected device families'
+          assert set(i.get('UISupportedInterfaceOrientations',[]))==expected, 'Missing default orientations'
+          assert set(i.get('UISupportedInterfaceOrientations~ipad',i.get('UISupportedInterfaceOrientations~iPad',[])))==expected, 'Missing iPad multitasking orientations'
+          assert i.get('UISupportedInterfaceOrientations~iphone',i.get('UISupportedInterfaceOrientations~iPhone',[]))==['UIInterfaceOrientationPortrait'], 'Unexpected iPhone orientations'
+          print('Exported iPhone and iPad orientations: PASS')
           assert e['application-identifier']=='8GMLGZ8Z9T.com.shopkinto.ios'
           assert e['com.apple.developer.team-identifier']=='8GMLGZ8Z9T'
           assert e['aps-environment']=='production'
@@ -279,7 +285,7 @@ jobs:
                           bad=True
                       if key in ('deliveryuuid','deliveryid') and isinstance(v,str) and re.fullmatch(uuid,v):
                           receipts.add(v)
-                      if key in ('code','message','description','localizeddescription','failurereason','status','state','title') and isinstance(v,(str,int)):
+                      if key in ('code','message','description','detail','localizeddescription','localizedfailurereason','failurereason','status','state','title') and isinstance(v,(str,int)):
                           emit(key,v)
                           if key in ('status','state') and str(v).upper() in ('FAILED','ERROR','INVALID','REJECTED'): bad=True
                       walk(v)
