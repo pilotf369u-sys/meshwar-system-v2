@@ -38,14 +38,20 @@ jobs:
           delete process.env.ASC_KEY_B64; delete process.env.ASC_KEY_ID; delete process.env.ASC_ISSUER_ID;
           const encode = obj => Buffer.from(JSON.stringify(obj)).toString('base64url');
           const now = Math.floor(Date.now()/1000);
-          const input = encode({alg:'ES256',kid,typ:'JWT'}) + '.' + encode({iss,iat:now,exp:now+300,aud:'appstoreconnect-v1',scope:paths.map(p=>'GET '+p)});
-          const token = input+'.'+crypto.sign('sha256',Buffer.from(input),{key,dsaEncoding:'ieee-p1363'}).toString('base64url');
+          function tokenFor(path) {
+            const payload={iss,iat:now,exp:now+120,aud:'appstoreconnect-v1'};
+            // Apple rejected the exact scoped buildUploads GET. Scope is optional.
+            // Only this endpoint uses a short-lived unscoped token; requests remain GET-only.
+            if(path !== paths[1]) payload.scope=['GET '+path];
+            const input=encode({alg:'ES256',kid,typ:'JWT'})+'.'+encode(payload);
+            return input+'.'+crypto.sign('sha256',Buffer.from(input),{key,dsaEncoding:'ieee-p1363'}).toString('base64url');
+          }
           const allowed = new Set(paths);
           const safeCode = v => String(v??'').replace(/[^A-Za-z0-9_.-]/g,'').slice(0,100);
           let failed = false;
           async function read(path) {
             if (!allowed.has(path)) throw Error('Unexpected path');
-            const res = await fetch('https://api.appstoreconnect.apple.com'+path,{method:'GET',headers:{Authorization:'Bearer '+token,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(30000)});
+            const res = await fetch('https://api.appstoreconnect.apple.com'+path,{method:'GET',headers:{Authorization:'Bearer '+tokenFor(path),Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(30000)});
             console.log(path.split('/').at(-1)+' HTTP '+res.status);
             const body = await res.json();
             if(!res.ok) {
