@@ -61,6 +61,19 @@
   `;
   if(!document.getElementById(style.id))document.head.appendChild(style);
   function toast(message){let node=document.querySelector('.kinto-share-toast');if(!node){node=document.createElement('div');node.className='kinto-share-toast';node.setAttribute('role','status');node.setAttribute('aria-live','polite');document.body.appendChild(node)}node.textContent=message;clearTimeout(node._hideTimer);node._hideTimer=setTimeout(()=>node.remove(),2200)}
+  // Compact, reversible 128-bit UUIDs; no lookup table, tracker, or network call at share time.
+  function compactUuid(id){
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id)))return '';
+    const bytes=String(id).replace(/-/g,'').match(/../g).map(x=>String.fromCharCode(parseInt(x,16))).join('');
+    return btoa(bytes).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  }
+  function shareLink(legacy,storeId,productId=''){
+    // GitHub Pages previews cannot execute PHP; keep their working legacy links.
+    if(location.protocol!=='https:'||!['shopkinto.com','www.shopkinto.com'].includes(location.hostname))return legacy;
+    const store=compactUuid(storeId),product=productId?compactUuid(productId):'';
+    if(!store||(productId&&!product))return legacy;
+    return 'https://shopkinto.com/'+(product?'p/'+product:'s/'+store);
+  }
   async function share(title,url){
     try{if(window.KintoNativeShare&&typeof window.KintoNativeShare.share==='function'){window.KintoNativeShare.share(String(title||'KINTO'),String(url));return}}catch(error){console.warn('KINTO native share unavailable',error)}
     const payload={title:String(title||'KINTO'),text:'شاهد هذا على KINTO 💚',url};
@@ -140,11 +153,11 @@
     if(button.id==='kintoStoreShareButton'){
       const title=document.getElementById('localStoreProductsTitle')?.textContent?.trim()||'متجر KINTO';
       const url=new URL('store.html',location.href);url.searchParams.set('storeId',window.__KINTO_STORE_ID__||params.get('storeId')||'');
-      share(title,url.href);return;
+      share(title,shareLink(url.href,url.searchParams.get('storeId')));return;
     }
     if(button.dataset.shareStoreId){
       const url=new URL('store.html',location.href);url.searchParams.set('storeId',button.dataset.shareStoreId);
-      share(button.dataset.shareStoreName||'متجر KINTO',url.href);return;
+      share(button.dataset.shareStoreName||'متجر KINTO',shareLink(url.href,button.dataset.shareStoreId));return;
     }
     const card=button.closest('.local-v3-card');
     const pid=String(button.dataset.shareProductId||'').trim();
@@ -152,7 +165,7 @@
     if(!pid||!storeId)return;
     const url=new URL('store.html',location.href);url.search='';url.searchParams.set('storeId',storeId);url.searchParams.set('productId',pid);
     const title=card?.querySelector('.local-v3-name')?.textContent?.trim()||'منتج من KINTO';
-    share(title,url.href);
+    share(title,shareLink(url.href,storeId,pid));
   });
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',decorateProducts,{once:true});else decorateProducts();
 })();
