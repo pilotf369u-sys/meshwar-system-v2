@@ -37,10 +37,10 @@ final class KintoAppDelegate: UIResponder, UIApplicationDelegate, UNUserNotifica
                 path = "/vendor-dashboard-v2.html?notice=" + requested
             case "employee":
                 guard ["orders","messages"].contains(requested) else { completionHandler(); return }
-                path = "/employee-dashboard.html?notice=" + requested
+                path = "/external-shipping-shell.html?screen=employee&notice=" + requested
             case "admin":
                 guard ["orders","alerts"].contains(requested) else { completionHandler(); return }
-                path = "/admin-dashboard.html?section=" + (requested == "alerts" ? "customers" : "orders")
+                path = "/external-shipping-shell.html?screen=admin&section=" + (requested == "alerts" ? "customers" : "orders")
             default: completionHandler(); return
             }
             if let url = URL(string:"https://shopkinto.com" + path) {
@@ -168,6 +168,14 @@ private final class KintoAutoPush: NSObject, URLSessionTaskDelegate {
     if(location.origin!=='https://shopkinto.com'||window!==top)return null;
     const routes={'/dashboard.html':'customer','/employee-dashboard.html':'employee','/admin-dashboard.html':'admin','/vendor-dashboard.html':'vendor','/vendor-dashboard-v2.html':'vendor'};
     let role=routes[location.pathname]||null;
+    if(location.pathname==='/external-shipping-shell.html'){
+      try{
+        const screens=new URLSearchParams(location.search).getAll('screen');
+        const expected=screens.length===1&&['employee','admin'].includes(screens[0])?screens[0]:null;
+        const frame=document.getElementById('app')?.contentWindow;
+        if(expected&&frame?.location.origin===location.origin&&frame.location.pathname==='/'+expected+'-dashboard.html')role=expected;
+      }catch{role=null}
+    }
     if(role==='customer'&&((typeof staffCustomerReadOnlyV151!=='undefined'&&staffCustomerReadOnlyV151)||[...new URLSearchParams(location.search).keys()].some(x=>/^viewedby$/i.test(x))))role=null;
     if(role==='vendor'&&location.pathname==='/vendor-dashboard.html'){
       try{
@@ -715,7 +723,11 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         if accountPage && action == "testAlert" { testAlert(); return }
         let trustedVendorFrame = !frame.isMainFrame && current.path == "/vendor-dashboard.html" &&
             frame.request.url?.path == "/vendor-dashboard-v2.html"
-        if (frame.isMainFrame || trustedVendorFrame), let role = pushRole(current.path), action == "pushLogout" {
+        let role = pushRole(current)
+        let trustedStaffFrame = !frame.isMainFrame && current.path == "/external-shipping-shell.html" &&
+            (role == "employee" || role == "admin") &&
+            frame.request.url?.path == "/" + (role ?? "") + "-dashboard.html"
+        if (frame.isMainFrame || trustedVendorFrame || trustedStaffFrame), let role = role, action == "pushLogout" {
             autoPush?.logout(role)
             return
         }
@@ -808,12 +820,16 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
     }
     private var autoPush: KintoAutoPush?
-    private func pushRole(_ path: String) -> String? {
-        switch path {
+    private func pushRole(_ url: URL) -> String? {
+        switch url.path {
         case "/dashboard.html": return "customer"
         case "/vendor-dashboard.html", "/vendor-dashboard-v2.html": return "vendor"
         case "/employee-dashboard.html": return "employee"
         case "/admin-dashboard.html": return "admin"
+        case "/external-shipping-shell.html":
+            let screens = URLComponents(url:url,resolvingAgainstBaseURL:false)?.queryItems?.filter { $0.name == "screen" } ?? []
+            guard screens.count == 1, let role = screens.first?.value, ["employee","admin"].contains(role) else { return nil }
+            return role
         default: return nil
         }
     }
@@ -859,7 +875,14 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                   const vendorPush = (()=>{try{return location.pathname==='/vendor-dashboard-v2.html' &&
                     (window===top || (top.location.origin===location.origin && top.location.pathname==='/vendor-dashboard.html' &&
                     top.document.getElementById('vendorFrame')?.contentWindow===window))}catch{return false}})();
-                  const staff = window===top && ['/employee-dashboard.html','/admin-dashboard.html'].includes(location.pathname);
+                  const staff = (()=>{try{
+                    if(!['/employee-dashboard.html','/admin-dashboard.html'].includes(location.pathname))return false;
+                    if(window===top)return true;
+                    const screen=new URLSearchParams(top.location.search).getAll('screen');
+                    return top.location.origin===location.origin && top.location.pathname==='/external-shipping-shell.html' &&
+                      screen.length===1 && ['employee','admin'].includes(screen[0]) && location.pathname==='/'+screen[0]+'-dashboard.html' &&
+                      top.document.getElementById('app')?.contentWindow===window;
+                  }catch{return false}})();
                   const customer = location.pathname === '/dashboard.html' && window === top &&
                     ![...new URLSearchParams(location.search).keys()].some(x => /^viewedby$/i.test(x));
                   const post = x => window.webkit.messageHandlers.kintoDevice.postMessage(x);
@@ -872,7 +895,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                     input.after(b);
                   }
                   const directoryId = location.pathname==='/local-stores.html'?'storeSearch':'kintoV172LocalSearch';
-                  const requested=new URLSearchParams(vendorPush && window!==top?top.location.search:location.search).get('notice');
+                  const requested=new URLSearchParams((vendorPush||staff) && window!==top?top.location.search:location.search).get('notice');
                   const panels={admin:'kintoAdminNoticePanelV430',orders:'kintoOrderNoticePanelV430',prices:'kintoPricePanel',stores:'kintoFollowPanel'};
                   let selected=false;
                   const paint=()=>{
