@@ -1,0 +1,84 @@
+name: iOS RC6 Apple read-only build status
+on:
+  push:
+    branches: [app/ios-kinto-rc6]
+    paths: [.github/workflows/ios-rc6-asc-readonly.yml]
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: kinto-ios-signing
+  cancel-in-progress: false
+jobs:
+  check:
+    if: github.ref == 'refs/heads/app/ios-kinto-rc6'
+    environment: ios-appstore
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Read only KINTO app, build uploads and build processing status
+        shell: bash
+        env:
+          ASC_KEY_B64: ${{ secrets.ASC_API_KEY_BASE64 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          node <<'JS'
+          const crypto = require('node:crypto');
+          const app = '6852027045';
+          const appPath = '/v1/apps/' + app;
+          const paths = [appPath, appPath + '/buildUploads', appPath + '/builds'];
+          const kid = process.env.ASC_KEY_ID;
+          const iss = process.env.ASC_ISSUER_ID;
+          const b64 = process.env.ASC_KEY_B64;
+          if (!kid || !iss || !b64) throw Error('Missing required API secrets');
+          if (!/^[A-Z0-9]{10}$/.test(kid) || !/^[a-f0-9-]{36}$/i.test(iss)) throw Error('Invalid API identifiers');
+          const key = crypto.createPrivateKey(Buffer.from(b64,'base64'));
+          if (key.asymmetricKeyType !== 'ec') throw Error('Unexpected key type');
+          delete process.env.ASC_KEY_B64; delete process.env.ASC_KEY_ID; delete process.env.ASC_ISSUER_ID;
+          const encode = obj => Buffer.from(JSON.stringify(obj)).toString('base64url');
+          const now = Math.floor(Date.now()/1000);
+          const input = encode({alg:'ES256',kid,typ:'JWT'}) + '.' + encode({iss,iat:now,exp:now+300,aud:'appstoreconnect-v1',scope:paths.map(p=>'GET '+p)});
+          const token = input+'.'+crypto.sign('sha256',Buffer.from(input),{key,dsaEncoding:'ieee-p1363'}).toString('base64url');
+          const allowed = new Set(paths);
+          const safeCode = v => String(v??'').replace(/[^A-Za-z0-9_.-]/g,'').slice(0,100);
+          let failed = false;
+          async function read(path) {
+            if (!allowed.has(path)) throw Error('Unexpected path');
+            const res = await fetch('https://api.appstoreconnect.apple.com'+path,{method:'GET',headers:{Authorization:'Bearer '+token,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(30000)});
+            console.log(path.split('/').at(-1)+' HTTP '+res.status);
+            const body = await res.json();
+            if(!res.ok) {
+              console.log('Apple API error codes: '+(body.errors||[]).map(e=>safeCode(e.code)).join(', '));
+              failed=true; return null;
+            }
+            return body;
+          }
+          function stateView(state) {
+            if(typeof state==='string') return safeCode(state);
+            if(!state) return null;
+            return {state:safeCode(state.state),errors:(state.errors||[]).map(e=>safeCode(e.code)),warnings:(state.warnings||[]).map(e=>safeCode(e.code))};
+          }
+          (async()=>{
+            const a=await read(paths[0]);
+            if(!a || a.data?.attributes?.bundleId!=='com.shopkinto.ios') throw Error('KINTO app identity not verified');
+            console.log('KINTO app ID and bundle ID: MATCH');
+            const uploads=await read(paths[1]);
+            if(uploads){
+              console.log('UPLOAD_COUNT '+(uploads.meta?.paging?.total??uploads.data.length));
+              for(const d of uploads.data) {
+                const x=d.attributes||{};
+                console.log('UPLOAD '+JSON.stringify({version:x.cfBundleShortVersionString,build:x.cfBundleVersion,platform:safeCode(x.platform),createdDate:x.createdDate,uploadedDate:x.uploadedDate,state:stateView(x.state)}));
+              }
+            }
+            const builds=await read(paths[2]);
+            if(builds){
+              console.log('BUILD_COUNT '+(builds.meta?.paging?.total??builds.data.length));
+              for(const d of builds.data){
+                const x=d.attributes||{};
+                console.log('BUILD '+JSON.stringify({build:x.version,uploadedDate:x.uploadedDate,processingState:safeCode(x.processingState),expired:x.expired}));
+              }
+            }
+            if(failed) process.exitCode=1;
+          })().catch(e=>{console.error('Read-only diagnostic stopped: '+(e.name||'Error'));process.exitCode=1;});
+          JS
