@@ -5,6 +5,7 @@ on:
     paths:
       - 'share.php'
       - '.htaccess'
+      - '.well-known/apple-app-site-association'
       - 'js/kinto-share-actions-v1.js'
       - 'tests/kinto-short-share*'
       - '.github/workflows/kinto-short-share-preview.yml'
@@ -34,3 +35,18 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8899/share.php)" = 404
           test "$(curl -s -X POST -o /dev/null -w '%{http_code}' http://127.0.0.1:8899/p/AAAAAAAAAAAAAAAAAAAAAA)" = 405
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8899/p/AAAAAAAAAAAAAAAAAAAAAB)" = 404
+      - name: Verify app association and prepare manual deployment package
+        run: |
+          node -e 'const a=JSON.parse(require("fs").readFileSync(".well-known/apple-app-site-association","utf8")); if(a.applinks.details[0].appIDs[0]!=="8GMLGZ8Z9T.com.shopkinto.ios")process.exit(1)'
+          mkdir -p "$RUNNER_TEMP/kinto-share-package/SERVER_FIRST/.well-known" "$RUNNER_TEMP/kinto-share-package/ACTIVATE_AFTER_TEST/js"
+          cp share.php .htaccess "$RUNNER_TEMP/kinto-share-package/SERVER_FIRST/"
+          cp .well-known/apple-app-site-association "$RUNNER_TEMP/kinto-share-package/SERVER_FIRST/.well-known/"
+          cp index.html local-stores.html store.html "$RUNNER_TEMP/kinto-share-package/ACTIVATE_AFTER_TEST/"
+          cp js/kinto-share-actions-v1.js "$RUNNER_TEMP/kinto-share-package/ACTIVATE_AFTER_TEST/js/"
+      - name: Make website files available for manual deployment
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: KINTO-short-share-web
+          path: ${{ runner.temp }}/kinto-share-package/
+          include-hidden-files: true
+          retention-days: 14
