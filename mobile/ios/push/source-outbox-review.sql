@@ -136,7 +136,7 @@ begin
 end;$$;
 -- Re-check every lease near send time. No client can invoke this RPC.
 create function public.kinto_ios_authorize_v3(p_id uuid,p_lease uuid)
-returns boolean language sql stable security definer set search_path='' as $
+returns boolean language sql stable security definer set search_path='' as $$
  select exists(select 1 from private.kinto_ios_outbox_v3 q
  join private.kinto_ios_devices_v3 a using(environment,device_token)
  join private.kinto_ios_rollout_v3 r on r.owner_role=a.owner_role and r.owner_id=a.owner_id
@@ -144,7 +144,7 @@ returns boolean language sql stable security definer set search_path='' as $
  and q.created_at>now()-interval '15 minutes'
  and q.registered_at=a.registered_at and q.owner_role=a.owner_role
  and a.environment='production' and private.kinto_ios_session_live_v3(a))
-$;
+$$;
 revoke all on function public.kinto_ios_authorize_v3(uuid,uuid) from public,anon,authenticated,service_role;
 grant execute on function public.kinto_ios_authorize_v3(uuid,uuid) to service_role;
 create function public.kinto_ios_finish_v3(p_id uuid,p_lease uuid,p_result text)
