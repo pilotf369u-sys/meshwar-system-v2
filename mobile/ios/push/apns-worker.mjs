@@ -30,13 +30,19 @@ export async function deliver(job,{sign,fetchImpl=fetch,clock=Date.now}) {
  let reason="";if(res.status!==200){try{reason=(await res.json()).reason}catch{}}
  return responseAction(res.status,reason);
 }
-export async function runBatch({claim,finish,sign,fetchImpl=fetch}) {
+export async function runBatch({claim,finish,authorize,sign,fetchImpl=fetch}) {
  // Validate signing before taking a lease, avoiding loss when the key is missing.
  await sign();
  const jobs=await claim();
  if(!Array.isArray(jobs)||jobs.length>25)throw Error("PUSH_BATCH_INVALID");
  const stats={accepted:0,retry:0,other:0};
  for(const job of jobs){
+  if(typeof authorize!=="function")throw Error("PUSH_AUTHORIZATION_REQUIRED");
+  if(await authorize(job.id,job.lease)!==true){
+   await finish(job.id,job.lease,"inspect");
+   stats.other++;
+   continue;
+  }
   let result;
   try{result=await deliver(job,{sign,fetchImpl})}catch{result="retry-with-backoff"}
   if(!await finish(job.id,job.lease,result))throw Error("PUSH_LEASE_LOST");
