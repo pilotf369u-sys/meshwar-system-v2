@@ -12,7 +12,7 @@ async function sameSecret(a:string,b:string){
 }
 Deno.serve(async req=>{
  if(req.method!=="POST")return json({error:"method"},405);
- if(!await sameSecret(req.headers.get("x-kinto-push-worker")||"",Deno.env.get("KINTO_PUSH_WORKER_SECRET")||""))return json({error:"forbidden"},403);
+ if(!await sameSecret(req.headers.get("x-kinto-push-worker")||"",(Deno.env.get("KINTO_PUSH_WORKER_SECRET")||"").trim()))return json({error:"forbidden"},403);
  if(Deno.env.get("KINTO_APNS_ENABLED")!=="true")return json({enabled:false},503);
  try{
   const base=Deno.env.get("SUPABASE_URL")||"";
@@ -23,7 +23,7 @@ Deno.serve(async req=>{
    const r=await fetch(base+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:service,Authorization:"Bearer "+service,"content-type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
    if(!r.ok)throw Error("DB_RPC");return await r.json();
   };
-  const stats=await runBatch({sign:signer,claim:()=>rpc("kinto_ios_claim_v3",{}),finish:(id:string,lease:string,result:string)=>rpc("kinto_ios_finish_v3",{p_id:id,p_lease:lease,p_result:result})});
+  const stats=await runBatch({sign:signer,claim:()=>rpc("kinto_ios_claim_v3",{}),authorize:(id:string,lease:string)=>rpc("kinto_ios_authorize_v3",{p_id:id,p_lease:lease}),finish:(id:string,lease:string,result:string)=>rpc("kinto_ios_finish_v3",{p_id:id,p_lease:lease,p_result:result})});
   return json(stats);
  }catch{return json({error:"worker_unavailable"},503)}
 });
