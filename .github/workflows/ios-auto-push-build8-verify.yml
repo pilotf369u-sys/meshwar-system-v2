@@ -1,0 +1,51 @@
+name: KINTO Build 8 isolated auto-push verification
+on:
+  push:
+    branches: [app/kinto-auto-push-build8]
+    paths: ['mobile/ios/**', '.github/workflows/ios-auto-push-build8-verify.yml']
+permissions:
+  contents: read
+concurrency:
+  group: kinto-build8-verify
+  cancel-in-progress: true
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: isolated-test-only
+          POSTGRES_DB: isolated_push_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node mobile/ios/push/auto-push-context.test.mjs
+      - name: Device scope, consent, invalid session, stale proof, legacy compatibility
+        env:
+          PGPASSWORD: isolated-test-only
+        run: psql -X -h 127.0.0.1 -U postgres -d isolated_push_test -v ON_ERROR_STOP=1 -f mobile/ios/push/auto-push-v4-isolated.test.sql
+  unsigned:
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Compile unsigned iPhone distribution candidate, never upload
+        shell: bash
+        run: |
+          set -euo pipefail
+          XCODE=$(python3 -c 'import glob,re; paths=[x for x in glob.glob("/Applications/Xcode_*.app") if re.fullmatch(r".*/Xcode_[0-9.]+[.]app",x)]; print(max(paths,key=lambda x:tuple(map(int,re.findall(r"[0-9]+",x)))) if paths else "/Applications/Xcode.app")')
+          export DEVELOPER_DIR="$XCODE/Contents/Developer"
+          xcodebuild -version
+          xcodebuild -project mobile/ios/KintoPreview.xcodeproj -scheme KintoPreview -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/kinto-build8" CODE_SIGNING_ALLOWED=NO build
