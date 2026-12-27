@@ -997,9 +997,18 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                     const product = b.dataset.shareProductId;
                     const valid = id => typeof id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(id);
                     if (!valid(store) || (b.hasAttribute('data-share-product-id') && !valid(product))) return;
-                    const url = new URL('https://shopkinto.com/store.html');
-                    url.searchParams.set('storeId', store);
-                    if (product) url.searchParams.set('productId', product);
+                    const compact = id => {
+                      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id||'')) return '';
+                      const bytes=id.split('-').join('').match(/../g).map(x=>String.fromCharCode(parseInt(x,16))).join('');
+                      return btoa(bytes).split('+').join('-').split('/').join('_').split('=')[0];
+                    };
+                    const compactStore=compact(store),compactProduct=product?compact(product):'';
+                    const shortened=compactStore&&(!product||compactProduct);
+                    const url = new URL(shortened ? 'https://shopkinto.com/'+(product?'p/'+compactProduct:'s/'+compactStore) : 'https://shopkinto.com/store.html');
+                    if (!shortened) {
+                      url.searchParams.set('storeId', store);
+                      if (product) url.searchParams.set('productId', product);
+                    }
                     event.preventDefault();
                     event.stopImmediatePropagation();
                     send('share:' + url.href);
