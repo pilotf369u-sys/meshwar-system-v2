@@ -45,7 +45,9 @@ begin
     values(p_environment,v_device,p_role,v_owner,extensions.digest(p_session_token,'sha256'),p_role='customer' and coalesce(p_offers,false))
     on conflict(environment,device_token) do update set
       owner_role=excluded.owner_role, owner_id=excluded.owner_id, session_hash=excluded.session_hash,
-      offers=excluded.offers,registered_at=now();
+      offers=excluded.offers,registered_at=now()
+    where (kinto_ios_devices_v3.owner_role,kinto_ios_devices_v3.owner_id,kinto_ios_devices_v3.session_hash,kinto_ios_devices_v3.offers)
+      is distinct from (excluded.owner_role,excluded.owner_id,excluded.session_hash,excluded.offers);
   return true;
 end; $$;
 revoke all on function public.kinto_register_ios_v3(text,text,text,text,boolean) from public,anon,authenticated,service_role;
