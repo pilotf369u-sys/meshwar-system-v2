@@ -24,8 +24,24 @@ final class KintoAppDelegate: UIResponder, UIApplicationDelegate, UNUserNotifica
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         DispatchQueue.main.async {
             let requested = response.notification.request.content.userInfo["section"] as? String ?? ""
-            let section = ["admin","orders","prices","stores"].contains(requested) ? requested : "orders"
-            if let url = URL(string:"https://shopkinto.com/dashboard.html?tab=notifications&notice=" + section) {
+            let role = response.notification.request.content.userInfo["role"] as? String ?? "customer"
+            let path: String
+            switch role {
+            case "customer":
+                let section = ["admin","orders","prices","stores"].contains(requested) ? requested : "orders"
+                path = "/dashboard.html?tab=notifications&notice=" + section
+            case "vendor":
+                guard ["orders","admin"].contains(requested) else { completionHandler(); return }
+                path = "/vendor-dashboard-v2.html?notice=" + requested
+            case "employee":
+                guard ["orders","messages"].contains(requested) else { completionHandler(); return }
+                path = "/employee-dashboard.html?notice=" + requested
+            case "admin":
+                guard ["orders","alerts"].contains(requested) else { completionHandler(); return }
+                path = "/admin-dashboard.html?section=" + (requested == "alerts" ? "customers" : "orders")
+            default: completionHandler(); return
+            }
+            if let url = URL(string:"https://shopkinto.com" + path) {
                 _ = self.account?.openShortcut(url)
             }
             completionHandler()
@@ -395,11 +411,11 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
               let action = message.body as? String, presentedViewController == nil else { return }
         let accountPage = frame.isMainFrame && current.path == "/dashboard.html"
         if accountPage && action == "testAlert" { testAlert(); return }
-        if accountPage && action == "push" {
+        if frame.isMainFrame && pushRole(current.path) != nil && action == "push" {
 #if targetEnvironment(simulator)
             deviceNotice("نسخة المحاكي لا تتصل بخادم إشعارات Apple. استخدم اختبار التنبيه المحلي.")
 #else
-            choosePush()
+            if let role = pushRole(current.path) { choosePush(role) }
 #endif
             return
         }
@@ -484,68 +500,105 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
     }
     private var offersAllowed = false
-    private func choosePush() {
-        let sheet = UIAlertController(title: "إشعارات الآيفون", message: "الإشعارات اختيارية. تشمل العروض رسائل الإدارة الترويجية وتخفيضات المنتجات وجديد المتاجر التي تتابعها. يمكنك تغيير اختيارك هنا في أي وقت.", preferredStyle: .alert)
-        sheet.addAction(UIAlertAction(title: "الطلبات والتقييمات فقط", style: .default) { [weak self] _ in self?.enablePush(false) })
-        sheet.addAction(UIAlertAction(title: "أوافق على الكل بما فيه العروض", style: .default) { [weak self] _ in self?.enablePush(true) })
+    private var registrationRole: String?
+    private func pushRole(_ path: String) -> String? {
+        switch path {
+        case "/dashboard.html": return "customer"
+        case "/vendor-dashboard.html", "/vendor-dashboard-v2.html": return "vendor"
+        case "/employee-dashboard.html": return "employee"
+        case "/admin-dashboard.html": return "admin"
+        default: return nil
+        }
+    }
+    // All identities derive from the existing role-scoped session; the server revalidates it.
+    // Never use staffCustomerReadOnly or a displayed account ID to register a customer.
+    private let pushContext = """
+        const context = () => {
+          if (location.origin !== 'https://shopkinto.com' || window !== top) return null;
+          if (role==='customer' && location.pathname==='/dashboard.html' &&
+              !(typeof staffCustomerReadOnlyV151 !== 'undefined' && staffCustomerReadOnlyV151) &&
+              ![...new URLSearchParams(location.search).keys()].some(x=>/^(viewedby|customerid)$/i.test(x)))
+            return {token:window.KintoCustomerSessionV150?.read()?.token,client:()=>window.ensureCustomerPortalSupabase()};
+          if(role==='vendor' && ['/vendor-dashboard.html','/vendor-dashboard-v2.html'].includes(location.pathname)){
+            try{return {token:JSON.parse(sessionStorage.getItem('meshwar_vendor_session_v95')||'null')?.token,client:()=>window.MeshwarVendorRuntime?.sb}}catch{return null}
+          }
+          if(role==='employee' && location.pathname==='/employee-dashboard.html')
+            return {token:window.KintoEmployeeSessionV143?.read()?.token,client:()=>ensureEmployeeSupabase()};
+          if(role==='admin' && location.pathname==='/admin-dashboard.html')
+            return {token:window.KintoAdminSessionV147?.read()?.token,client:()=>ensureCustomerSupabase()};
+          return null;
+        };
+        """
+    private func choosePush(_ role: String) {
+        let customer = role == "customer"
+        let message = customer ? "تشمل العروض رسائل الإدارة الترويجية وتخفيضات المنتجات وجديد المتاجر التي تتابعها." : "ستصلك تنبيهات العمل المخصصة لحسابك، ويمكنك إيقافها."
+        let sheet = UIAlertController(title: "إشعارات الآيفون", message: message, preferredStyle: .alert)
+        sheet.addAction(UIAlertAction(title: customer ? "الطلبات والتقييمات فقط" : "تفعيل إشعارات حسابي", style: .default) { [weak self] _ in self?.enablePush(role, false) })
+        if customer {
+            sheet.addAction(UIAlertAction(title: "أوافق على الكل بما فيه العروض", style: .default) { [weak self] _ in self?.enablePush(role, true) })
+        }
         sheet.addAction(UIAlertAction(title: "إيقاف تنبيهات الحساب على كل الأجهزة", style: .destructive) { [weak self] _ in
             guard let self = self else { return }
             self.registrationID = nil
-            self.browser.callAsyncJavaScript("""
-            const token=window.KintoCustomerSessionV150?.read()?.token;
-            if(!token || (typeof staffCustomerReadOnlyV151 !== 'undefined' && staffCustomerReadOnlyV151))return false;
-            const client=await window.ensureCustomerPortalSupabase();
-            if(token!==window.KintoCustomerSessionV150?.read()?.token)return false;
-            const r=await client.rpc('kinto_stop_ios_v2',{p_session_token:token});
+            self.registrationRole = nil
+            self.browser.callAsyncJavaScript(self.pushContext + """
+            const c=context();if(!c?.token)return false;
+            const client=await c.client();
+            if(!client || c.token!==context()?.token)return false;
+            const r=await client.rpc('kinto_stop_ios_v3',{p_role:role,p_session_token:c.token});
             return !r.error && r.data===true;
-            """, arguments:[:], in:nil, in:.page) { [weak self] result in
+            """, arguments:["role":role], in:nil, in:.page) { [weak self] result in
                 let stopped = (try? result.get()) as? Bool == true
-                self?.deviceNotice(stopped ? "تم إيقاف إشعارات الحساب على كل الأجهزة." : "لم يتأكد الإيقاف. تحقق من الاتصال أو أوقف التنبيهات من الإعدادات.",settings:!stopped)
+                self?.deviceNotice(stopped ? "تم إيقاف إشعارات الحساب على كل الأجهزة." : "لم يتأكد الإيقاف. تحقق من الاتصال.",settings:!stopped)
             }
         })
         sheet.addAction(UIAlertAction(title: "إلغاء", style: .cancel))
         present(sheet, animated:true)
     }
-    private func enablePush(_ offers: Bool) {
+    private func enablePush(_ role: String, _ offers: Bool) {
         offersAllowed = offers
         let request = UUID()
         registrationID = request
-        browser.evaluateJavaScript("""
-        (() => {
-          const token = window.KintoCustomerSessionV150?.read()?.token;
-          if (!token || typeof window.ensureCustomerPortalSupabase !== 'function' ||
-              (typeof staffCustomerReadOnlyV151 !== 'undefined' && staffCustomerReadOnlyV151)) return false;
-          window.kintoBindDevice = async (device,environment,offers) => {
-            const client = await window.ensureCustomerPortalSupabase();
-            if (token !== window.KintoCustomerSessionV150?.read()?.token) return false;
-            const result = await client.rpc('kinto_register_ios_v2',{p_session_token:token,p_device:device,p_environment:environment,p_offers:offers});
-            return !result.error && result.data === true;
-          };
-          return true;
-        })()
-        """) { [weak self] ok, _ in
+        registrationRole = role
+        browser.callAsyncJavaScript(pushContext + """
+        const c=context();if(!c?.token)return false;
+        const client=await c.client();if(!client || c.token!==context()?.token)return false;
+        window.kintoBindDevice=async(device,environment,offers)=>{
+          if(c.token!==context()?.token)return false;
+          const result=await client.rpc('kinto_register_ios_v3',{p_role:role,p_session_token:c.token,p_device:device,p_environment:environment,p_offers:offers});
+          return !result.error && result.data===true;
+        };
+        return true;
+        """, arguments:["role":role],in:nil,in:.page) { [weak self] result in
             guard let self = self, self.registrationID == request else { return }
-            guard ok as? Bool == true else { self.registrationID = nil; self.deviceNotice("سجّل الدخول بحساب العميل أولاً."); return }
+            guard (try? result.get()) as? Bool == true else {
+                self.registrationID = nil; self.registrationRole = nil
+                self.deviceNotice("سجل الدخول إلى حسابك أولاً.");return
+            }
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert,.sound,.badge]) { allowed, _ in
                 DispatchQueue.main.async {
                     guard self.registrationID == request else { return }
-                    guard allowed else { self.registrationID = nil; self.deviceNotice("التنبيهات غير مفعّلة.", settings: true); return }
+                    guard allowed else {
+                        self.registrationID = nil; self.registrationRole = nil
+                        self.deviceNotice("التنبيهات غير مفعّلة.", settings: true);return
+                    }
                     UIApplication.shared.registerForRemoteNotifications()
                 }
             }
         }
     }
     func pushResult(_ token: String?) {
-        guard registrationID != nil else { return }
+        guard registrationID != nil, let role = registrationRole else { return }
         registrationID = nil
-        guard let url = browser.url, url.path == "/dashboard.html", KintoURLPolicy.classify(url.absoluteString) == .account else { return }
+        registrationRole = nil
+        guard let url = browser.url, pushRole(url.path) == role, KintoURLPolicy.classify(url.absoluteString) == .account else { return }
         guard let token = token else { deviceNotice("تعذّر تسجيل الجهاز لدى Apple. حاول لاحقاً."); return }
 #if KINTO_APNS_SANDBOX
         let environment = "sandbox"
 #else
         let environment = "production"
 #endif
-        browser.callAsyncJavaScript("return await window.kintoBindDevice(device,env,offers)", arguments: ["device":token,"env":environment,"offers":offersAllowed], in: nil, in: .page) { [weak self] result in
+        browser.callAsyncJavaScript("return typeof window.kintoBindDevice === 'function' && await window.kintoBindDevice(device,env,offers)", arguments: ["device":token,"env":environment,"offers":offersAllowed], in: nil, in: .page) { [weak self] result in
             let ok = (try? result.get()) as? Bool
             self?.deviceNotice(ok == true ? "تم حفظ اختيار إشعارات هذا الجهاز." : "تعذّر ربط التنبيهات بحسابك. حاول لاحقاً.")
         }
@@ -574,6 +627,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                   const directory = window===top && ['/','/index.html','/local-stores.html'].includes(location.pathname);
                   const store = location.pathname === '/store.html';
                   const vendor = ['/vendor-dashboard.html','/vendor-dashboard-v2.html'].includes(location.pathname);
+                  const staff = window===top && ['/employee-dashboard.html','/admin-dashboard.html'].includes(location.pathname);
                   const customer = location.pathname === '/dashboard.html' && window === top &&
                     ![...new URLSearchParams(location.search).keys()].some(x => /^(viewedby|customerid)$/i.test(x));
                   const post = x => window.webkit.messageHandlers.kintoDevice.postMessage(x);
@@ -598,9 +652,17 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                     if(store) append(byId('mwGlobalStoreSearchBtn'),'iosStoreScan','مسح');
                     if(vendor) append(byId('productBarcode'),'iosProductScan','مسح الباركود');
                     if(customer) append(byId('notifications')?.querySelector('.panel-head,h2'),'iosNotify','إدارة إشعارات الآيفون');
+                    if(vendor && window===top) append(byId('vendorTabBtn-notifications'),'iosNotify','إشعارات الآيفون');
+                    if(staff) append(byId('messageBell') || document.querySelector('.admin-brand-header'),'iosNotify','إشعارات الآيفون');
+                    if(!selected && vendor && window===top && requested==='admin' && byId('vendorTabBtn-notifications')) {
+                      selected=true;byId('vendorTabBtn-notifications').click();
+                    }
+                    if(!selected && staff && location.pathname==='/employee-dashboard.html' && requested==='messages' && byId('messageBell')){
+                      selected=true;byId('messageBell').click();
+                    }
                     if(customer && window.__kintoLocalTesting) append(byId('iosNotify'),'iosLocalTest','تجربة تنبيه محلي بعد ٣ ثوانٍ');
                   };
-                  if(!directory && !store && !vendor && !customer) return;
+                  if(!directory && !store && !vendor && !customer && !staff) return;
                   paint();
                   new MutationObserver(list=>{if(list.some(c=>c.addedNodes.length))paint()}).observe(document,{subtree:true,childList:true});
                   const ids=directory?{iosDirectoryScan:directoryId}:store?{iosStoreScan:'mwGlobalStoreSearchInput'}:
@@ -616,7 +678,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                       post('reviewPhoto'); return;
                     }
                     if(customer && b.id==='iosLocalTest'){post('testAlert');return}
-                    if(customer && b.id==='iosNotify'){post('push');return}
+                    if((customer || staff || (vendor && window===top)) && b.id==='iosNotify'){post('push');return}
                     if(!Object.prototype.hasOwnProperty.call(ids,b.id))return;
                     const input=byId(ids[b.id]);
                     if(!input)return;
