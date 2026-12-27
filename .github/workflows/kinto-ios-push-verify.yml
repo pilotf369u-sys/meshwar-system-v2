@@ -1,0 +1,33 @@
+name: KINTO iOS push isolated verification
+on:
+  push:
+    branches: [app/kinto-push-all-roles]
+    paths:
+      - 'mobile/ios/**'
+      - '.github/workflows/kinto-ios-push-verify.yml'
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node --test mobile/ios/push/apns-policy.test.mjs mobile/ios/push/apns-worker.test.mjs
+  unsigned-ios:
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Select Xcode
+        run: |
+          XCODE=$(python3 -c 'import glob,re; paths=[x for x in glob.glob("/Applications/Xcode_*.app") if re.fullmatch(r".*/Xcode_[0-9.]+[.]app",x)]; print(max(paths,key=lambda x:tuple(map(int,re.findall(r"[0-9]+",x)))) if paths else "/Applications/Xcode.app")')
+          echo "DEVELOPER_DIR=$XCODE/Contents/Developer" >> "$GITHUB_ENV"
+      - name: Compile simulator without signing
+        run: |
+          set -o pipefail
+          xcodebuild -project mobile/ios/KintoPreview.xcodeproj -scheme KintoPreview -configuration Release -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
