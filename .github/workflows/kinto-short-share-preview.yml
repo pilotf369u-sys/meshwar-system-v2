@@ -1,0 +1,36 @@
+name: KINTO public share preview checks
+on:
+  push:
+    branches: [ops/kinto-share-preview]
+    paths:
+      - 'share.php'
+      - '.htaccess'
+      - 'js/kinto-share-actions-v1.js'
+      - 'tests/kinto-short-share*'
+      - '.github/workflows/kinto-short-share-preview.yml'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Verify web share and native bridge
+        run: |
+          node --check js/kinto-share-actions-v1.js
+          node tests/kinto-short-share.test.cjs
+      - name: Verify PHP routing and Open Graph metadata
+        run: |
+          php -v
+          php -l share.php
+          php tests/kinto-short-share.php
+      - name: Check HTTP rejection without network or catalog
+        run: |
+          php -S 127.0.0.1:8899 share.php >/tmp/kinto-share-php.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in 1 2 3 4 5; do curl -s -o /dev/null http://127.0.0.1:8899/share.php && break || sleep 1; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8899/share.php)" = 404
+          test "$(curl -s -X POST -o /dev/null -w '%{http_code}' http://127.0.0.1:8899/p/AAAAAAAAAAAAAAAAAAAAAA)" = 405
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8899/p/AAAAAAAAAAAAAAAAAAAAAB)" = 404
