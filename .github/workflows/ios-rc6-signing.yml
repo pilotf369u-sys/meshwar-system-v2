@@ -64,14 +64,18 @@ jobs:
           assert e.get('aps-environment')=='production', 'Missing production APNs'
           domains=e.get('com.apple.developer.associated-domains',[])
           assert '*' in domains or 'applinks:shopkinto.com' in domains, 'Missing associated domains'
-          u=str(uuid.UUID(p['UUID'])).upper()
+          u=p['UUID']
+          uuid.UUID(u)
+          assert 'iOS' in p.get('Platform',[]), 'Wrong profile platform'
+          assert p.get('Name'), 'Missing profile name'
+          (d/'profile-name').write_text(p['Name'])
           certs=p['DeveloperCertificates']
           assert len(certs)==1, 'Expected one App Store distribution certificate'
           fp=hashlib.sha1(certs[0]).hexdigest().upper()
           (d/'uuid').write_text(u)
           (d/'fingerprint').write_text(fp)
           (d/'Distribution.entitlements').write_bytes(plistlib.dumps({'aps-environment':'production','com.apple.developer.associated-domains':['applinks:shopkinto.com']}))
-          (d/'ExportOptions.plist').write_bytes(plistlib.dumps({'method':'app-store-connect','destination':'export','signingStyle':'manual','teamID':team,'signingCertificate':fp,'provisioningProfiles':{bundle:u},'manageAppVersionAndBuildNumber':False,'uploadSymbols':True}))
+          (d/'ExportOptions.plist').write_bytes(plistlib.dumps({'method':'app-store-connect','destination':'export','signingStyle':'manual','teamID':team,'signingCertificate':fp,'provisioningProfiles':{bundle:p['Name']},'manageAppVersionAndBuildNumber':False,'uploadSymbols':True}))
           print('App Store profile, Team ID, App ID, APNs and Associated Domains: PASS')
           PY
           KEYCHAIN="$D/signing.keychain-db"
@@ -102,7 +106,10 @@ jobs:
           D="$RUNNER_TEMP/kinto-signing"
           UUID="$(cat "$D/uuid")"
           FP="$(cat "$D/fingerprint")"
-          xcodebuild -project mobile/ios/KintoPreview.xcodeproj -scheme KintoPreview -configuration Release -destination 'generic/platform=iOS' -archivePath "$D/KINTO.xcarchive" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$FP" DEVELOPMENT_TEAM=8GMLGZ8Z9T PROVISIONING_PROFILE_SPECIFIER="$UUID" CODE_SIGN_ENTITLEMENTS="$D/Distribution.entitlements" CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES archive > "$D/archive.log" 2>&1 || { grep -E 'error:|ARCHIVE FAILED' "$D/archive.log" | tail -30; exit 1; }
+          PROFILE_NAME="$(cat "$D/profile-name")"
+          test -s "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/$UUID.mobileprovision"
+          test -s "$HOME/Library/MobileDevice/Provisioning Profiles/$UUID.mobileprovision"
+          xcodebuild -project mobile/ios/KintoPreview.xcodeproj -scheme KintoPreview -configuration Release -destination 'generic/platform=iOS' -archivePath "$D/KINTO.xcarchive" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$FP" DEVELOPMENT_TEAM=8GMLGZ8Z9T PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" PROVISIONING_PROFILE="$UUID" CODE_SIGN_ENTITLEMENTS="$D/Distribution.entitlements" CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES archive > "$D/archive.log" 2>&1 || { grep -E 'error:|ARCHIVE FAILED' "$D/archive.log" | tail -30; exit 1; }
           echo 'Signed archive: PASS'
       - name: Export and verify App Store distribution package locally
         shell: bash
