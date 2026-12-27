@@ -383,3 +383,5 @@ jobs:
           fi
           security delete-keychain "$D/signing.keychain-db" 2>/dev/null || true
           rm -rf "$D"
+
+# New single attempt after the repository owner enabled this exact branch in ios-appstore.
