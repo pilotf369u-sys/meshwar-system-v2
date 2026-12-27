@@ -411,7 +411,9 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
               let action = message.body as? String, presentedViewController == nil else { return }
         let accountPage = frame.isMainFrame && current.path == "/dashboard.html"
         if accountPage && action == "testAlert" { testAlert(); return }
-        if frame.isMainFrame && pushRole(current.path) != nil && action == "push" {
+        let trustedVendorFrame = !frame.isMainFrame && current.path == "/vendor-dashboard.html" &&
+            frame.request.url?.path == "/vendor-dashboard-v2.html"
+        if (frame.isMainFrame || trustedVendorFrame) && pushRole(current.path) != nil && action == "push" {
 #if targetEnvironment(simulator)
             deviceNotice("نسخة المحاكي لا تتصل بخادم إشعارات Apple. استخدم اختبار التنبيه المحلي.")
 #else
@@ -520,7 +522,12 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
               ![...new URLSearchParams(location.search).keys()].some(x=>/^(viewedby|customerid)$/i.test(x)))
             return {token:window.KintoCustomerSessionV150?.read()?.token,client:()=>window.ensureCustomerPortalSupabase()};
           if(role==='vendor' && ['/vendor-dashboard.html','/vendor-dashboard-v2.html'].includes(location.pathname)){
-            try{return {token:JSON.parse(sessionStorage.getItem('meshwar_vendor_session_v95')||'null')?.token,client:()=>window.MeshwarVendorRuntime?.sb}}catch{return null}
+            try{
+              const target=location.pathname==='/vendor-dashboard.html'?document.getElementById('vendorFrame')?.contentWindow:window;
+              if(!target || target.location.origin!==location.origin || target.location.pathname!=='/vendor-dashboard-v2.html')return null;
+              const read=()=>JSON.parse(target.sessionStorage.getItem('meshwar_vendor_session_v95')||'null')?.token;
+              return {token:read(),client:()=>target.MeshwarVendorRuntime?.sb};
+            }catch{return null}
           }
           if(role==='employee' && location.pathname==='/employee-dashboard.html')
             return {token:window.KintoEmployeeSessionV143?.read()?.token,client:()=>ensureEmployeeSupabase()};
@@ -627,6 +634,9 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                   const directory = window===top && ['/','/index.html','/local-stores.html'].includes(location.pathname);
                   const store = location.pathname === '/store.html';
                   const vendor = ['/vendor-dashboard.html','/vendor-dashboard-v2.html'].includes(location.pathname);
+                  const vendorPush = (()=>{try{return location.pathname==='/vendor-dashboard-v2.html' &&
+                    (window===top || (top.location.origin===location.origin && top.location.pathname==='/vendor-dashboard.html' &&
+                    top.document.getElementById('vendorFrame')?.contentWindow===window))}catch{return false}})();
                   const staff = window===top && ['/employee-dashboard.html','/admin-dashboard.html'].includes(location.pathname);
                   const customer = location.pathname === '/dashboard.html' && window === top &&
                     ![...new URLSearchParams(location.search).keys()].some(x => /^(viewedby|customerid)$/i.test(x));
@@ -640,7 +650,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                     input.after(b);
                   }
                   const directoryId = location.pathname==='/local-stores.html'?'storeSearch':'kintoV172LocalSearch';
-                  const requested=new URLSearchParams(location.search).get('notice');
+                  const requested=new URLSearchParams(vendorPush && window!==top?top.location.search:location.search).get('notice');
                   const panels={admin:'kintoAdminNoticePanelV430',orders:'kintoOrderNoticePanelV430',prices:'kintoPricePanel',stores:'kintoFollowPanel'};
                   let selected=false;
                   const paint=()=>{
@@ -651,10 +661,10 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                     }
                     if(store) append(byId('mwGlobalStoreSearchBtn'),'iosStoreScan','مسح');
                     if(vendor) append(byId('productBarcode'),'iosProductScan','مسح الباركود');
-                    if(customer) append(byId('notifications')?.querySelector('.panel-head,h2'),'iosNotify','إدارة إشعارات الآيفون');
-                    if(vendor && window===top) append(byId('vendorTabBtn-notifications'),'iosNotify','إشعارات الآيفون');
+                    if(customer) append(byId('notifications')?.querySelector('.panel-head,h2') || byId('notificationsContainer'),'iosNotify','إدارة إشعارات الآيفون');
+                    if(vendorPush) append(byId('vendorTabBtn-notifications'),'iosNotify','إشعارات الآيفون');
                     if(staff) append(byId('messageBell') || document.querySelector('.admin-brand-header'),'iosNotify','إشعارات الآيفون');
-                    if(!selected && vendor && window===top && requested==='admin' && byId('vendorTabBtn-notifications')) {
+                    if(!selected && vendorPush && requested==='admin' && byId('vendorTabBtn-notifications')) {
                       selected=true;byId('vendorTabBtn-notifications').click();
                     }
                     if(!selected && staff && location.pathname==='/employee-dashboard.html' && requested==='messages' && byId('messageBell')){
@@ -678,7 +688,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                       post('reviewPhoto'); return;
                     }
                     if(customer && b.id==='iosLocalTest'){post('testAlert');return}
-                    if((customer || staff || (vendor && window===top)) && b.id==='iosNotify'){post('push');return}
+                    if((customer || staff || vendorPush) && b.id==='iosNotify'){post('push');return}
                     if(!Object.prototype.hasOwnProperty.call(ids,b.id))return;
                     const input=byId(ids[b.id]);
                     if(!input)return;
