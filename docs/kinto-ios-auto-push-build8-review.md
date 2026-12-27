@@ -1,0 +1,12 @@
+# Build 8 automatic push candidate — isolated, no release
+
+Baseline: exact Build 7 source `1c7a5c4c7c595a2698fedf7360332f01083dc9bd`. Keep existing production web, order, payment, login, tracking and delivery paths unchanged.
+
+- Standard notifications no longer depend on UI buttons for employee/vendor/admin. Customer optional marketing remains a separate explicit choice.
+- Native foreground reconciliation checks existing role sessions locally every three seconds; it does **not** poll Supabase. It calls the existing validated role owner function through a new registration RPC only on binding/consent changes, with a 30-second failure backoff. iOS permission is requested once by the OS.
+- Device-specific proof is generated from 32 random bytes, stored in device-only Keychain before registration; no login session token is written to Keychain. Existing server worker checks role/session and registration time. Explicit logout and storage changes initiate unlinking, retrying after connectivity returns; old role delivered notices are cleared locally.
+- Legacy v3 device records without a v4 proof require separate pilot reconciliation on upgrade. Do not enroll a second record or turn on broad delivery before the old-device situation is verified. The pilot worker remains timeboxed.
+- Network outages can delay server-side unlink. Already handed-off APNs notifications cannot be recalled. No private customer/order content in the lock-screen payload. The old registration must not be used for a different account; the new native client waits for unlink confirmation before creating a new one. Real iPhone testing is mandatory, including logout during a network loss and account switches. The SQL fixture is synthetic and tests access scope, not actual APNs or iOS lifecycle.
+- Automatic enrollment never enables marketing without an explicit choice. After unlink and a completely new registration, opt-in defaults off (privacy-first).
+- Review migration in `mobile/ios/push/auto-push-v4-review.sql`. Not applied to production. Check isolated tests and unsigned build first. Reconfirm live schema before deploying any migration. No Apple sign or upload in validation workflow.
+- Rollback: keep/reinstall Build 7 if needed; disable candidate enrollment and stop pilot worker before removing v4 RPCs/columns. Preserve production v3 registration/worker. No change to general user data or order tables.

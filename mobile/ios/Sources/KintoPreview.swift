@@ -2,6 +2,8 @@ import Vision
 import AVFoundation
 import UserNotifications
 import UIKit
+import Security
+import CryptoKit
 import WebKit
 
 // The first release focuses on local shopping. External ordering remains out of scope.
@@ -35,10 +37,10 @@ final class KintoAppDelegate: UIResponder, UIApplicationDelegate, UNUserNotifica
                 path = "/vendor-dashboard-v2.html?notice=" + requested
             case "employee":
                 guard ["orders","messages"].contains(requested) else { completionHandler(); return }
-                path = "/employee-dashboard.html?notice=" + requested
+                path = "/external-shipping-shell.html?screen=employee&notice=" + requested
             case "admin":
                 guard ["orders","alerts"].contains(requested) else { completionHandler(); return }
-                path = "/admin-dashboard.html?section=" + (requested == "alerts" ? "customers" : "orders")
+                path = "/external-shipping-shell.html?screen=admin&section=" + (requested == "alerts" ? "customers" : "orders")
             default: completionHandler(); return
             }
             if let url = URL(string:"https://shopkinto.com" + path) {
@@ -86,6 +88,8 @@ final class KintoAppDelegate: UIResponder, UIApplicationDelegate, UNUserNotifica
         return true
     }
 
+    func applicationDidBecomeActive(_ application: UIApplication) { account?.refreshAutoPush() }
+
     private func routeShortcut(_ item: UIApplicationShortcutItem) -> Bool {
         guard let nav = window?.rootViewController as? UINavigationController,
               let controller = nav.viewControllers.first as? BrowserController,
@@ -109,6 +113,313 @@ final class KintoAppDelegate: UIResponder, UIApplicationDelegate, UNUserNotifica
         account.openPublicStoreLink(safe)
         return true
     }
+}
+
+// Native, account-scoped APNs registration. Never persist an account session token.
+private final class KintoAutoPush: NSObject, URLSessionTaskDelegate {
+    private struct Binding: Codable {
+        let role: String
+        let digest: String
+        let device: String
+        let proof: String
+        let environment: String
+        var confirmed: Bool
+        var pendingDetach: Bool
+    }
+    private static let keychainQuery: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: "com.shopkinto.ios.push.v4",
+        kSecAttrAccount as String: "device-binding"
+    ]
+    private let endpoint = "https://hsmmbloouskqdnptiiad.supabase.co/rest/v1/rpc/"
+    private let publicKey = "sb_publishable_6_IDhNRdtxboDuCfBeAulQ_RRrBqpFH"
+    private weak var web: WKWebView?
+    private var timer: Timer?
+    private var loaded = false
+    private var binding: Binding?
+    private var permission: Bool?
+    private var checkingPermission = false
+    private var apnsRequested = false
+    private var apnsToken: String?
+    private var reading = false
+    private var rpcBusy = false
+    private var nextRPC: TimeInterval = 0
+    private var observed: (role: String, digest: String)?
+    private var blocked: (role: String, digest: String?)?
+    private var pendingOffers: (digest: String, value: Bool)?
+    private var offerCompletion: ((Bool)->Void)?
+    private let context = #"""
+    const valid = role => {
+      try {
+        let raw;
+        if(role==='customer'){
+          if(localStorage.getItem('kinto_customer_logged_out_v150')==='1')return null;
+          raw=sessionStorage.getItem('kinto_customer_review_session_v132')||localStorage.getItem('kinto_customer_session_v150');
+        }else if(role==='employee')raw=sessionStorage.getItem('kinto_employee_session_v143');
+        else if(role==='admin')raw=sessionStorage.getItem('kinto_admin_session_v147');
+        else if(role==='vendor')raw=sessionStorage.getItem('meshwar_vendor_session_v95');
+        else return null;
+        const s=JSON.parse(raw||'null');
+        if(typeof s?.token!=='string'||!s.token.trim()||s.token.length>2048)return null;
+        if(!s.expiresAt||!Number.isFinite(Date.parse(s.expiresAt))||Date.parse(s.expiresAt)<=Date.now())return null;
+        return s.token;
+      }catch{return null}
+    };
+    if(location.origin!=='https://shopkinto.com'||window!==top)return null;
+    const routes={'/dashboard.html':'customer','/employee-dashboard.html':'employee','/admin-dashboard.html':'admin','/vendor-dashboard.html':'vendor','/vendor-dashboard-v2.html':'vendor'};
+    let role=routes[location.pathname]||null;
+    if(location.pathname==='/external-shipping-shell.html'){
+      try{
+        const screens=new URLSearchParams(location.search).getAll('screen');
+        const expected=screens.length===1&&['employee','admin'].includes(screens[0])?screens[0]:null;
+        const frame=document.getElementById('app')?.contentWindow;
+        if(expected&&frame?.location.origin===location.origin&&frame.location.pathname==='/'+expected+'-dashboard.html')role=expected;
+      }catch{role=null}
+    }
+    if(role==='customer'&&((typeof staffCustomerReadOnlyV151!=='undefined'&&staffCustomerReadOnlyV151)||[...new URLSearchParams(location.search).keys()].some(x=>/^viewedby$/i.test(x))))role=null;
+    if(role==='vendor'&&location.pathname==='/vendor-dashboard.html'){
+      try{
+        const frame=document.getElementById('vendorFrame')?.contentWindow;
+        if(!frame||frame.location.origin!==location.origin||frame.location.pathname!=='/vendor-dashboard-v2.html')role=null;
+      }catch{role=null}
+    }
+    return {role:role||'',token:valid(role)||'',previous:valid(previousRole)||''};
+    """#
+    init(web: WKWebView) {
+        self.web = web
+        super.init()
+        timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in self?.sync() }
+    }
+    deinit { timer?.invalidate() }
+    private func hash(_ input: String) -> String {
+        SHA256.hash(data: Data(input.utf8)).map { String(format:"%02x",$0) }.joined()
+    }
+    private func readBinding() -> Bool {
+        if loaded { return true }
+        var q = Self.keychainQuery
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var found: CFTypeRef?
+        let status = SecItemCopyMatching(q as CFDictionary, &found)
+        if status == errSecItemNotFound { loaded = true; return true }
+        guard status == errSecSuccess, let data = found as? Data,
+              let value = try? JSONDecoder().decode(Binding.self,from:data) else { return false }
+        binding = value
+        loaded = true
+        return true
+    }
+    @discardableResult private func save(_ value: Binding) -> Bool {
+        guard let data = try? JSONEncoder().encode(value) else { return false }
+        let attrs: [String:Any] = [kSecValueData as String:data]
+        var status = SecItemUpdate(Self.keychainQuery as CFDictionary,attrs as CFDictionary)
+        if status == errSecItemNotFound {
+            var q = Self.keychainQuery
+            q[kSecValueData as String] = data
+            q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            status = SecItemAdd(q as CFDictionary,nil)
+        }
+        if status == errSecSuccess { binding = value; loaded = true; return true }
+        return false
+    }
+    private func clearBinding() -> Bool {
+        let status = SecItemDelete(Self.keychainQuery as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { return false }
+        binding = nil
+        return true
+    }
+    private var active: Bool { UIApplication.shared.applicationState == .active }
+    private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+    func becameActive() {
+        permission = nil
+        apnsRequested = false
+        apnsToken = nil
+        nextRPC = 0
+        sync()
+    }
+    func receivedToken(_ token: String?) {
+        apnsToken = token
+        apnsRequested = false
+        if token == nil { nextRPC = now + 30 }
+        sync()
+    }
+    func logout(_ role: String) {
+        guard readBinding() else { return }
+        let digest = binding?.role == role ? binding?.digest : (observed?.role == role ? observed?.digest : nil)
+        blocked = (role,digest)
+        cancelOffers()
+        if binding?.role == role { markDetach() }
+        sync()
+    }
+    func setOffers(_ value: Bool, completion: @escaping (Bool)->Void) {
+        // Offers are never enabled by automatic registration: only this explicit customer choice.
+        guard let web = web, web.url?.path == "/dashboard.html",
+              web.url?.scheme == "https", web.url?.host == "shopkinto.com" else { completion(false); return }
+        web.callAsyncJavaScript(context,arguments:["previousRole":""],in:nil,in:.page) { [weak self] result in
+            guard let self = self, let data = (try? result.get()) as? [String:String],
+                  data["role"] == "customer", let token = data["token"], !token.isEmpty else { completion(false); return }
+            self.offerCompletion?(false)
+            self.offerCompletion = completion
+            self.pendingOffers = (self.hash(token),value)
+            self.nextRPC = 0
+            self.sync()
+        }
+    }
+    func sync() {
+        guard active, readBinding(), !rpcBusy, !reading else { return }
+        if let b = binding, b.pendingDetach { detach(b); return }
+        guard let web = web, let url = web.url, url.scheme == "https", url.host == "shopkinto.com", url.port == nil || url.port == 443 else { return }
+        reading = true
+        web.callAsyncJavaScript(context,arguments:["previousRole":binding?.role ?? ""],in:nil,in:.page) { [weak self, weak web] result in
+            guard let self = self else { return }
+            self.reading = false
+            guard self.active, web?.url == url, let data = (try? result.get()) as? [String:String] else { return }
+            self.reconcile(data)
+        }
+    }
+    private func reconcile(_ data: [String:String]) {
+        let role = data["role"] ?? ""
+        let token = data["token"] ?? ""
+        let previous = data["previous"] ?? ""
+        let candidate = ["customer","employee","vendor","admin"].contains(role) && !token.isEmpty
+        let digest = candidate ? hash(token) : ""
+        observed = candidate ? (role,digest) : nil
+        if let b = blocked {
+            if !candidate || role != b.role || (b.digest != nil && digest != b.digest) { blocked = nil }
+        }
+        if let b = binding {
+            if b.pendingDetach || previous.isEmpty || hash(previous) != b.digest ||
+                (candidate && (role != b.role || digest != b.digest)) ||
+                (apnsToken != nil && apnsToken != b.device) || permission == false {
+                markDetach()
+                if let pending = binding, pending.pendingDetach { detach(pending) }
+                return
+            }
+        }
+        guard candidate, blocked == nil else { return }
+        if let choice = pendingOffers, choice.digest != digest { cancelOffers() }
+        guard permission == true else {
+            if permission == nil { checkPermission() }
+            else { cancelOffers() }
+            return
+        }
+        guard let device = apnsToken else {
+            if !apnsRequested && now >= nextRPC {
+                apnsRequested = true
+                UIApplication.shared.registerForRemoteNotifications()
+            }
+            return
+        }
+        guard now >= nextRPC else { return }
+#if KINTO_APNS_SANDBOX
+        let environment = "sandbox"
+#else
+        let environment = "production"
+#endif
+        if binding == nil {
+            var bytes = [UInt8](repeating:0,count:32)
+            guard SecRandomCopyBytes(kSecRandomDefault,bytes.count,&bytes) == errSecSuccess else { return }
+            let proof = bytes.map{String(format:"%02x",$0)}.joined()
+            let b = Binding(role:role,digest:digest,device:device,proof:proof,environment:environment,confirmed:false,pendingDetach:false)
+            guard save(b) else { return } // durable proof before any network write
+        }
+        guard let b = binding, !b.pendingDetach else { return }
+        let offer = role == "customer" ? pendingOffers?.value : nil
+        if b.confirmed && offer == nil { return }
+        var payload: [String:Any] = ["p_role":role,"p_session_token":token,"p_device":device,"p_environment":environment,"p_proof":b.proof]
+        if let offer = offer { payload["p_offers"] = offer }
+        rpcBusy = true
+        rpc("kinto_register_ios_v4",payload) { [weak self] ok in
+            guard let self = self else { return }
+            self.rpcBusy = false
+            self.nextRPC = ok ? 0 : self.now + 30
+            if ok, var fresh = self.binding, fresh.proof == b.proof, !fresh.pendingDetach {
+                fresh.confirmed = true
+                _ = self.save(fresh)
+                if let offer = offer, self.pendingOffers?.value == offer && self.pendingOffers?.digest == digest {
+                    self.pendingOffers = nil
+                    self.offerCompletion?(true)
+                    self.offerCompletion = nil
+                }
+            }
+            self.sync()
+        }
+    }
+    private func checkPermission() {
+        guard !checkingPermission else { return }
+        checkingPermission = true
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { [weak self] settings in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                if settings.authorizationStatus == .notDetermined && self.active && self.blocked == nil {
+                    center.requestAuthorization(options:[.alert,.sound,.badge]) { allowed,_ in
+                        DispatchQueue.main.async {
+                            self.checkingPermission = false
+                            self.permission = allowed
+                            self.sync()
+                        }
+                    }
+                } else {
+                    self.checkingPermission = false
+                    self.permission = [.authorized,.provisional,.ephemeral].contains(settings.authorizationStatus)
+                    self.sync()
+                }
+            }
+        }
+    }
+    private func cancelOffers() {
+        pendingOffers = nil
+        offerCompletion?(false)
+        offerCompletion = nil
+    }
+    private func markDetach() {
+        guard var b = binding else { return }
+        b.pendingDetach = true
+        // Even if keychain write fails, keep pending in memory and attempt revocation.
+        if !save(b) { binding = b }
+        cancelOffers()
+        nextRPC = 0
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+    }
+    private func detach(_ b: Binding) {
+        guard !rpcBusy, now >= nextRPC else { return }
+        rpcBusy = true
+        rpc("kinto_detach_ios_v4",["p_device":b.device,"p_environment":b.environment,"p_proof":b.proof]) { [weak self] ok in
+            guard let self = self else { return }
+            self.rpcBusy = false
+            if ok && self.binding?.proof == b.proof && self.clearBinding() {
+                self.nextRPC = 0
+                self.sync()
+            } else { self.nextRPC = self.now + 30 }
+        }
+    }
+    private func rpc(_ name: String,_ payload: [String:Any],_ finished: @escaping (Bool)->Void) {
+        guard ["kinto_register_ios_v4","kinto_detach_ios_v4"].contains(name),
+              let url = URL(string:endpoint+name), let body = try? JSONSerialization.data(withJSONObject:payload) else { finished(false); return }
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.urlCache = nil
+        config.timeoutIntervalForRequest = 10
+        config.timeoutIntervalForResource = 15
+        let session = URLSession(configuration:config,delegate:self,delegateQueue:nil)
+        var request = URLRequest(url:url)
+        request.httpMethod = "POST"
+        request.httpBody = body
+        request.setValue(publicKey,forHTTPHeaderField:"apikey")
+        request.setValue("Bearer "+publicKey,forHTTPHeaderField:"Authorization")
+        request.setValue("application/json",forHTTPHeaderField:"Content-Type")
+        session.dataTask(with:request) { data,response,error in
+            session.finishTasksAndInvalidate()
+            let ok = error == nil && (response as? HTTPURLResponse)?.statusCode == 200 &&
+                data.flatMap { (try? JSONSerialization.jsonObject(with:$0,options:.fragmentsAllowed)) as? Bool } == true
+            DispatchQueue.main.async { finished(ok) }
+        }.resume()
+    }
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
 }
 
 // A tap fetches only the existing public support settings, without cookies,
@@ -294,7 +605,6 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private var supportTapAt: TimeInterval = 0
     private var supportTapPage: String?
     private let deviceWorld = WKContentWorld.world(name: "KINTO.Device")
-    private var registrationID: UUID?
     private func deviceNotice(_ text: String, settings: Bool = false) {
         guard presentedViewController == nil else { return }
         let alert = UIAlertController(title: "KINTO", message: text, preferredStyle: .alert)
@@ -413,11 +723,19 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         if accountPage && action == "testAlert" { testAlert(); return }
         let trustedVendorFrame = !frame.isMainFrame && current.path == "/vendor-dashboard.html" &&
             frame.request.url?.path == "/vendor-dashboard-v2.html"
-        if (frame.isMainFrame || trustedVendorFrame) && pushRole(current.path) != nil && action == "push" {
+        let role = pushRole(current)
+        let trustedStaffFrame = !frame.isMainFrame && current.path == "/external-shipping-shell.html" &&
+            (role == "employee" || role == "admin") &&
+            frame.request.url?.path == "/" + (role ?? "") + "-dashboard.html"
+        if (frame.isMainFrame || trustedVendorFrame || trustedStaffFrame), let role = role, action == "pushLogout" {
+            autoPush?.logout(role)
+            return
+        }
+        if accountPage && action == "push" {
 #if targetEnvironment(simulator)
             deviceNotice("نسخة المحاكي لا تتصل بخادم إشعارات Apple. استخدم اختبار التنبيه المحلي.")
 #else
-            if let role = pushRole(current.path) { choosePush(role) }
+            chooseOffers()
 #endif
             return
         }
@@ -501,114 +819,34 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             }
         }
     }
-    private var offersAllowed = false
-    private var registrationRole: String?
-    private func pushRole(_ path: String) -> String? {
-        switch path {
+    private var autoPush: KintoAutoPush?
+    private func pushRole(_ url: URL) -> String? {
+        switch url.path {
         case "/dashboard.html": return "customer"
         case "/vendor-dashboard.html", "/vendor-dashboard-v2.html": return "vendor"
         case "/employee-dashboard.html": return "employee"
         case "/admin-dashboard.html": return "admin"
+        case "/external-shipping-shell.html":
+            let screens = URLComponents(url:url,resolvingAgainstBaseURL:false)?.queryItems?.filter { $0.name == "screen" } ?? []
+            guard screens.count == 1, let role = screens.first?.value, ["employee","admin"].contains(role) else { return nil }
+            return role
         default: return nil
         }
     }
-    // All identities derive from the existing role-scoped session; the server revalidates it.
-    // Never use staffCustomerReadOnly or a displayed account ID to register a customer.
-    private let pushContext = """
-        const context = () => {
-          if (location.origin !== 'https://shopkinto.com' || window !== top) return null;
-          if (role==='customer' && location.pathname==='/dashboard.html' &&
-              !(typeof staffCustomerReadOnlyV151 !== 'undefined' && staffCustomerReadOnlyV151) &&
-              ![...new URLSearchParams(location.search).keys()].some(x=>/^(viewedby|customerid)$/i.test(x)))
-            return {token:window.KintoCustomerSessionV150?.read()?.token,client:()=>window.ensureCustomerPortalSupabase()};
-          if(role==='vendor' && ['/vendor-dashboard.html','/vendor-dashboard-v2.html'].includes(location.pathname)){
-            try{
-              const target=location.pathname==='/vendor-dashboard.html'?document.getElementById('vendorFrame')?.contentWindow:window;
-              if(!target || target.location.origin!==location.origin || target.location.pathname!=='/vendor-dashboard-v2.html')return null;
-              const read=()=>JSON.parse(target.sessionStorage.getItem('meshwar_vendor_session_v95')||'null')?.token;
-              return {token:read(),client:()=>target.MeshwarVendorRuntime?.sb};
-            }catch{return null}
-          }
-          if(role==='employee' && location.pathname==='/employee-dashboard.html')
-            return {token:window.KintoEmployeeSessionV143?.read()?.token,client:()=>ensureEmployeeSupabase()};
-          if(role==='admin' && location.pathname==='/admin-dashboard.html')
-            return {token:window.KintoAdminSessionV147?.read()?.token,client:()=>ensureCustomerSupabase()};
-          return null;
-        };
-        """
-    private func choosePush(_ role: String) {
-        let customer = role == "customer"
-        let message = customer ? "تشمل العروض رسائل الإدارة الترويجية وتخفيضات المنتجات وجديد المتاجر التي تتابعها." : "ستصلك تنبيهات العمل المخصصة لحسابك، ويمكنك إيقافها."
-        let sheet = UIAlertController(title: "إشعارات الآيفون", message: message, preferredStyle: .alert)
-        sheet.addAction(UIAlertAction(title: customer ? "الطلبات والتقييمات فقط" : "تفعيل إشعارات حسابي", style: .default) { [weak self] _ in self?.enablePush(role, false) })
-        if customer {
-            sheet.addAction(UIAlertAction(title: "أوافق على الكل بما فيه العروض", style: .default) { [weak self] _ in self?.enablePush(role, true) })
-        }
-        sheet.addAction(UIAlertAction(title: "إيقاف تنبيهات الحساب على كل الأجهزة", style: .destructive) { [weak self] _ in
-            guard let self = self else { return }
-            self.registrationID = nil
-            self.registrationRole = nil
-            self.browser.callAsyncJavaScript(self.pushContext + """
-            const c=context();if(!c?.token)return false;
-            const client=await c.client();
-            if(!client || c.token!==context()?.token)return false;
-            const r=await client.rpc('kinto_stop_ios_v3',{p_role:role,p_session_token:c.token});
-            return !r.error && r.data===true;
-            """, arguments:["role":role], in:nil, in:.page) { [weak self] result in
-                let stopped = (try? result.get()) as? Bool == true
-                self?.deviceNotice(stopped ? "تم إيقاف إشعارات الحساب على كل الأجهزة." : "لم يتأكد الإيقاف. تحقق من الاتصال.",settings:!stopped)
-            }
-        })
-        sheet.addAction(UIAlertAction(title: "إلغاء", style: .cancel))
-        present(sheet, animated:true)
-    }
-    private func enablePush(_ role: String, _ offers: Bool) {
-        offersAllowed = offers
-        let request = UUID()
-        registrationID = request
-        registrationRole = role
-        browser.callAsyncJavaScript(pushContext + """
-        const c=context();if(!c?.token)return false;
-        const client=await c.client();if(!client || c.token!==context()?.token)return false;
-        window.kintoBindDevice=async(device,environment,offers)=>{
-          if(c.token!==context()?.token)return false;
-          const result=await client.rpc('kinto_register_ios_v3',{p_role:role,p_session_token:c.token,p_device:device,p_environment:environment,p_offers:offers});
-          return !result.error && result.data===true;
-        };
-        return true;
-        """, arguments:["role":role],in:nil,in:.page) { [weak self] result in
-            guard let self = self, self.registrationID == request else { return }
-            guard (try? result.get()) as? Bool == true else {
-                self.registrationID = nil; self.registrationRole = nil
-                self.deviceNotice("سجل الدخول إلى حسابك أولاً.");return
-            }
-            UNUserNotificationCenter.current().requestAuthorization(options: [.alert,.sound,.badge]) { allowed, _ in
-                DispatchQueue.main.async {
-                    guard self.registrationID == request else { return }
-                    guard allowed else {
-                        self.registrationID = nil; self.registrationRole = nil
-                        self.deviceNotice("التنبيهات غير مفعّلة.", settings: true);return
-                    }
-                    UIApplication.shared.registerForRemoteNotifications()
+
+    func refreshAutoPush() { autoPush?.becameActive() }
+    func pushResult(_ token: String?) { autoPush?.receivedToken(token) }
+    private func chooseOffers() {
+        let sheet = UIAlertController(title:"خيارات العروض",message:"إشعارات الطلبات والتقييمات تلقائية عند السماح من إعدادات الآيفون. يمكنك اختيار إشعارات العروض والمتاجر والتخفيضات.",preferredStyle:.alert)
+        for (title,value) in [("تفعيل عروض حسابي",true),("إيقاف عروض حسابي",false)] {
+            sheet.addAction(UIAlertAction(title:title,style:.default) { [weak self] _ in
+                self?.autoPush?.setOffers(value) { [weak self] ok in
+                    self?.deviceNotice(ok ? "تم حفظ اختيار العروض." : "لم يتأكد حفظ الاختيار. تحقق من الاتصال وإعدادات الإشعارات.")
                 }
-            }
+            })
         }
-    }
-    func pushResult(_ token: String?) {
-        guard registrationID != nil, let role = registrationRole else { return }
-        registrationID = nil
-        registrationRole = nil
-        guard let url = browser.url, pushRole(url.path) == role, KintoURLPolicy.classify(url.absoluteString) == .account else { return }
-        guard let token = token else { deviceNotice("تعذّر تسجيل الجهاز لدى Apple. حاول لاحقاً."); return }
-#if KINTO_APNS_SANDBOX
-        let environment = "sandbox"
-#else
-        let environment = "production"
-#endif
-        browser.callAsyncJavaScript("return typeof window.kintoBindDevice === 'function' && await window.kintoBindDevice(device,env,offers)", arguments: ["device":token,"env":environment,"offers":offersAllowed], in: nil, in: .page) { [weak self] result in
-            let ok = (try? result.get()) as? Bool
-            self?.deviceNotice(ok == true ? "تم حفظ اختيار إشعارات هذا الجهاز." : "تعذّر ربط التنبيهات بحسابك. حاول لاحقاً.")
-        }
+        sheet.addAction(UIAlertAction(title:"إلغاء",style:.cancel))
+        present(sheet,animated:true)
     }
     private let supportWorld = WKContentWorld.world(name: "KINTO.SupportGesture")
     private var onDraftReady: ((WorldOrderHandoff.Draft) -> Void)?
@@ -637,9 +875,16 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                   const vendorPush = (()=>{try{return location.pathname==='/vendor-dashboard-v2.html' &&
                     (window===top || (top.location.origin===location.origin && top.location.pathname==='/vendor-dashboard.html' &&
                     top.document.getElementById('vendorFrame')?.contentWindow===window))}catch{return false}})();
-                  const staff = window===top && ['/employee-dashboard.html','/admin-dashboard.html'].includes(location.pathname);
+                  const staff = (()=>{try{
+                    if(!['/employee-dashboard.html','/admin-dashboard.html'].includes(location.pathname))return false;
+                    if(window===top)return true;
+                    const screen=new URLSearchParams(top.location.search).getAll('screen');
+                    return top.location.origin===location.origin && top.location.pathname==='/external-shipping-shell.html' &&
+                      screen.length===1 && ['employee','admin'].includes(screen[0]) && location.pathname==='/'+screen[0]+'-dashboard.html' &&
+                      top.document.getElementById('app')?.contentWindow===window;
+                  }catch{return false}})();
                   const customer = location.pathname === '/dashboard.html' && window === top &&
-                    ![...new URLSearchParams(location.search).keys()].some(x => /^(viewedby|customerid)$/i.test(x));
+                    ![...new URLSearchParams(location.search).keys()].some(x => /^viewedby$/i.test(x));
                   const post = x => window.webkit.messageHandlers.kintoDevice.postMessage(x);
                   const byId = id => document.getElementById(id);
                   function append(input,id,title) {
@@ -650,7 +895,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                     input.after(b);
                   }
                   const directoryId = location.pathname==='/local-stores.html'?'storeSearch':'kintoV172LocalSearch';
-                  const requested=new URLSearchParams(vendorPush && window!==top?top.location.search:location.search).get('notice');
+                  const requested=new URLSearchParams((vendorPush||staff) && window!==top?top.location.search:location.search).get('notice');
                   const panels={admin:'kintoAdminNoticePanelV430',orders:'kintoOrderNoticePanelV430',prices:'kintoPricePanel',stores:'kintoFollowPanel'};
                   let selected=false;
                   const paint=()=>{
@@ -661,9 +906,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                     }
                     if(store) append(byId('mwGlobalStoreSearchBtn'),'iosStoreScan','مسح');
                     if(vendor) append(byId('productBarcode'),'iosProductScan','مسح الباركود');
-                    if(customer) append(byId('notifications')?.querySelector('.panel-head,h2') || byId('notificationsContainer'),'iosNotify','إدارة إشعارات الآيفون');
-                    if(vendorPush) append(byId('vendorTabBtn-notifications'),'iosNotify','إشعارات الآيفون');
-                    if(staff) append(byId('messageBell') || document.querySelector('.admin-brand-header'),'iosNotify','إشعارات الآيفون');
+                    if(customer) append(byId('notifications')?.querySelector('.panel-head,h2') || byId('notificationsContainer'),'iosNotify','خيارات العروض');
                     if(!selected && vendorPush && requested==='admin' && byId('vendorTabBtn-notifications')) {
                       selected=true;byId('vendorTabBtn-notifications').click();
                     }
@@ -680,6 +923,10 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                   let pending;
                   document.addEventListener('click',e=>{
                     if(!e.isTrusted)return;
+                    const control=e.target.closest?.('button,a');
+                    if(control && ((customer && control.id==='customerLogoutBtn') ||
+                       (staff && control.matches('.logout-link,button[onclick^="employeeVerifiedLogout"]')) ||
+                       (vendorPush && control.matches('button[onclick="vendorLogout()"]'))))post('pushLogout');
                     const b=e.target.closest?.('button');
                     if(!b)return;
                     if(customer && b.id==='reviewCameraBtn' && byId('reviewCameraInput')){
@@ -688,7 +935,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                       post('reviewPhoto'); return;
                     }
                     if(customer && b.id==='iosLocalTest'){post('testAlert');return}
-                    if((customer || staff || vendorPush) && b.id==='iosNotify'){post('push');return}
+                    if(customer && b.id==='iosNotify'){post('push');return}
                     if(!Object.prototype.hasOwnProperty.call(ids,b.id))return;
                     const input=byId(ids[b.id]);
                     if(!input)return;
@@ -801,6 +1048,9 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
         browser = WKWebView(frame: .zero, configuration: config)
         browser.navigationDelegate = self
+#if !targetEnvironment(simulator)
+        if case .account = mode { autoPush = KintoAutoPush(web:browser); autoPush?.becameActive() }
+#endif
         browser.uiDelegate = self
         browser.allowsBackForwardNavigationGestures = true
         browser.translatesAutoresizingMaskIntoConstraints = false

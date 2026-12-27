@@ -1,0 +1,422 @@
+name: KINTO iOS Build 8 TestFlight single delivery
+on:
+  push:
+    branches: [app/kinto-push-all-roles]
+    paths: [.github/workflows/ios-build8-testflight.yml]
+permissions:
+  contents: read
+concurrency:
+  group: kinto-ios-signing
+  cancel-in-progress: false
+jobs:
+  verify-ci:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    timeout-minutes: 25
+    steps:
+      - name: Verify release branch contains the exact tested iOS source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Confirm merged source and unchanged iOS files
+        shell: bash
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor 1f224d2a057ad3040d98de32a18ba619b5470b7c HEAD
+          git diff --exit-code 1f224d2a057ad3040d98de32a18ba619b5470b7c HEAD -- mobile/ios
+      - name: Wait for exact isolated Build 8 verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 60); do
+            result=$(gh api "repos/${{ github.repository }}/actions/runs/52146977190")
+            test "$(jq -r .head_sha <<< "$result")" = 1f224d2a057ad3040d98de32a18ba619b5470b7c
+            status=$(jq -r .status <<< "$result")
+            if [ "$status" = completed ]; then
+              test "$(jq -r .conclusion <<< "$result")" = success
+              echo "Exact isolated Build 8 verification passed"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "Verification not complete; no signing or upload."
+          exit 1
+  sign:
+    needs: verify-ci
+    if: github.ref == 'refs/heads/app/kinto-push-all-roles' && github.run_attempt == 1
+    environment: ios-appstore
+    runs-on: macos-15-intel
+    timeout-minutes: 50
+    steps:
+      - name: Checkout verified all-role Build 8
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 1f224d2a057ad3040d98de32a18ba619b5470b7c
+          persist-credentials: false
+      - name: Select Xcode and check SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 1f224d2a057ad3040d98de32a18ba619b5470b7c
+          XCODE=$(python3 -c 'import glob,re; paths=[x for x in glob.glob("/Applications/Xcode_*.app") if re.fullmatch(r".*/Xcode_[0-9.]+[.]app",x)]; print(max(paths,key=lambda x:tuple(map(int,re.findall(r"[0-9]+",x)))) if paths else "/Applications/Xcode.app")')
+          export DEVELOPER_DIR="$XCODE/Contents/Developer"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          xcodebuild -version
+          python3 -c 'import sys; assert int(sys.argv[1].split(".")[0]) >= 26; assert int(sys.argv[2].split(".")[0]) >= 26' "$(xcodebuild -version | awk '/^Xcode/{print $2}')" "$(xcrun --sdk iphoneos --show-sdk-version)"
+      - name: Validate provisioning profile and import existing signing identity
+        shell: bash
+        env:
+          P12_B64: ${{ secrets.IOS_DISTRIBUTION_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
+          PROFILE_B64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${P12_B64:?Missing certificate secret}"
+          : "${P12_PASSWORD:?Missing password secret}"
+          : "${PROFILE_B64:?Missing profile secret}"
+          D="$RUNNER_TEMP/kinto-signing"
+          mkdir -p "$D"
+          printf '%s' "$P12_B64" | base64 -D > "$D/signing.p12"
+          printf '%s' "$PROFILE_B64" | base64 -D > "$D/profile.mobileprovision"
+          security cms -D -i "$D/profile.mobileprovision" > "$D/profile.plist"
+          python3 - "$D" <<'PY'
+          import datetime, hashlib, pathlib, plistlib, sys, uuid
+          d=pathlib.Path(sys.argv[1])
+          p=plistlib.loads((d/'profile.plist').read_bytes())
+          e=p['Entitlements']
+          team='8GMLGZ8Z9T'
+          bundle='com.shopkinto.ios'
+          assert p['TeamIdentifier']==[team], 'Wrong Apple team'
+          assert e['application-identifier']==team+'.'+bundle, 'Wrong App ID'
+          assert e['com.apple.developer.team-identifier']==team, 'Wrong entitlement team'
+          assert p['ExpirationDate']>datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None), 'Profile expired'
+          assert not p.get('ProvisionedDevices') and not p.get('ProvisionsAllDevices'), 'Not App Store distribution'
+          assert e.get('get-task-allow') is False, 'Development profile'
+          assert e.get('aps-environment')=='production', 'Missing production APNs'
+          domains=e.get('com.apple.developer.associated-domains',[])
+          assert '*' in domains or 'applinks:shopkinto.com' in domains, 'Missing associated domains'
+          u=p['UUID']
+          uuid.UUID(u)
+          assert 'iOS' in p.get('Platform',[]), 'Wrong profile platform'
+          assert p.get('Name'), 'Missing profile name'
+          (d/'profile-name').write_text(p['Name'])
+          certs=p['DeveloperCertificates']
+          assert len(certs)==1, 'Expected one App Store distribution certificate'
+          fp=hashlib.sha1(certs[0]).hexdigest().upper()
+          (d/'uuid').write_text(u)
+          (d/'fingerprint').write_text(fp)
+          (d/'Distribution.entitlements').write_bytes(plistlib.dumps({'aps-environment':'production','com.apple.developer.associated-domains':['applinks:shopkinto.com']}))
+          (d/'ExportOptions.plist').write_bytes(plistlib.dumps({'method':'app-store-connect','destination':'export','signingStyle':'manual','teamID':team,'signingCertificate':fp,'provisioningProfiles':{bundle:p['Name']},'manageAppVersionAndBuildNumber':False,'uploadSymbols':True}))
+          print('App Store profile, Team ID, App ID, APNs and Associated Domains: PASS')
+          PY
+          KEYCHAIN="$D/signing.keychain-db"
+          KC_PASSWORD="$(openssl rand -hex 32)"
+          echo "::add-mask::$KC_PASSWORD"
+          security create-keychain -p "$KC_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KC_PASSWORD" "$KEYCHAIN"
+          security import "$D/signing.p12" -P "$P12_PASSWORD" -t cert -f pkcs12 -k "$KEYCHAIN" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN"
+          rm -f "$D/signing.p12"
+          FP="$(cat "$D/fingerprint")"
+          if ! security find-identity -v -p codesigning "$KEYCHAIN" | grep -F "$FP" >/dev/null; then
+            echo "::error::The imported signing identity is missing, untrusted or does not match the provisioning profile."
+            exit 1
+          fi
+          UUID="$(cat "$D/uuid")"
+          for dir in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$dir"
+            cp "$D/profile.mobileprovision" "$dir/$UUID.mobileprovision"
+          done
+          echo 'Certificate/private key and provisioning profile match: PASS'
+      - name: Archive signed iPhone build with existing identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/kinto-signing"
+          UUID="$(cat "$D/uuid")"
+          FP="$(cat "$D/fingerprint")"
+          PROFILE_NAME="$(cat "$D/profile-name")"
+          test -s "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/$UUID.mobileprovision"
+          test -s "$HOME/Library/MobileDevice/Provisioning Profiles/$UUID.mobileprovision"
+          xcodebuild -project mobile/ios/KintoPreview.xcodeproj -scheme KintoPreview -configuration Release -destination 'generic/platform=iOS' -archivePath "$D/KINTO.xcarchive" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$FP" DEVELOPMENT_TEAM=8GMLGZ8Z9T PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" PROVISIONING_PROFILE="$UUID" CODE_SIGN_ENTITLEMENTS="$D/Distribution.entitlements" CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES archive > "$D/archive.log" 2>&1 || { grep -E 'error:|ARCHIVE FAILED' "$D/archive.log" | tail -30; exit 1; }
+          echo 'Signed archive: PASS'
+      - name: Export and verify App Store distribution package locally
+        shell: bash
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/kinto-signing"
+          xcodebuild -exportArchive -archivePath "$D/KINTO.xcarchive" -exportOptionsPlist "$D/ExportOptions.plist" -exportPath "$D/export" > "$D/export.log" 2>&1 || { grep -E 'error:|EXPORT FAILED' "$D/export.log" | tail -30; exit 1; }
+          IPA="$(find "$D/export" -maxdepth 1 -name '*.ipa' -type f -print)"
+          test -n "$IPA" && test -f "$IPA"
+          unzip -q "$IPA" -d "$D/verify"
+          APP="$D/verify/Payload/KintoPreview.app"
+          test -d "$APP"
+          codesign --verify --deep --strict "$APP"
+          codesign -d --entitlements :- "$APP" > "$D/signed-entitlements.plist" 2>/dev/null
+          python3 - "$APP" "$D" <<'PY'
+          import pathlib, plistlib, sys
+          app,d=map(pathlib.Path,sys.argv[1:])
+          e=plistlib.loads((d/'signed-entitlements.plist').read_bytes())
+          i=plistlib.loads((app/'Info.plist').read_bytes())
+          assert i['CFBundleIdentifier']=='com.shopkinto.ios'
+          assert i['CFBundleDisplayName']=='KINTO'
+          assert i['CFBundleShortVersionString']=='1.0.0'
+          assert str(i['CFBundleVersion'])=='8'
+          expected={'UIInterfaceOrientationPortrait','UIInterfaceOrientationPortraitUpsideDown','UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight'}
+          assert set(i.get('UIDeviceFamily',[]))=={1,2}, 'Unexpected device families'
+          assert set(i.get('UISupportedInterfaceOrientations',[]))==expected, 'Missing default orientations'
+          assert set(i.get('UISupportedInterfaceOrientations~ipad',i.get('UISupportedInterfaceOrientations~iPad',[])))==expected, 'Missing iPad multitasking orientations'
+          assert i.get('UISupportedInterfaceOrientations~iphone',i.get('UISupportedInterfaceOrientations~iPhone',[]))==['UIInterfaceOrientationPortrait'], 'Unexpected iPhone orientations'
+          print('Exported iPhone and iPad orientations: PASS')
+          assert e['application-identifier']=='8GMLGZ8Z9T.com.shopkinto.ios'
+          assert e['com.apple.developer.team-identifier']=='8GMLGZ8Z9T'
+          assert e['aps-environment']=='production'
+          assert e['com.apple.developer.associated-domains']==['applinks:shopkinto.com']
+          assert not e.get('get-task-allow',False)
+          assert (app/'PrivacyInfo.xcprivacy').is_file()
+          assert (app/'ios-deletion-candidate.js').is_file()
+          print('Signed bundle, version, privacy manifest and production entitlements: PASS')
+          PY
+          xcrun lipo "$APP/KintoPreview" -verify_arch arm64
+          if /usr/bin/strings "$APP/KintoPreview" | grep -E -- '--deletion-test|--deletion-fixture|--isolation-test|--reader-test' > "$D/debug-flags.txt"; then exit 1; fi
+          echo 'Distribution package export and verification: PASS'
+          echo 'Local export verified; the next step uploads directly to Apple, not to public artifacts.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Check Apple records and perform one verified delivery
+        shell: bash
+        timeout-minutes: 30
+        env:
+          ASC_KEY_B64: ${{ secrets.ASC_API_KEY_BASE64 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${ASC_KEY_B64:?Missing App Store Connect private key}"
+          : "${ASC_KEY_ID:?Missing key ID}"
+          : "${ASC_ISSUER_ID:?Missing issuer ID}"
+          [[ "$ASC_KEY_ID" =~ ^[A-Z0-9]{10}$ ]] || { echo "::error::Invalid key ID"; exit 1; }
+          [[ "$ASC_ISSUER_ID" =~ ^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$ ]] || { echo "::error::Invalid issuer ID"; exit 1; }
+          D="$RUNNER_TEMP/kinto-signing"
+          IPA="$(find "$D/export" -maxdepth 1 -name '*.ipa' -type f -print)"
+          test -n "$IPA" && test -f "$IPA"
+          KEYDIR="$D/asc-private-keys"
+          mkdir -p "$KEYDIR"
+          export API_PRIVATE_KEYS_DIR="$KEYDIR"
+          KEY="$KEYDIR/AuthKey_$ASC_KEY_ID.p8"
+          trap 'rm -f "$KEY"' EXIT
+          printf '%s' "$ASC_KEY_B64" | base64 -D > "$KEY"
+          openssl pkey -in "$KEY" -check -noout >/dev/null
+          unset ASC_KEY_B64
+          cat > "$D/asc-check.js" <<'JS'
+          const crypto = require('node:crypto');
+          const app = '6852027045';
+          const appPath = '/v1/apps/' + app;
+          const paths = [appPath, appPath + '/buildUploads', appPath + '/builds'];
+          const kid = process.env.ASC_KEY_ID;
+          const iss = process.env.ASC_ISSUER_ID;
+          const fs = require('node:fs');
+          const mode = process.argv[2];
+          if (!['preflight','postflight'].includes(mode)) throw Error('Invalid mode');
+          if (!kid || !iss) throw Error('Missing required API secrets');
+          if (!/^[A-Z0-9]{10}$/.test(kid) || !/^[a-f0-9-]{36}$/i.test(iss)) throw Error('Invalid API identifiers');
+          const key = crypto.createPrivateKey(fs.readFileSync(process.env.API_PRIVATE_KEYS_DIR+'/AuthKey_'+kid+'.p8'));
+          if (key.asymmetricKeyType !== 'ec') throw Error('Unexpected key type');
+          delete process.env.ASC_KEY_B64; delete process.env.ASC_KEY_ID; delete process.env.ASC_ISSUER_ID;
+          const encode = obj => Buffer.from(JSON.stringify(obj)).toString('base64url');
+          
+          function tokenFor(path) {
+            const now = Math.floor(Date.now()/1000);
+            const payload={iss,iat:now,exp:now+120,aud:'appstoreconnect-v1'};
+            // Apple rejected the exact scoped buildUploads GET. Scope is optional.
+            // Only this endpoint uses a short-lived unscoped token; requests remain GET-only.
+            if(path !== paths[1]) payload.scope=['GET '+path];
+            const input=encode({alg:'ES256',kid,typ:'JWT'})+'.'+encode(payload);
+            return input+'.'+crypto.sign('sha256',Buffer.from(input),{key,dsaEncoding:'ieee-p1363'}).toString('base64url');
+          }
+          const allowed = new Set(paths);
+          const safeCode = v => String(v??'').replace(/[^A-Za-z0-9_.-]/g,'').slice(0,100);
+          let failed = false;
+          async function read(path) {
+            if (!allowed.has(path)) throw Error('Unexpected path');
+            const res = await fetch('https://api.appstoreconnect.apple.com'+path,{method:'GET',headers:{Authorization:'Bearer '+tokenFor(path),Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(30000)});
+            console.log(path.split('/').at(-1)+' HTTP '+res.status);
+            const body = await res.json();
+            if(!res.ok) {
+              console.log('Apple API error codes: '+(body.errors||[]).map(e=>safeCode(e.code)).join(', '));
+              failed=true; return null;
+            }
+            return body;
+          }
+          function stateView(state) {
+            if(typeof state==='string') return safeCode(state);
+            if(!state) return null;
+            return {state:safeCode(state.state),errors:(state.errors||[]).map(e=>safeCode(e.code)),warnings:(state.warnings||[]).map(e=>safeCode(e.code))};
+          }
+          (async()=>{
+            const a=await read(paths[0]);
+            if(!a || a.data?.attributes?.bundleId!=='com.shopkinto.ios') throw Error('KINTO app identity not verified');
+            console.log('KINTO app ID and bundle ID: MATCH');
+            const uploads=await read(paths[1]);
+            if(uploads){
+              console.log('UPLOAD_COUNT '+(uploads.meta?.paging?.total??uploads.data.length));
+              for(const d of uploads.data) {
+                const x=d.attributes||{};
+                console.log('UPLOAD '+JSON.stringify({version:x.cfBundleShortVersionString,build:x.cfBundleVersion,platform:safeCode(x.platform),createdDate:x.createdDate,uploadedDate:x.uploadedDate,state:stateView(x.state)}));
+              }
+            }
+            const builds=await read(paths[2]);
+            if(builds){
+              console.log('BUILD_COUNT '+(builds.meta?.paging?.total??builds.data.length));
+              for(const d of builds.data){
+                const x=d.attributes||{};
+                console.log('BUILD '+JSON.stringify({build:x.version,uploadedDate:x.uploadedDate,processingState:safeCode(x.processingState),expired:x.expired}));
+              }
+            }
+            if(failed || !uploads || !builds) throw Error('API read incomplete');
+            const matching = (list, field) => {
+              if (!Array.isArray(list.data)) throw Error('Invalid list response');
+              const n=list.meta?.paging?.total??list.data.length;
+              if(!Number.isSafeInteger(n)||n!==list.data.length||list.links?.next) throw Error('Incomplete build list; stop safely');
+              if(list.data.some(d=>!d.attributes||d.attributes[field]==null)) throw Error('Missing build number');
+              return list.data.filter(d=>String(d.attributes[field])==='8').length;
+            };
+            const u=matching(uploads,'cfBundleVersion'), b=matching(builds,'version');
+            console.log('Build 8 matching upload records: '+u+'; build records: '+b);
+            if(mode==='preflight' && (u!==0 || b!==0)) {
+              console.log('STOP: Build 8 already exists; no duplicate upload authorized.');
+              process.exitCode=2; return;
+            }
+            const validBuilds=builds.data.filter(d=>String(d.attributes.version)==='8' && d.attributes.processingState==='VALID' && d.attributes.expired!==true).length;
+            const acceptedUploads=uploads.data.filter(d=>{
+              const a=d.attributes,s=a.state;
+              return String(a.cfBundleVersion)==='8' && a.cfBundleShortVersionString==='1.0.0' &&
+                typeof s==='object' && s!==null && ['PROCESSING','COMPLETE','COMPLETED'].includes(s.state) &&
+                Array.isArray(s.errors) && s.errors.length===0;
+            }).length;
+            fs.writeFileSync(process.env.RUNNER_TEMP+'/kinto-signing/'+mode+'.json',JSON.stringify({uploads:u,builds:b,validBuilds,acceptedUploads}));
+          })().catch(e=>{console.error('Read-only diagnostic stopped: '+(e.name||'Error'));process.exitCode=1;});
+          JS
+          cat > "$D/apple-report.py" <<'PY'
+          import json, os, pathlib, re, sys
+          d=pathlib.Path(sys.argv[1]); mode=sys.argv[2]; rc=int(sys.argv[3])
+          raw='\n'.join((d/(mode+s)).read_text(errors='replace') for s in ('.out','.err'))
+          uuid=r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}'
+          receipts=set(); bad=False; shown=set()
+          def safe(s):
+              s=str(s)
+              for k in ('ASC_KEY_ID','ASC_ISSUER_ID'):
+                  v=os.environ.get(k)
+                  if v: s=s.replace(v,'[redacted]')
+              s=re.sub(r'https?://\S+','[url redacted]',s)
+              s=re.sub(r'[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}','[token redacted]',s)
+              s=re.sub(r'[A-Za-z0-9+/=_-]{80,}','[redacted]',s)
+              return re.sub(r'[\x00-\x1f\x7f]',' ',s)[:600]
+          def emit(label,v):
+              msg=safe(v)
+              if msg and msg not in shown and len(shown)<35:
+                  shown.add(msg); print('Apple '+label+': '+msg)
+          def walk(x):
+              global bad
+              if isinstance(x,dict):
+                  for k,v in x.items():
+                      key=re.sub(r'[^a-z0-9]','',k.lower())
+                      if key in ('errors','producterrors','error','failure') and v:
+                          bad=True
+                      if key in ('deliveryuuid','deliveryid') and isinstance(v,str) and re.fullmatch(uuid,v):
+                          receipts.add(v)
+                      if key in ('code','message','description','detail','localizeddescription','localizedfailurereason','failurereason','status','state','title') and isinstance(v,(str,int)):
+                          emit(key,v)
+                          if key in ('status','state') and str(v).upper() in ('FAILED','ERROR','INVALID','REJECTED'): bad=True
+                      walk(v)
+              elif isinstance(x,list):
+                  for v in x: walk(v)
+          for suffix in ('.out','.err'):
+              s=(d/(mode+suffix)).read_text(errors='replace')
+              try: walk(json.loads(s))
+              except ValueError: pass
+          for line in raw.splitlines():
+              if re.search(r'\b(?:ERROR:|ITMS-\d+|failed|failure|not authorized|invalid parameter|unauthorized|duplicate)\b',line,re.I):
+                  if not re.search(r'\b(?:0 errors|no errors|error count: 0)\b',line,re.I):
+                      emit('diagnostic',line)
+              if re.search(r'(?i)(?:\bERROR\s*:|\b(?:error\s+\d+|ITMS-\d+|upload failed|validation failed|authentication failed|invalid parameter|unauthorized|duplicate)\b)',line):
+                  if not re.search(r'(?i)\bwarning\b|\bno errors\b|\b0 errors\b',line): bad=True
+              for m in re.finditer(r'(?i)delivery[-_ ]*(?:id|uuid)["\s:=]+('+uuid+r')',line):
+                  receipts.add(m.group(1))
+          for r in sorted(receipts): print('Apple delivery receipt: '+r)
+          print(f'{mode} exit code: {rc}; reported errors: {bad}; delivery receipts: {len(receipts)}')
+          (d/(mode+'-report.json')).write_text(json.dumps({'receipt_count':len(receipts),'errors':bad,'rc':rc}))
+          sys.exit(1 if rc or bad else 0)
+          PY
+          cat > "$D/apple-command.py" <<'PY'
+          import pathlib, subprocess, sys
+          d=pathlib.Path(sys.argv[1]); mode=sys.argv[2]
+          with (d/(mode+'.out')).open('wb') as out, (d/(mode+'.err')).open('wb') as err:
+              try: rc=subprocess.run(sys.argv[3:],stdout=out,stderr=err,timeout=720,check=False).returncode
+              except subprocess.TimeoutExpired: rc=124
+          sys.exit(rc if 0<=rc<=255 else 1)
+          PY
+          node "$D/asc-check.js" preflight
+          ARGS=(--platform ios --apple-id 6852027045 --bundle-id com.shopkinto.ios --bundle-version 8 --bundle-short-version-string 1.0.0 --api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER_ID" --output-format json)
+          rc=0
+          python3 "$D/apple-command.py" "$D" validate xcrun altool --validate-app "$IPA" "${ARGS[@]}" || rc=$?
+          python3 "$D/apple-report.py" "$D" validate "$rc"
+          echo 'Validation returned without reported errors. Checking Apple again before upload.'
+          node "$D/asc-check.js" preflight
+          rc=0
+          python3 "$D/apple-command.py" "$D" upload xcrun altool --upload-package "$IPA" "${ARGS[@]}" --wait || rc=$?
+          report_rc=0
+          python3 "$D/apple-report.py" "$D" upload "$rc" || report_rc=$?
+          # Upload is performed exactly once. Only read-only API status checks may repeat.
+          post_rc=1
+          for attempt in 1 2 3; do
+            post_rc=0
+            node "$D/asc-check.js" postflight || post_rc=$?
+            if [ "$post_rc" -eq 0 ] && python3 -c 'import json,sys; x=json.load(open(sys.argv[1])); sys.exit(0 if x["validBuilds"] or x["acceptedUploads"] else 1)' "$D/postflight.json"; then
+              break
+            fi
+            if [ "$attempt" -lt 3 ]; then sleep 15; fi
+          done
+          if [ "$post_rc" -ne 0 ]; then
+            echo 'Apple status could not be verified. Do not retry upload automatically.' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          python3 - "$D" <<'PY'
+          import json, pathlib, sys, os
+          d=pathlib.Path(sys.argv[1])
+          a=json.loads((d/'upload-report.json').read_text())
+          b=json.loads((d/'postflight.json').read_text())
+          if b['validBuilds']:
+              msg='Apple confirms Build 8 VALID. Check TestFlight availability and compliance separately.'
+          elif b['acceptedUploads']:
+              msg='Apple records show Build 8 accepted for processing. Check TestFlight after processing.'
+          elif not a['rc'] and not a['errors'] and a['receipt_count']:
+              msg='Apple delivery receipt found; confirm Build 8 processing separately.'
+          else:
+              print('No authoritative acceptance evidence yet. Do not retry automatically.')
+              sys.exit(1)
+          print(msg)
+          if a['rc'] or a['errors']:
+              print('CLI diagnostic was nonzero; classification follows the authoritative Apple record above.')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f: f.write(msg+'\n')
+          PY
+      - name: Remove temporary signing material and local package
+        if: always()
+        shell: bash
+        run: |
+          D="$RUNNER_TEMP/kinto-signing"
+          if [ -f "$D/uuid" ]; then
+            UUID="$(cat "$D/uuid")"
+            rm -f "$HOME/Library/MobileDevice/Provisioning Profiles/$UUID.mobileprovision" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/$UUID.mobileprovision"
+          fi
+          security delete-keychain "$D/signing.keychain-db" 2>/dev/null || true
+          rm -rf "$D"
+
+# Release branch contains the verified Build 8 source as a merged parent; existing environment approval remains mandatory.
