@@ -132,7 +132,15 @@ enum KintoURLPolicy {
               parts.host?.lowercased() == "shopkinto.com",
               parts.user == nil, parts.password == nil,
               parts.port == nil || parts.port == 443,
-              parts.path == "/store.html", parts.fragment == nil,
+              parts.fragment == nil else { return nil }
+        // Exact canonical 22-character UUID encoding. No query, encoded path,
+        // image endpoint or extra path segment can enter the native handler.
+        if parts.percentEncodedPath == parts.path,
+           parts.path.range(of: "^/[ps]/[A-Za-z0-9_-]{21}[AQgw]$", options: .regularExpression) != nil {
+            guard parts.percentEncodedQuery == nil else { return nil }
+            return url
+        }
+        guard parts.path == "/store.html",
               let query = parts.queryItems, query.count >= 1, query.count <= 2 else { return nil }
         var seen = Set<String>()
         for item in query {
