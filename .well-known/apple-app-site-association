@@ -1,0 +1,29 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [
+          "8GMLGZ8Z9T.com.shopkinto.ios"
+        ],
+        "components": [
+          {
+            "/": "/s/*/image",
+            "exclude": true
+          },
+          {
+            "/": "/p/*"
+          },
+          {
+            "/": "/s/*"
+          },
+          {
+            "/": "/store.html",
+            "?": {
+              "storeId": "*"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
