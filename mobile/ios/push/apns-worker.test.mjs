@@ -27,9 +27,15 @@ test("APNs request is private and routable",async()=>{
 test("invalid token and retry get distinct outcomes",async()=>{
  assert.equal(await deliver(job,{sign:async()=>"fake",fetchImpl:async()=>new Response(JSON.stringify({reason:"Unregistered"}),{status:410})}),"invalidate");
  let result;
- const s=await runBatch({claim:async()=>[job],finish:async(id,lease,r)=>{result=r;return true},sign:async()=>"fake",fetchImpl:async()=>{throw Error("timeout")}});
+ const s=await runBatch({claim:async()=>[job],authorize:async()=>true,finish:async(id,lease,r)=>{result=r;return true},sign:async()=>"fake",fetchImpl:async()=>{throw Error("timeout")}});
  assert.equal(result,"retry-with-backoff");assert.equal(s.retry,1);
 });
 test("no claim on missing configuration",async()=>{
  let called=false;await assert.rejects(runBatch({claim:async()=>{called=true},sign:async()=>{throw Error("missing")}}));assert.equal(called,false);
+});
+
+test("revoked lease cannot contact APNs",async()=>{
+ let contacted=false,finished;
+ const s=await runBatch({claim:async()=>[job],authorize:async()=>false,finish:async(id,lease,r)=>{finished=r;return true},sign:async()=>"fake",fetchImpl:async()=>{contacted=true;throw Error("unexpected")}});
+ assert.equal(contacted,false);assert.equal(finished,"inspect");assert.equal(s.other,1);
 });
