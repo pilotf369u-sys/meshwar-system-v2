@@ -1,7 +1,7 @@
 name: KINTO Build 10 SDK 27 unsigned release verification
 on:
   push:
-    branches: [app/ios-build10-mobile-polish]
+    branches: [app/ios-build9-mobile-polish]
     paths: ['mobile/ios/**', '.github/workflows/ios-mobile-polish-sdk27.yml']
 permissions:
   contents: read
