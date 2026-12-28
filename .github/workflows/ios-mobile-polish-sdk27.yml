@@ -1,0 +1,36 @@
+name: KINTO Build 9 SDK 27 unsigned release verification
+on:
+  push:
+    branches: [app/ios-build9-mobile-polish]
+    paths: ['mobile/ios/**', '.github/workflows/ios-mobile-polish-sdk27.yml']
+permissions:
+  contents: read
+concurrency:
+  group: kinto-build9-polish-sdk27
+  cancel-in-progress: true
+jobs:
+  sdk27:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Require Xcode 27 and iOS SDK 27
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          python3 -c 'import sys; assert int(sys.argv[1].split(".")[0]) >= 27; assert int(sys.argv[2].split(".")[0]) >= 27' "$(xcodebuild -version | awk '/^Xcode/{print $2}')" "$(xcrun --sdk iphoneos --show-sdk-version)"
+      - name: Native Back, security and push context
+        run: |
+          xcrun swiftc mobile/ios/Sources/KintoURLPolicy.swift mobile/ios/Tests/main.swift -o /tmp/kinto-url-check
+          /tmp/kinto-url-check
+          xcrun swiftc mobile/ios/Sources/KintoURLPolicy.swift mobile/ios/Sources/WorldOrderHandoff.swift mobile/ios/Sources/PendingWorldOrder.swift mobile/ios/HandoffTests/main.swift -o /tmp/kinto-handoff-check
+          /tmp/kinto-handoff-check
+          node mobile/ios/push/auto-push-context.test.mjs
+      - name: Verify unsigned Build 9 on SDK 27, never upload
+        run: |
+          set -euo pipefail
+          xcodebuild -project mobile/ios/KintoPreview.xcodeproj -scheme KintoPreview -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/kinto-build9-sdk27" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$RUNNER_TEMP/kinto-build9-sdk27/Build/Products/Release-iphoneos/KintoPreview.app/Info.plist" | grep -x 9
