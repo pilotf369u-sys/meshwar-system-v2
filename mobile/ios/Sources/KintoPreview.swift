@@ -5,13 +5,44 @@ import UIKit
 import Security
 import CryptoKit
 import WebKit
+import OSLog
 
 // The first release focuses on local shopping. External ordering remains out of scope.
 @main
 final class KintoAppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {
-    private var account: BrowserController? {
-        (window?.rootViewController as? UINavigationController)?.viewControllers.first as? BrowserController
+    private weak var account: BrowserController?
+    private var pendingNotificationURL: URL?
+    private var lastNotification: (id: String, at: Date)?
+
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        application.shortcutItems = [
+            UIApplicationShortcutItem(type: "local", localizedTitle: "المتاجر المحلية", localizedSubtitle: nil,
+                                      icon: UIApplicationShortcutIcon(systemImageName: "bag"), userInfo: nil),
+            UIApplicationShortcutItem(type: "notices", localizedTitle: "الإشعارات", localizedSubtitle: nil,
+                                      icon: UIApplicationShortcutIcon(systemImageName: "bell"), userInfo: nil),
+            UIApplicationShortcutItem(type: "orders", localizedTitle: "متابعة طلباتي", localizedSubtitle: nil,
+                                      icon: UIApplicationShortcutIcon(systemImageName: "shippingbox"), userInfo: nil)
+        ]
+        return true
     }
+
+    func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession,
+                     options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)
+        configuration.delegateClass = KintoSceneDelegate.self
+        return configuration
+    }
+
+    func attachAccount(_ controller: BrowserController) {
+        account = controller
+        if let url = pendingNotificationURL {
+            pendingNotificationURL = nil
+            _ = controller.openShortcut(url)
+        }
+    }
+
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         account?.pushResult(deviceToken.map { String(format: "%02x", $0) }.joined())
     }
@@ -25,34 +56,73 @@ final class KintoAppDelegate: UIResponder, UIApplicationDelegate, UNUserNotifica
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         DispatchQueue.main.async {
-            let requested = response.notification.request.content.userInfo["section"] as? String ?? ""
-            let role = response.notification.request.content.userInfo["role"] as? String ?? "customer"
-            let path: String
-            switch role {
-            case "customer":
-                let section = ["admin","orders","prices","stores"].contains(requested) ? requested : "orders"
-                path = "/dashboard.html?tab=notifications&notice=" + section
-            case "vendor":
-                guard ["orders","admin"].contains(requested) else { completionHandler(); return }
-                path = "/vendor-dashboard-v2.html?notice=" + requested
-            case "employee":
-                guard ["orders","messages"].contains(requested) else { completionHandler(); return }
-                path = "/external-shipping-shell.html?screen=employee&notice=" + requested
-            case "admin":
-                guard ["orders","alerts"].contains(requested) else { completionHandler(); return }
-                path = "/external-shipping-shell.html?screen=admin&section=" + (requested == "alerts" ? "customers" : "orders")
-            default: completionHandler(); return
-            }
-            if let url = URL(string:"https://shopkinto.com" + path) {
-                _ = self.account?.openShortcut(url)
-            }
+            self.routeNotification(response)
             completionHandler()
         }
     }
+
+    // Scene connection and the notification delegate can both deliver the cold-start response.
+    func routeNotification(_ response: UNNotificationResponse) {
+        let notificationID = response.notification.request.identifier
+        if let last = lastNotification, last.id == notificationID, Date().timeIntervalSince(last.at) < 2 { return }
+        let requested = response.notification.request.content.userInfo["section"] as? String ?? ""
+        let role = response.notification.request.content.userInfo["role"] as? String ?? "customer"
+        let path: String
+        switch role {
+        case "customer":
+            let section = ["admin","orders","prices","stores"].contains(requested) ? requested : "orders"
+            path = "/dashboard.html?tab=notifications&notice=" + section
+        case "vendor":
+            guard ["orders","admin"].contains(requested) else { return }
+            path = "/vendor-dashboard-v2.html?notice=" + requested
+        case "employee":
+            guard ["orders","messages"].contains(requested) else { return }
+            path = "/external-shipping-shell.html?screen=employee&notice=" + requested
+        case "admin":
+            guard ["orders","alerts"].contains(requested) else { return }
+            path = "/external-shipping-shell.html?screen=admin&section=" + (requested == "alerts" ? "customers" : "orders")
+        default: return
+        }
+        if let url = URL(string:"https://shopkinto.com" + path) {
+            lastNotification = (notificationID, Date())
+            if let controller = account {
+                _ = controller.openShortcut(url)
+            } else {
+                pendingNotificationURL = url
+            }
+        }
+    }
+
+    func routeShortcut(_ item: UIApplicationShortcutItem) -> Bool {
+        guard let controller = account,
+              let path = ["notices":"dashboard.html?tab=notifications","local":"local-stores.html","orders":"dashboard.html?tab=activeOrders"][item.type],
+              let url = URL(string: "https://shopkinto.com/" + path) else { return false }
+        return controller.openShortcut(url)
+    }
+
+    func routePublicActivity(_ userActivity: NSUserActivity) -> Bool {
+        guard userActivity.activityType == NSUserActivityTypeBrowsingWeb,
+              let raw = userActivity.webpageURL,
+              let safe = KintoURLPolicy.publicStoreLink(raw),
+              let account = account else { return false }
+        account.openPublicStoreLink(safe)
+        return true
+    }
+}
+
+// iOS 27 requires scene-based window ownership. Process services remain on the app delegate.
+@objc(KintoSceneDelegate)
+final class KintoSceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
-    func application(_ application: UIApplication,
-                     didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        let window = UIWindow(frame: UIScreen.main.bounds)
+    private var app: KintoAppDelegate? { UIApplication.shared.delegate as? KintoAppDelegate }
+    private var account: BrowserController? {
+        (window?.rootViewController as? UINavigationController)?.viewControllers.first as? BrowserController
+    }
+    private let log = Logger(subsystem: "com.shopkinto.ios", category: "lifecycle")
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        guard let windowScene = scene as? UIWindowScene else { return }
+        let window = UIWindow(windowScene: windowScene)
 #if !KINTO_DISTRIBUTION_CANDIDATE
         if ProcessInfo.processInfo.arguments.contains("--isolation-test") {
             window.rootViewController = IsolationTestController()
@@ -71,47 +141,26 @@ final class KintoAppDelegate: UIResponder, UIApplicationDelegate, UNUserNotifica
         window.rootViewController = accountNavigation
 #endif
         self.window = window
-        UNUserNotificationCenter.current().delegate = self
+        if let account = account { app?.attachAccount(account) }
+        if let shortcut = connectionOptions.shortcutItem { _ = app?.routeShortcut(shortcut) }
+        if let response = connectionOptions.notificationResponse { app?.routeNotification(response) }
+        for activity in connectionOptions.userActivities { _ = app?.routePublicActivity(activity) }
         window.makeKeyAndVisible()
-        if let shortcut = options?[.shortcutItem] as? UIApplicationShortcutItem {
-            _ = routeShortcut(shortcut)
-            return false
-        }
-        application.shortcutItems = [
-            UIApplicationShortcutItem(type: "local", localizedTitle: "المتاجر المحلية", localizedSubtitle: nil,
-                                      icon: UIApplicationShortcutIcon(systemImageName: "bag"), userInfo: nil),
-            UIApplicationShortcutItem(type: "notices", localizedTitle: "الإشعارات", localizedSubtitle: nil,
-                                      icon: UIApplicationShortcutIcon(systemImageName: "bell"), userInfo: nil),
-            UIApplicationShortcutItem(type: "orders", localizedTitle: "متابعة طلباتي", localizedSubtitle: nil,
-                                      icon: UIApplicationShortcutIcon(systemImageName: "shippingbox"), userInfo: nil)
-        ]
-        return true
+        if window.rootViewController != nil { log.notice("KINTO_SCENE_READY") }
     }
 
-    func applicationDidBecomeActive(_ application: UIApplication) { account?.refreshAutoPush() }
-
-    private func routeShortcut(_ item: UIApplicationShortcutItem) -> Bool {
-        guard let nav = window?.rootViewController as? UINavigationController,
-              let controller = nav.viewControllers.first as? BrowserController,
-              let path = ["notices":"dashboard.html?tab=notifications","local":"local-stores.html","orders":"dashboard.html?tab=activeOrders"][item.type],
-              let url = URL(string: "https://shopkinto.com/" + path) else { return false }
-        return controller.openShortcut(url)
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        account?.refreshAutoPush()
+        if window?.rootViewController != nil { log.notice("KINTO_SCENE_ACTIVE") }
     }
 
-    func application(_ application: UIApplication, performActionFor shortcutItem: UIApplicationShortcutItem,
+    func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem,
                      completionHandler: @escaping (Bool) -> Void) {
-        completionHandler(routeShortcut(shortcutItem))
+        completionHandler(app?.routeShortcut(shortcutItem) ?? false)
     }
 
-    func application(_ application: UIApplication, continue userActivity: NSUserActivity,
-                     restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void) -> Bool {
-        guard userActivity.activityType == NSUserActivityTypeBrowsingWeb,
-              let raw = userActivity.webpageURL,
-              let safe = KintoURLPolicy.publicStoreLink(raw),
-              let nav = window?.rootViewController as? UINavigationController,
-              let account = nav.viewControllers.first as? BrowserController else { return false }
-        account.openPublicStoreLink(safe)
-        return true
+    func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+        _ = app?.routePublicActivity(userActivity)
     }
 }
 
@@ -594,6 +643,9 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        if case .account = mode, browser != nil, view.window != nil {
+            Logger(subsystem: "com.shopkinto.ios", category: "lifecycle").notice("KINTO_ACCOUNT_VIEW_VISIBLE")
+        }
         openPendingPublicStoreLink()
     }
     private func openPendingPublicStoreLink() {

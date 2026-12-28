@@ -30,7 +30,7 @@ jobs:
           /tmp/kinto-handoff-check
           node mobile/ios/push/auto-push-context.test.mjs
           xcodebuild -project mobile/ios/KintoPreview.xcodeproj -scheme KintoPreview -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/kinto-mobile-polish" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$RUNNER_TEMP/kinto-mobile-polish/Build/Products/Release-iphoneos/KintoPreview.app/Info.plist" | grep -x 9
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$RUNNER_TEMP/kinto-mobile-polish/Build/Products/Release-iphoneos/KintoPreview.app/Info.plist" | grep -x 10
   layout:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
