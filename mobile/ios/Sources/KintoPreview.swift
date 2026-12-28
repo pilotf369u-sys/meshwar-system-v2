@@ -890,6 +890,11 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                       try { if (top.location.origin !== location.origin || top.location.pathname !== '/vendor-dashboard.html' || top.document.getElementById('vendorFrame')?.contentWindow !== window) return; } catch { return; }
                     }
                     css = `@media (max-width: 640px) {
+                  html body .vendor-orders-table-wrap, html body .vendor-orders-table-wrap .vendor-responsive-table,
+                  html body #ordersBody, html body #ordersBody > tr {
+                    box-sizing:border-box !important; display:block !important;
+                    width:100% !important; min-width:0 !important; max-width:100% !important;
+                  }
                   html body #ordersBody > tr > td {
                     box-sizing: border-box !important; min-width: 0 !important; max-width: 100% !important;
                     width: 100% !important; font-size: 14px !important; line-height: 1.4 !important;
@@ -900,7 +905,8 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                     font-size: 12px !important; line-height: 1.4 !important; word-break: normal !important; overflow-wrap: normal !important;
                   }
                   html body #ordersBody > tr > td:is([data-label="رقم الطلب"],[data-label="الشحن"],[data-label="الحالة"],[data-label="توصيل مجاني"],[data-label="الإجراء"],[colspan]) {
-                    grid-template-columns: minmax(0, 1fr) !important; gap: 6px !important;
+                    display:flex !important; flex-direction:column !important; align-items:stretch !important;
+                    width:100% !important; gap:6px !important;
                   }
                   html body #ordersBody > tr > td[colspan]::before { display:none !important; }
                   html body #ordersBody [data-vendor-shipping-editor],
