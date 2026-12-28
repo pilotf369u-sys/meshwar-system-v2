@@ -1,0 +1,43 @@
+name: KINTO iOS mobile polish unsigned checks
+on:
+  push:
+    branches: [app/ios-build9-mobile-polish]
+    paths: ['mobile/ios/**', '.github/workflows/ios-mobile-polish-verify.yml']
+permissions:
+  contents: read
+concurrency:
+  group: kinto-ios-mobile-polish
+  cancel-in-progress: true
+jobs:
+  native:
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Native URL rules, existing push context and unsigned compile only
+        shell: bash
+        run: |
+          set -euo pipefail
+          XCODE=$(python3 -c 'import glob,re; paths=[x for x in glob.glob("/Applications/Xcode_*.app") if re.fullmatch(r".*/Xcode_[0-9.]+[.]app",x)]; print(max(paths,key=lambda x:tuple(map(int,re.findall(r"[0-9]+",x)))) if paths else "/Applications/Xcode.app")')
+          export DEVELOPER_DIR="$XCODE/Contents/Developer"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun swiftc mobile/ios/Sources/KintoURLPolicy.swift mobile/ios/Tests/main.swift -o /tmp/kinto-url-check
+          /tmp/kinto-url-check
+          xcrun swiftc mobile/ios/Sources/KintoURLPolicy.swift mobile/ios/Sources/WorldOrderHandoff.swift mobile/ios/Sources/PendingWorldOrder.swift mobile/ios/HandoffTests/main.swift -o /tmp/kinto-handoff-check
+          /tmp/kinto-handoff-check
+          node mobile/ios/push/auto-push-context.test.mjs
+          xcodebuild -project mobile/ios/KintoPreview.xcodeproj -scheme KintoPreview -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/kinto-mobile-polish" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$RUNNER_TEMP/kinto-mobile-polish/Build/Products/Release-iphoneos/KintoPreview.app/Info.plist" | grep -x 9
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps webkit
+      - run: node mobile/ios/ReaderTests/mobile-layout-webkit.cjs
