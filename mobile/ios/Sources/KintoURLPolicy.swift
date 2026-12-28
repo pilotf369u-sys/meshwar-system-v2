@@ -154,6 +154,45 @@ enum KintoURLPolicy {
         return url
     }
 
+    enum AccountBackAction: Equatable { case none, history, directory }
+
+    // Prevent native Back from resurrecting a login or switching to a different
+    // staff role. The storefront has a directory fallback even on a cold link.
+    private static func accountBackScope(_ url: URL) -> String? {
+        guard classify(url.absoluteString) == .account,
+              let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        let path = parts.path
+        if ["/", "/index.html", "/local-stores.html", "/store.html", "/dashboard.html",
+            "/about-kinto.html", "/contact-kinto.html", "/privacy-app-kinto.html",
+            "/privacy-kinto.html", "/returns-kinto.html", "/terms-kinto.html",
+            "/account-deletion.html", "/kinto-digital-services.html"].contains(path) {
+            // Staff customer-inspection pages must not enter shopping history.
+            if (parts.queryItems ?? []).contains(where: { $0.name.lowercased() == "viewedby" }) { return nil }
+            return "customer"
+        }
+        if publicStoreLink(url) != nil { return "customer" }
+        if ["/vendor-dashboard.html", "/vendor-dashboard-v2.html"].contains(path) { return "vendor" }
+        if path == "/employee-dashboard.html" { return "employee" }
+        if path == "/admin-dashboard.html" { return "admin" }
+        if path == "/external-shipping-shell.html" {
+            let screens = (parts.queryItems ?? []).filter { $0.name == "screen" }
+            if screens.count == 1, let screen = screens.first?.value,
+               ["employee", "admin"].contains(screen) { return screen }
+        }
+        return nil
+    }
+
+    static func accountBackAction(current: URL, previous: URL?) -> AccountBackAction {
+        guard let scope = accountBackScope(current) else { return .none }
+        // Shopping directory is a root, not a route back to a stale store.
+        if ["/", "/index.html", "/local-stores.html"].contains(current.path) { return .none }
+        if let previous = previous, accountBackScope(previous) == scope { return .history }
+        if scope == "customer" && (current.path == "/store.html" || publicStoreLink(current) != nil) {
+            return .directory
+        }
+        return .none
+    }
+
     static func classify(_ raw: String) -> Destination {
         guard let url = URLComponents(string: raw),
               url.scheme?.lowercased() == "https",
