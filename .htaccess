@@ -29,3 +29,10 @@ RewriteRule ^s/[A-Za-z0-9_-]{22}/image$ share.php [L]
     Header set Cache-Control "no-cache"
   </FilesMatch>
 </IfModule>
+
+# Role dashboards and their document renderer must revalidate inside iOS WKWebView.
+<IfModule mod_headers.c>
+  <FilesMatch "^(login\.html|vendor-dashboard(-v2)?\.html|employee-dashboard\.html|external-shipping-shell\.html|dashboard\.html|kinto-staff-documents-v1\.js|vendor-v94-multistore-orders\.js|kinto-bundle-ui-v93\.js)$">
+    Header set Cache-Control "no-cache, must-revalidate"
+  </FilesMatch>
+</IfModule>
