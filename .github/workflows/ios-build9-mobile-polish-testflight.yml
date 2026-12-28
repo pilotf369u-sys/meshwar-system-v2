@@ -1,3 +1,4 @@
+# Delivery retrigger after explicit environment branch authorization; tested source unchanged.
 name: KINTO iOS Build 9 TestFlight single delivery
 on:
   push:
