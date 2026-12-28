@@ -165,3 +165,24 @@ precondition(!storeLink("https://shopkinto.com/p/%41AAAAAAAAAAAAAAAAAAAAA"))
 precondition(!storeLink("https://shopkinto.com/p/AAAAAAAAAAAAAAAAAAAAAA#fragment"))
 precondition(!storeLink("https://shopkinto.com.evil.test/p/AAAAAAAAAAAAAAAAAAAAAA"))
 print("Universal link validation checks passed")
+
+
+// Native account Back: actual history, cold-link fallback and role isolation.
+func back(_ current: String, _ previous: String?) -> KintoURLPolicy.AccountBackAction {
+    return KintoURLPolicy.accountBackAction(current: URL(string: current)!, previous: previous.flatMap { URL(string: $0) })
+}
+let backSite = "https://shopkinto.com"
+let backStore = backSite + "/store.html?storeId=sample"
+precondition(back(backStore, backSite + "/local-stores.html") == .history)
+precondition(back(backStore, nil) == .directory)
+precondition(back(backStore, backSite + "/login.html") == .directory)
+precondition(back(backStore, backSite + "/vendor-dashboard.html") == .directory)
+precondition(back(backStore, backStore) == .history) // product dialog's same-document layer
+precondition(back(backSite + "/local-stores.html", backStore) == .none)
+precondition(back(backSite + "/login.html", backStore) == .none)
+precondition(back(backSite + "/dashboard.html?viewedBy=admin", backStore) == .none)
+precondition(back(backSite + "/vendor-dashboard.html", backSite + "/dashboard.html") == .none)
+precondition(back(backSite + "/external-shipping-shell.html?screen=employee", backSite + "/employee-dashboard.html") == .history)
+precondition(back(backSite + "/external-shipping-shell.html?screen=admin", backSite + "/employee-dashboard.html") == .none)
+precondition(back("https://shopkinto.com.evil.example/store.html", backStore) == .none)
+print("Native Back policy: 12 checks passed")
