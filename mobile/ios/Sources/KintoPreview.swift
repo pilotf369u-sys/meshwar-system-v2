@@ -512,6 +512,12 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private var localReady = false
     private var launchTarget: URL?
     private let retry = UIButton(type: .system)
+    private let accountBackBar = UIView()
+    private let accountBackButton = UIButton(type: .system)
+    private var accountBackHeight: NSLayoutConstraint?
+    private var accountBackObservations: [NSKeyValueObservation] = []
+    private var accountBackGestures: [UIScreenEdgePanGestureRecognizer] = []
+    private var accountBackNavigating = false
     func openShortcut(_ url: URL) -> Bool {
         guard case .account = mode, presentedViewController == nil else { return false }
         if localReady { browser.load(URLRequest(url: url)) }
@@ -570,9 +576,15 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         guard webView === browser, case .account = mode, (error as NSError).code != NSURLErrorCancelled else { return }
         retry.isHidden = false
+        accountBackNavigating = false
+        updateAccountBack()
     }
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-        if webView === browser { retry.isHidden = true }
+        if webView === browser {
+            retry.isHidden = true
+            accountBackNavigating = false
+            updateAccountBack()
+        }
     }
 
     func openPublicStoreLink(_ url: URL) {
@@ -866,6 +878,88 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
 #endif
             config.preferences.javaScriptCanOpenWindowsAutomatically = true
             if case .account = mode {
+                // Presentation-only CSS for trusted KINTO dashboards in the iOS web view.
+                // It does not replace website controls, handlers, or data.
+                let compactLayout = #"""
+                (() => {
+                  if (location.origin !== 'https://shopkinto.com') return;
+                  let css = '';
+                  const path = location.pathname;
+                  if (path === '/vendor-dashboard-v2.html') {
+                    if (window !== top) {
+                      try { if (top.location.origin !== location.origin || top.location.pathname !== '/vendor-dashboard.html' || top.document.getElementById('vendorFrame')?.contentWindow !== window) return; } catch { return; }
+                    }
+                    css = `@media (max-width: 640px) {
+                  html body #ordersBody > tr > td {
+                    box-sizing: border-box !important; min-width: 0 !important; max-width: 100% !important;
+                    width: 100% !important; font-size: 14px !important; line-height: 1.4 !important;
+                    grid-template-columns: minmax(64px, 27%) minmax(0, 1fr) !important;
+                    overflow-wrap: break-word !important; word-break: normal !important;
+                  }
+                  html body #ordersBody > tr > td::before {
+                    font-size: 12px !important; line-height: 1.4 !important; word-break: normal !important; overflow-wrap: normal !important;
+                  }
+                  html body #ordersBody > tr > td:is([data-label="رقم الطلب"],[data-label="الشحن"],[data-label="الحالة"],[data-label="توصيل مجاني"],[data-label="الإجراء"],[colspan]) {
+                    grid-template-columns: minmax(0, 1fr) !important; gap: 6px !important;
+                  }
+                  html body #ordersBody > tr > td[colspan]::before { display:none !important; }
+                  html body #ordersBody [data-vendor-shipping-editor],
+                  html body #ordersBody [data-vendor-shipping-snapshot],
+                  html body #ordersBody td[data-label="الحالة"] > div {
+                    box-sizing:border-box !important; width:100% !important; min-width:0 !important; max-width:100% !important;
+                    margin-inline:0 !important; padding:8px !important;
+                  }
+                  html body #ordersBody [data-vendor-shipping-editor] > div:first-child {
+                    display:grid !important; grid-template-columns:minmax(0,1fr) !important; gap:8px !important;
+                  }
+                  html body #ordersBody [data-vendor-shipping-editor] > div { min-width:0 !important; flex-wrap:wrap !important; gap:8px !important; }
+                  html body #ordersBody [data-vendor-shipping-editor] label,
+                  html body #ordersBody .vendor-handoff-deduction label {
+                    display:flex !important; flex-wrap:wrap !important; align-items:center !important; gap:6px !important;
+                    font-size:13px !important; white-space:normal !important; word-break:normal !important;
+                  }
+                  html body #ordersBody :is(select,input:not([type="checkbox"]):not([type="radio"]),button) {
+                    box-sizing:border-box !important; min-width:0 !important; max-width:100% !important; min-height:44px !important;
+                    font-size:16px !important; line-height:1.3 !important; white-space:normal !important;
+                    word-break:normal !important; overflow-wrap:normal !important;
+                  }
+                  html body #ordersBody select { width:100% !important; text-overflow:ellipsis !important; }
+                  html body #ordersBody [data-vendor-shipping-editor] input[data-role="fee"] { flex:1 1 100px !important; width:100% !important; }
+                  html body #ordersBody [data-vendor-shipping-editor] input[type="checkbox"] { flex:0 0 auto !important; width:20px !important; height:20px !important; }
+                  html body #ordersBody [data-vendor-shipping-editor] button,
+                  html body #ordersBody td[data-label="الإجراء"] button { flex:1 1 120px !important; }
+                  html body #ordersBody .vendor-handoff-deduction { flex-wrap:wrap !important; align-items:center !important; gap:8px !important; }
+                }`;
+                  } else if (['/employee-dashboard.html','/admin-dashboard.html'].includes(path)) {
+                    if (window !== top) {
+                      try {
+                        const screen = new URLSearchParams(top.location.search).getAll('screen');
+                        if (top.location.origin !== location.origin || top.location.pathname !== '/external-shipping-shell.html' ||
+                            screen.length !== 1 || path !== '/' + screen[0] + '-dashboard.html' || top.document.getElementById('app')?.contentWindow !== window) return;
+                      } catch { return; }
+                    }
+                    css = `@media (max-width: 640px) {
+                  html body #ordersPanel, html body #ordersListPanel { min-width:0 !important; max-width:100% !important; }
+                  html body #ordersPanel #pipelineOrdersBody td { font-size:13px !important; line-height:1.4 !important; }
+                  html body #ordersPanel #pipelineOrdersBody td :is(input,select,button,.btn) { min-height:44px !important; max-width:100% !important; min-width:0 !important; font-size:16px !important; }
+                  html body #ordersListPanel .table-wrap { width:100% !important; max-width:100% !important; overflow-x:auto !important; -webkit-overflow-scrolling:touch; }
+                  html body #ordersListPanel .table-wrap table { min-width:1400px !important; table-layout:fixed !important; }
+                  html body #ordersListPanel td :is(input,select,button) { min-height:40px !important; font-size:16px !important; }
+                }
+                @media (max-width: 380px) {
+                  html body #ordersPanel #pipelineOrdersBody tr { grid-template-columns:minmax(0,1fr) !important; }
+                  html body #ordersPanel #pipelineOrdersBody td.order-branch { grid-area:auto !important; }
+                }`;
+                  }
+                  if (!css || document.getElementById('kinto-ios-compact-layout')) return;
+                  const style = document.createElement('style');
+                  style.id = 'kinto-ios-compact-layout';
+                  style.textContent = css;
+                  (document.head || document.documentElement).appendChild(style);
+                })();
+                """#
+                config.userContentController.addUserScript(WKUserScript(
+                    source: compactLayout, injectionTime: .atDocumentEnd, forMainFrameOnly: false, in: deviceWorld))
                 var deviceScript = """
                 (() => {
                   if (location.origin !== 'https://shopkinto.com') return;
@@ -1061,7 +1155,8 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         if case .account = mode { autoPush = KintoAutoPush(web:browser); autoPush?.becameActive() }
 #endif
         browser.uiDelegate = self
-        browser.allowsBackForwardNavigationGestures = true
+        if case .account = mode { browser.allowsBackForwardNavigationGestures = false }
+        else { browser.allowsBackForwardNavigationGestures = true }
         browser.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(browser)
         retry.isHidden = true
@@ -1077,8 +1172,13 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             retry.heightAnchor.constraint(greaterThanOrEqualToConstant: 52),
             retry.widthAnchor.constraint(equalTo: view.safeAreaLayoutGuide.widthAnchor, multiplier: 0.9)
         ])
+        var browserTop = view.safeAreaLayoutGuide.topAnchor
+        if case .account = mode {
+            installAccountBackBar()
+            browserTop = accountBackBar.bottomAnchor
+        }
         NSLayoutConstraint.activate([
-            browser.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            browser.topAnchor.constraint(equalTo: browserTop),
             browser.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
             browser.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             browser.trailingAnchor.constraint(equalTo: view.trailingAnchor)
@@ -1313,6 +1413,100 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
 
     @objc private func close() { productReview = nil; dismiss(animated: true) }
+
+    // A native back target independent of the mobile website's hidden header.
+    // History is limited to trusted pages in the current shopping/staff context.
+    private func accountBackAction() -> KintoURLPolicy.AccountBackAction {
+        guard case .account = mode, let current = browser?.url else { return .none }
+        let previous = browser.canGoBack ? browser.backForwardList.backItem?.url : nil
+        return KintoURLPolicy.accountBackAction(current: current, previous: previous)
+    }
+
+    private func installAccountBackBar() {
+        accountBackBar.translatesAutoresizingMaskIntoConstraints = false
+        accountBackBar.backgroundColor = UIColor(red: 10/255, green: 47/255, blue: 35/255, alpha: 1)
+        accountBackBar.isHidden = true
+        accountBackButton.translatesAutoresizingMaskIntoConstraints = false
+        accountBackButton.semanticContentAttribute = .forceRightToLeft
+        accountBackButton.setTitle("رجوع", for: .normal)
+        accountBackButton.setImage(UIImage(systemName: "chevron.right"), for: .normal)
+        accountBackButton.tintColor = UIColor(red: 247/255, green: 213/255, blue: 104/255, alpha: 1)
+        accountBackButton.setTitleColor(accountBackButton.tintColor, for: .normal)
+        accountBackButton.titleLabel?.font = .systemFont(ofSize: 16, weight: .semibold)
+        accountBackButton.accessibilityLabel = "رجوع إلى الصفحة السابقة"
+        accountBackButton.addTarget(self, action: #selector(goBackInAccount), for: .touchUpInside)
+        accountBackBar.addSubview(accountBackButton)
+        view.addSubview(accountBackBar)
+        let height = accountBackBar.heightAnchor.constraint(equalToConstant: 0)
+        accountBackHeight = height
+        NSLayoutConstraint.activate([
+            accountBackBar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            accountBackBar.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            accountBackBar.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+            height,
+            accountBackButton.trailingAnchor.constraint(equalTo: accountBackBar.trailingAnchor, constant: -12),
+            accountBackButton.centerYAnchor.constraint(equalTo: accountBackBar.centerYAnchor),
+            accountBackButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 88),
+            accountBackButton.heightAnchor.constraint(equalToConstant: 44)
+        ])
+        // Explicit edge gestures work even when a shared link has no WebKit history.
+        // Only enabled when the scoped native Back button has a valid destination.
+        for edge in [UIRectEdge.left, .right] {
+            let recognizer = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(accountEdgeBack(_:)))
+            recognizer.edges = edge
+            recognizer.isEnabled = false
+            browser.addGestureRecognizer(recognizer)
+            browser.scrollView.panGestureRecognizer.require(toFail: recognizer)
+            accountBackGestures.append(recognizer)
+        }
+        accountBackObservations = [
+            browser.observe(\.canGoBack, options: [.new]) { [weak self] _, _ in
+                DispatchQueue.main.async { self?.updateAccountBack() }
+            },
+            browser.observe(\.url, options: [.new]) { [weak self] _, _ in
+                DispatchQueue.main.async { self?.updateAccountBack() }
+            }
+        ]
+        updateAccountBack()
+    }
+
+    private func updateAccountBack() {
+        guard case .account = mode, accountBackHeight != nil else { return }
+        let show = accountBackAction() != .none
+        accountBackBar.isHidden = !show
+        accountBackHeight?.constant = show ? 44 : 0
+        accountBackButton.isEnabled = show && !accountBackNavigating
+        for gesture in accountBackGestures {
+            // Don't toggle a recognizer while conveying an unchanged decision.
+            let enabled = show && !accountBackNavigating
+            if gesture.isEnabled != enabled { gesture.isEnabled = enabled }
+        }
+    }
+
+    @objc private func accountEdgeBack(_ recognizer: UIScreenEdgePanGestureRecognizer) {
+        guard recognizer.state == .ended else { return }
+        let travel = recognizer.translation(in: browser)
+        let horizontal = recognizer.edges == .right ? -travel.x : travel.x
+        guard horizontal > 45, horizontal > abs(travel.y) else { return }
+        goBackInAccount()
+    }
+
+    @objc private func goBackInAccount() {
+        guard !accountBackNavigating, presentedViewController == nil else { return }
+        switch accountBackAction() {
+        case .none: return
+        case .history: browser.goBack()
+        case .directory:
+            browser.load(URLRequest(url: URL(string: "https://shopkinto.com/local-stores.html")!))
+        }
+        // Same-document WebKit history (e.g. product dialog) need not commit.
+        accountBackNavigating = true
+        updateAccountBack()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            self?.accountBackNavigating = false
+            self?.updateAccountBack()
+        }
+    }
 
     @objc private func goBackInRetailer() {
         guard case .retailer = mode, browser.canGoBack else { return }
