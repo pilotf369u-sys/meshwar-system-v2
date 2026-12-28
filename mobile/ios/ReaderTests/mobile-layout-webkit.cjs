@@ -28,11 +28,19 @@ const markup = '<!doctype html><html dir="rtl" lang="ar">' + common + '<style>' 
       const result = await page.evaluate(() => {
         const ed=document.querySelector('[data-vendor-shipping-editor]');
         const r=ed.getBoundingClientRect();
-        return {controls:[...ed.querySelectorAll('select')].map(x=>{const b=x.getBoundingClientRect();return {w:b.width,h:b.height,inside:b.left>=r.left-1&&b.right<=r.right+1}}),overflow:document.documentElement.scrollWidth>innerWidth+1,columns:getComputedStyle(ed.firstElementChild).gridTemplateColumns,desktop:getComputedStyle(document.querySelector('#ordersBody td')).display};
+        const cell=ed.closest('td'), cs=getComputedStyle(cell), es=getComputedStyle(ed);
+        const available=cell.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
+        const editorContent=ed.clientWidth-parseFloat(es.paddingLeft)-parseFloat(es.paddingRight);
+        return {viewport:innerWidth,card:cell.getBoundingClientRect().width,editor:r.width,available,editorContent,cellDisplay:cs.display,controls:[...ed.querySelectorAll('select')].map(x=>{const b=x.getBoundingClientRect();return {w:b.width,h:b.height,inside:b.left>=r.left-1&&b.right<=r.right+1}}),overflow:document.documentElement.scrollWidth>innerWidth+1,columns:getComputedStyle(ed.firstElementChild).gridTemplateColumns,desktop:getComputedStyle(document.querySelector('#ordersBody td')).display};
       });
       if (width<=640) {
         assert(!result.overflow,JSON.stringify(result));
-        assert(result.controls.every(x=>x.w>=180&&x.h>=44&&x.inside),JSON.stringify(result));
+        // At 320 CSS px, a fixed 180px can exceed the available card content.
+        // Check usable minimum, full available editor width and 44px touch target instead.
+        console.log('WebKit dimensions',width,JSON.stringify(result));
+        assert.equal(result.cellDisplay,'flex',JSON.stringify(result));
+        assert(result.editor>=result.available-3,JSON.stringify(result));
+        assert(result.controls.every(x=>x.w>=Math.max(140,result.editorContent-3)&&x.h>=44&&x.inside),JSON.stringify(result));
         assert.equal(result.columns.split(' ').length,1);
       } else assert.equal(result.desktop,'table-cell');
       console.log('WebKit width',width,'PASS');
