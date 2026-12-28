@@ -114,6 +114,27 @@ if(window.top===window.self){document.documentElement.style.visibility='hidden';
 .wait-age[data-age="10"]{background:#be123c}
 </style>
 <script defer src="js/vendor-device-alerts.js"></script>
+<script src="js/kinto-staff-documents-v1.js?v=20261228-staff-documents"></script>
+<style id="kinto-vendor-mobile-staff-layout">
+@media screen and (max-width: 720px) {
+  html body #ordersBody > tr > td[data-label="الشحن"] {display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:8px!important;width:100%!important;min-width:0!important}
+  html body #ordersBody > tr > td[data-label="الشحن"] > [data-vendor-shipping-editor] {display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:8px!important;width:100%!important;min-width:0!important;max-width:100%!important;margin:0!important;padding:10px!important}
+  html body #ordersBody > tr > td[data-label="الشحن"] > [data-vendor-shipping-editor] > div {display:flex!important;flex-direction:column!important;align-items:stretch!important;width:100%!important;min-width:0!important;gap:8px!important}
+  html body #ordersBody > tr > td[data-label="الشحن"] > [data-vendor-shipping-editor] > div:nth-child(2) {flex-direction:row!important;align-items:center!important;flex-wrap:nowrap!important}
+  html body #ordersBody > tr > td[data-label="الشحن"] [data-vendor-shipping-editor] select,
+  html body #ordersBody > tr > td[data-label="الشحن"] [data-vendor-shipping-editor] button {display:block!important;width:100%!important;max-width:100%!important;min-height:44px!important;flex:none!important;font-size:16px!important}
+  html body #ordersBody > tr > td[data-label="الشحن"] [data-vendor-shipping-editor] input[data-role="fee"] {flex:1 1 0!important;width:0!important;min-width:0!important;max-width:100%!important;min-height:44px!important;font-size:16px!important}
+  html body #ordersBody > tr > td[data-label="الشحن"] [data-vendor-shipping-editor] label {display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;gap:8px!important;white-space:nowrap!important;font-size:14px!important}
+  html body #ordersBody > tr > td[data-label="الشحن"] [data-vendor-shipping-editor] input[type=checkbox] {width:20px!important;height:20px!important;flex:none!important}
+  html body #vendorOrderDetailsModal:not(.hidden):has(#vendorStoreInvoiceFrame) {display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:center!important;padding:4px!important;box-sizing:border-box!important}
+  html body #vendorOrderDetailsModal > .kinto-v95-invoice-panel {display:flex!important;flex-direction:column!important;align-items:stretch!important;box-sizing:border-box!important;width:100%!important;max-width:100%!important;min-width:0!important;height:96vh!important;height:96dvh!important;max-height:100%!important;overflow:hidden!important}
+  html body #vendorOrderDetailsModal .kinto-v95-invoice-toolbar {display:flex!important;flex-direction:row!important;flex-wrap:wrap!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;flex:0 0 auto!important;padding:8px!important}
+  html body #vendorOrderDetailsModal .kinto-v95-invoice-toolbar > h3 {white-space:normal!important;flex:1 1 100%!important;min-width:0!important}
+  html body #vendorOrderDetailsModal .kinto-v95-invoice-toolbar > div {display:flex!important;flex-direction:row!important;gap:8px!important;width:100%!important}
+  html body #vendorOrderDetailsModal .kinto-v95-invoice-toolbar button {min-height:44px!important;white-space:normal!important}
+  html body #vendorOrderDetailsModal #vendorStoreInvoiceFrame {display:block!important;flex:1 1 0!important;width:100%!important;max-width:100%!important;min-width:0!important;height:0!important;min-height:0!important;border:0!important}
+}
+</style>
 </head>
 <body class="min-h-screen text-slate-100 transition-colors duration-300">
 
@@ -636,7 +657,7 @@ async function exportVendorPaidStatement(){
   let platformLogo='';try{const r=await sb.rpc('get_site_settings');const raw=r.data,settings=typeof raw==='string'?JSON.parse(raw||'{}'):(raw||{});platformLogo=String(settings.brand_logo_url||'').trim()}catch(e){}
   const storeLogo=String(vendorStore?.logo_url||'').trim();
   const totals=rows.reduce((a,r)=>{a.sales+=r.total;a.commission+=r.commission;a.other+=r.other;a.net+=r.net;return a},{sales:0,commission:0,other:0,net:0});
-  const statementWindow=window.open('','_blank','width=1000,height=760');
+  const statementWindow=(window.KintoStaffDocuments?window.KintoStaffDocuments.open('width=1000,height=760'):window.open('','_blank','width=1000,height=760'));
   if(!statementWindow)return showNotice('يرجى السماح بالنوافذ المنبثقة لإصدار الكشف.',true);
   const table=rows.map(r=>{const o=r.order,d=normalizeOrderDetails(o.details),paidAt=d.vendor_paid_at?new Date(d.vendor_paid_at).toLocaleDateString('en-US'):'—';return `<tr><td>${esc(o.order_code||o.id)}</td><td>${new Date(o.created_at).toLocaleDateString('en-US')}</td><td>${money(r.total,o.currency||cur)}</td><td>${money(r.commission,o.currency||cur)} (${Number(r.rate||0).toLocaleString('en-US',{maximumFractionDigits:2})}%)</td><td>${money(r.other,o.currency||cur)}</td><td><b>${money(r.net,o.currency||cur)}</b></td><td>${esc(paidAt)}</td></tr>`}).join('');
   statementWindow.document.open();
@@ -762,7 +783,7 @@ async function kintoVendorAttachPaidElectronicInvoice(order,modal,body){
     if(modal.dataset.orderId!==orderId||body.dataset.orderId!==orderId||body.querySelector('[data-kinto-paid-electronic-invoice]'))return;
     const action=document.createElement('div');action.className='sm:col-span-2 mt-1';
     const button=document.createElement('button');button.type='button';button.dataset.kintoPaidElectronicInvoice='true';button.className='w-full rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm font-black text-amber-100 transition hover:bg-amber-500/20';button.textContent='عرض / طباعة الفاتورة الإلكترونية';
-    button.addEventListener('click',()=>{const popup=window.open('','_blank','width=1000,height=800');if(!popup){showNotice('يرجى السماح بالنوافذ المنبثقة لطباعة الفاتورة.',true);return}void kintoVendorPrintPaidElectronicInvoice(orderId,popup)});
+    button.addEventListener('click',()=>{const popup=(window.KintoStaffDocuments?window.KintoStaffDocuments.open('width=1000,height=800'):window.open('','_blank','width=1000,height=800'));if(!popup){showNotice('يرجى السماح بالنوافذ المنبثقة لطباعة الفاتورة.',true);return}void kintoVendorPrintPaidElectronicInvoice(orderId,popup)});
     action.appendChild(button);body.appendChild(action);
   }catch(error){console.warn('Vendor paid invoice proof unavailable',error)}
 }
@@ -839,7 +860,7 @@ const restored=storeSession();if(restored){vendorStore=restored;openDashboard()}
 <script defer src="js/vendor-kinto-deals-g3g.js?v=20261004-live-state-no-flash"></script>
 <script defer src="js/kinto-deals-merchant-ad-image-g13.js?v=20261004"></script>
 <script defer src="js/vendor-kinto-deals-g4c-draft.js?v=20261004-g13-auto-upload"></script>
-<script src="js/kinto-bundle-ui-v93.js?v=20261020-p5-paid-goods-invoice-v1"></script>
+<script src="js/kinto-bundle-ui-v93.js?v=20261228-staff-documents"></script>
 <script defer src="js/vendor-order-indicators-v66.js?v=20261008-v67-runtime-ready"></script>
 <script defer src="js/vendor-settlement-archive-v163.js?v=20261010-live-archive"></script>
 <script defer src="js/vendor-dashboard-summary-v166.js?v=20261010-lifetime"></script>
@@ -862,7 +883,7 @@ const restored=storeSession();if(restored){vendorStore=restored;openDashboard()}
    if(!runtime?.getOrders||!runtime?.labelHelpers||!label||typeof label.buildOrderLabel!=='function'||typeof label.print!=='function')throw Error('نسخة ملف ملصق KINTO قديمة؛ يرجى تحديث الصفحة لإكمال الطباعة');
    const o=runtime.getOrders().find(row=>String(row.id)===decodeURIComponent(String(id)));
    if(!o)throw Error('الطلب غير موجود');
-   popup=window.open('','_blank','width=700,height=750');
+   popup=(window.KintoStaffDocuments?window.KintoStaffDocuments.open('width=700,height=750'):window.open('','_blank','width=700,height=750'));
    if(!popup)throw Error('يرجى السماح بفتح نافذة الملصق');
    if(o._v95SegmentId){
     if(typeof window.KintoVendorLabelCustomer!=='function')throw Error('تعذر قراءة بيانات المستلم');

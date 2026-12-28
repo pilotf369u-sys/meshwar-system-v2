@@ -8,6 +8,7 @@
 <link rel="shortcut icon" type="image/jpeg" href="images/kinto-header-logo-v158.jpeg?v=20261024-world-tab">
 <script>(function(){const p=new URLSearchParams(location.search);if(p.get('screen')!=='delivery')return;let t='';try{t=localStorage.getItem('meshwar_global_theme')||localStorage.getItem('meshwar-theme')||''}catch(e){}if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme:light)').matches?'light':'dark';document.documentElement.dataset.deliveryShellTheme=t})();</script>
 <style>html,body{margin:0!important;padding:0!important;width:100%!important;max-width:100%!important;height:100%!important;overflow:hidden;background:#020617}html[data-delivery-shell-theme="dark"],html[data-delivery-shell-theme="dark"] body{background:#0a2f23!important}html[data-delivery-shell-theme="light"],html[data-delivery-shell-theme="light"] body{background:#eef2f7!important}#app{position:fixed!important;inset:0!important;width:100vw!important;max-width:none!important;height:100vh!important;margin:0!important;padding:0!important;border:0;display:block}</style>
+<script src="js/kinto-staff-documents-v1.js?v=20261228-staff-documents"></script>
 </head>
 <body>
 <iframe id="app" title="KINTO"></iframe>
@@ -18,7 +19,7 @@
   const params=new URLSearchParams(location.search),screen=String(params.get('screen')||'').trim().toLowerCase(),target=allowed[screen];
   if(!target){location.replace('login.html?v='+BUILD);return}
   params.delete('screen');if(screen==='world_employee')params.set('orderScope','world');
-  params.set('_v',screen==='employee'?BUILD+'-customer-first1':BUILD);
+  params.set('_v',screen==='employee'||screen==='world_employee'?'20261228-staff-documents':BUILD);
   const qs=params.toString(),frame=document.getElementById('app');
   if(screen==='customer'){location.replace(target+(qs?'?'+qs:''));return}
   frame.src=target+(qs?'?'+qs:'');
