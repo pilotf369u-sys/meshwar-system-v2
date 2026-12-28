@@ -296,9 +296,23 @@ jobs:
             };
             const u=matching(uploads,'cfBundleVersion'), b=matching(builds,'version');
             console.log('Build 9 matching upload records: '+u+'; build records: '+b);
-            if(mode==='preflight' && (u!==0 || b!==0)) {
-              console.log('STOP: Build 9 already exists; no duplicate upload authorized.');
-              process.exitCode=2; return;
+            function isOnlyKnownValidationPlaceholder(records) {
+              if (records.length !== 1) return false;
+              const a=records[0].attributes, s=a.state;
+              return a.cfBundleShortVersionString==='1.0.0' && String(a.cfBundleVersion)==='9' &&
+                a.platform==='IOS' && Date.parse(a.createdDate)===Date.parse('2026-12-28T02:32:58-08:00') &&
+                a.uploadedDate===null && s?.state==='AWAITING_UPLOAD' &&
+                Array.isArray(s.errors) && s.errors.length===0 &&
+                Array.isArray(s.warnings) && s.warnings.length===0;
+            }
+            if(mode==='preflight') {
+              const records=uploads.data.filter(d=>String(d.attributes.cfBundleVersion)==='9');
+              const placeholder=isOnlyKnownValidationPlaceholder(records);
+              if(b!==0 || (u!==0 && !placeholder)) {
+                console.log('STOP: Build 9 may already have been uploaded; no duplicate upload authorized.');
+                process.exitCode=2; return;
+              }
+              if(placeholder) console.log('Only exact prior validation placeholder exists; no binary uploaded.');
             }
             const validBuilds=builds.data.filter(d=>String(d.attributes.version)==='9' && d.attributes.processingState==='VALID' && d.attributes.expired!==true).length;
             const acceptedUploads=uploads.data.filter(d=>{
@@ -371,11 +385,8 @@ jobs:
           PY
           node "$D/asc-check.js" preflight
           ARGS=(--platform ios --apple-id 6852027045 --bundle-id com.shopkinto.ios --bundle-version 9 --bundle-short-version-string 1.0.0 --api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER_ID" --output-format json)
-          rc=0
-          python3 "$D/apple-command.py" "$D" validate xcrun altool --validate-app "$IPA" "${ARGS[@]}" || rc=$?
-          python3 "$D/apple-report.py" "$D" validate "$rc"
-          echo 'Validation returned without reported errors. Checking Apple again before upload.'
-          node "$D/asc-check.js" preflight
+          # Previous Apple validation succeeded and created the exact AWAITING_UPLOAD record.
+          # Do not validate again or manufacture another reservation; upload once only.
           rc=0
           python3 "$D/apple-command.py" "$D" upload xcrun altool --upload-package "$IPA" "${ARGS[@]}" --wait || rc=$?
           report_rc=0
