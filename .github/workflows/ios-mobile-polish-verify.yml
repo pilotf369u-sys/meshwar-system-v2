@@ -32,7 +32,7 @@ jobs:
           xcodebuild -project mobile/ios/KintoPreview.xcodeproj -scheme KintoPreview -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/kinto-mobile-polish" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
           /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$RUNNER_TEMP/kinto-mobile-polish/Build/Products/Release-iphoneos/KintoPreview.app/Info.plist" | grep -x 9
   layout:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
