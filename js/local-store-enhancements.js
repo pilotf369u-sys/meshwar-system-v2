@@ -90,7 +90,7 @@ function priceWithCommission(vendorUsd,store=currentStore){const n=Number(vendor
 function customerPriceUsd(product,store=currentStore){return priceWithCommission(vendorPriceUsd(product),store)}
 function exchangeRate(store=currentStore){const n=Number(store?.exchange_rate??1);return Number.isFinite(n)&&n>0?n:1}
 function targetCurrency(store=currentStore){return String(store?.exchange_target_currency||store?.default_currency||'IQD').trim().toUpperCase()||'IQD'}
-function localFromUsd(usd,store=currentStore){const n=Number(usd);if(!Number.isFinite(n))return null;return targetCurrency(store)==='USD'?n:Math.ceil(n*exchangeRate(store)/250)*250}
+function localFromUsd(usd,store=currentStore){const n=Number(usd);if(!Number.isFinite(n))return null;return (targetCurrency(store)==='USD'?n:Math.ceil(n*exchangeRate(store)/250)*250)+(window.MeshwarLocalPricing?.fixedPriceAddition(store?.fixed_price_addition)||0)}
 function customerLocalPrice(product,store=currentStore){return localFromUsd(customerPriceUsd(product,store),store)}
 function formatInt(v){const n=Number(v);return Number.isFinite(n)?Math.ceil(n).toLocaleString('en-US'):'---'}
 function formatUsd(v){const n=Number(v);return Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:2}):'---'}
@@ -99,7 +99,7 @@ async function loadStoreContext(id){
   const storeId=String(id||'').trim();
   if(!storeId)return;
   const [{data:store,error:se},{data:products,error:pe}]=await Promise.all([
-    sb.from('kinto_local_stores_public_v1').select('id,store_name,commission_rate,default_currency,exchange_rate,exchange_base_currency,exchange_target_currency,status').eq('id',storeId).single(),
+    sb.from('kinto_local_stores_public_v1').select('id,store_name,commission_rate,default_currency,exchange_rate,exchange_base_currency,exchange_target_currency,fixed_price_addition,status').eq('id',storeId).single(),
     sb.from('local_products').select('id,product_name,image_url,description,base_price,discount_price,is_out_of_stock').eq('store_id',storeId).order('created_at',{ascending:false})
   ]);
   if(se)throw se;

@@ -342,7 +342,7 @@
     try {
       const [items, storeResult] = await Promise.all([
         inventory(client, token, storeId),
-        client.from('kinto_local_stores_public_v1').select('commission_rate,exchange_rate').eq('id', storeId).maybeSingle()
+        client.from('kinto_local_stores_public_v1').select('commission_rate,exchange_rate,fixed_price_addition').eq('id', storeId).maybeSingle()
       ]);
       if (storeResult.error) throw storeResult.error;
       if (!valid()) return;

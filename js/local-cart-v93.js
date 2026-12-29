@@ -18,7 +18,7 @@ function currentStoreId(preferred){return String(preferred||window.__KINTO_STORE
 function makeScope(){const user=customerId();return{userId:user,key:`${PREFIX}_${token(user)}`}}
 let scope=makeScope(),state=[],checkoutBusy=false,cloudReady=false,cloudSyncing=false,cloudSaveTimer=null,cloudPollTimer=null,lastCloudUpdatedAt='',cloudDirty=false,cloudRevision=0,cloudRetryTimer=null,cloudServerRevision=null,cloudConflict=false,cloudSavingSnapshot=null,cloudConfirmedItems=[];
 function valid(x){return x&&String(x.store_id||'').trim()&&String(x.product_id||'').trim()&&Number(x.quantity)>0}
-function normalize(input){const q=Math.max(1,Math.floor(Number(input.quantity)||1)),unit=Math.max(0,Number(input.unit_price_local)||0),old=Math.max(0,Number(input.old_unit_price_local)||0);return{store_id:String(input.store_id||'').trim(),store_name:String(input.store_name||'').trim(),product_id:String(input.product_id||'').trim(),product_name:String(input.product_name||'').trim(),image_url:String(input.image_url||input.product_image||''),selected_options:{color:String(input.selected_options?.color||''),size:String(input.selected_options?.size||''),volume:String(input.selected_options?.volume||'')},quantity:q,selected:input.selected!==false,unit_price_local:unit,old_unit_price_local:old||null,currency:String(input.currency||'IQD').trim().toUpperCase()||'IQD',pricing_snapshot:{vendor_price_usd:Number(input.pricing_snapshot?.vendor_price_usd)||0,customer_price_usd:Number(input.pricing_snapshot?.customer_price_usd)||0,exchange_rate:Number(input.pricing_snapshot?.exchange_rate)||0,commission_rate:Number(input.pricing_snapshot?.commission_rate)||0,captured_at:input.pricing_snapshot?.captured_at||new Date().toISOString()}}}
+function normalize(input){const q=Math.max(1,Math.floor(Number(input.quantity)||1)),unit=Math.max(0,Number(input.unit_price_local)||0),old=Math.max(0,Number(input.old_unit_price_local)||0);return{store_id:String(input.store_id||'').trim(),store_name:String(input.store_name||'').trim(),product_id:String(input.product_id||'').trim(),product_name:String(input.product_name||'').trim(),image_url:String(input.image_url||input.product_image||''),selected_options:{color:String(input.selected_options?.color||''),size:String(input.selected_options?.size||''),volume:String(input.selected_options?.volume||'')},quantity:q,selected:input.selected!==false,unit_price_local:unit,old_unit_price_local:old||null,currency:String(input.currency||'IQD').trim().toUpperCase()||'IQD',fixed_price_addition:Math.max(0,Number(input.fixed_price_addition)||0),pricing_snapshot:{vendor_price_usd:Number(input.pricing_snapshot?.vendor_price_usd)||0,customer_price_usd:Number(input.pricing_snapshot?.customer_price_usd)||0,exchange_rate:Number(input.pricing_snapshot?.exchange_rate)||0,commission_rate:Number(input.pricing_snapshot?.commission_rate)||0,captured_at:input.pricing_snapshot?.captured_at||new Date().toISOString()}}}
 function read(key=scope.key){try{const x=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(x)?x.filter(valid).map(normalize):[]}catch{return[]}}
 // V189 cloud-only cart: localStorage is still used by account/session code,
 // but cart content is never read from or written to localStorage.
@@ -96,7 +96,7 @@ if(product){
   const available=stockLimit(product,next.selected_options,state);
   if(next.quantity>available)throw new Error('المتاح للإضافة من هذا الاختيار: '+available);
 }
-const key=itemKey(next),found=state.find(x=>itemKey(x)===key);if(found){found.quantity=Math.max(1,Number(found.quantity)||1)+next.quantity;found.selected=true;found.unit_price_local=next.unit_price_local;found.old_unit_price_local=next.old_unit_price_local;found.pricing_snapshot=next.pricing_snapshot;found.product_name=next.product_name;found.image_url=next.image_url;found.store_name=next.store_name}else state.push(next);save();open();return snapshot()}
+const key=itemKey(next),found=state.find(x=>itemKey(x)===key);if(found){found.quantity=Math.max(1,Number(found.quantity)||1)+next.quantity;found.selected=true;found.unit_price_local=next.unit_price_local;found.old_unit_price_local=next.old_unit_price_local;found.pricing_snapshot=next.pricing_snapshot;found.fixed_price_addition=next.fixed_price_addition;found.product_name=next.product_name;found.image_url=next.image_url;found.store_name=next.store_name}else state.push(next);save();open();return snapshot()}
 async function setQuantity(key,q){
   syncScope();const item=state.find(x=>itemKey(x)===key);if(!item)return;
   const requested=Math.max(1,Math.floor(Number(q)||1));
@@ -228,6 +228,23 @@ async function removeSubmitted(keys){
   alert('تم إنشاء الطلب بنجاح، لكن تعذر تحديث السلة السحابية. يرجى تحديث الصفحة ومراجعة السلة قبل طلب جديد.');
   return false;
 }
+// Reconcile only this new price adjustment; preserve existing cart, stock, payment and ordering behavior.
+async function reconcileFixedPriceAddition(items){
+ const ids=[...new Set(items.map(x=>String(x.store_id)))];
+ if(!ids.every(id=>/^[0-9a-f-]{36}$/i.test(id)))throw Error('تعذر التحقق من أسعار المتاجر.');
+ const rows=await rest('kinto_local_stores_public_v1?select=id,fixed_price_addition&id=in.('+ids.map(encodeURIComponent).join(',')+')');
+ const values=new Map((rows||[]).map(row=>[String(row.id),Math.max(0,Number(row.fixed_price_addition)||0)]));
+ const changed=items.filter(x=>values.has(String(x.store_id))&&values.get(String(x.store_id))!==x.fixed_price_addition);
+ if(!changed.length)return false;
+ for(const x of changed){
+   const current=state.find(y=>itemKey(y)===itemKey(x));if(!current)continue;
+   const amount=values.get(String(x.store_id)),delta=amount-current.fixed_price_addition;
+   current.unit_price_local=Math.max(0,current.unit_price_local+delta);
+   if(current.old_unit_price_local!=null)current.old_unit_price_local=Math.max(0,current.old_unit_price_local+delta);
+   current.fixed_price_addition=amount;
+ }
+ save();return true;
+}
 function buildStores(items){return Object.values(group(items)).map(storeItems=>{const first=storeItems[0]||{},qty=storeItems.reduce((n,x)=>n+Math.max(1,Number(x.quantity)||1),0),sum=subtotal(storeItems);return{store_id:String(first.store_id),store_name:first.store_name||'متجر محلي',item_count:storeItems.length,quantity:qty,subtotal_local:sum,currency:first.currency||'IQD'}})}
 function showConfirmedOrders(customerId,refs){
  if(String(customerId)!==cloudCustomerId())return;
@@ -252,6 +269,7 @@ async function checkout(){
  checkoutBusy=true;render();
  try{
   await validateCheckoutStock(items);
+  if(await reconcileFixedPriceAddition(items)){open();alert('تم تحديث أسعار المنتجات. راجع إجمالي السلة ثم أعد إتمام الطلب.');return {ok:false,priceUpdated:true}}
   const customer=await loadCustomer(scope.userId),submittedKeys=items.map(itemKey),rpcItems=items.map(x=>({store_id:String(x.store_id),product_id:String(x.product_id),selected_options:{...x.selected_options},quantity:Math.max(1,Math.floor(Number(x.quantity)||1))}));
   const paymentMode=typeof window.KintoPaymentP5V1?.getMode==='function'?await window.KintoPaymentP5V1.getMode():'unknown';
   if(paymentMode==='electronic'){

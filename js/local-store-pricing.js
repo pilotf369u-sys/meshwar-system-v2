@@ -12,12 +12,16 @@
     if(!Number.isFinite(v)||v<0)return null;
     return v/(1-commissionFraction(commissionRate));
   }
-  function customerPriceLocal(vendorPrice,commissionRate,exchangeRate){
+  function fixedPriceAddition(value){
+    const n=Number(value??0);
+    return Number.isSafeInteger(n)&&n>=0&&n<=1000000000?n:0;
+  }
+  function customerPriceLocal(vendorPrice,commissionRate,exchangeRate,addition=0){
     const usd=customerPriceUSD(vendorPrice,commissionRate);
     const rate=Number(exchangeRate);
     if(usd===null||!Number.isFinite(rate)||rate<=0)return null;
     const rawLocalPrice=usd*rate;
-    return Math.ceil(rawLocalPrice/250)*250;
+    return Math.ceil(rawLocalPrice/250)*250+fixedPriceAddition(addition);
   }
   function discountPercent(basePrice,discountPrice){
     const base=Number(basePrice),discount=Number(discountPrice);
@@ -57,11 +61,11 @@
       Number(snapshot.commission_rate) === commission &&
       Number(snapshot.exchange_rate) === rate &&
       Number.isFinite(Number(snapshot.customer_price_local))) {
-      return ceilNumber(snapshot.customer_price_local);
+      return ceilNumber(snapshot.customer_price_local)+fixedPriceAddition(store?.fixed_price_addition);
     }
-    return customerPriceLocal(vendor, store?.commission_rate, rate);
+    return customerPriceLocal(vendor, store?.commission_rate, rate, store?.fixed_price_addition);
   }
-  window.MeshwarLocalPricing={ceilNumber,commissionFraction,customerPriceUSD,customerPriceLocal,discountPercent,pricingSnapshot,storefrontPriceIqd};
+  window.MeshwarLocalPricing={fixedPriceAddition,ceilNumber,commissionFraction,customerPriceUSD,customerPriceLocal,discountPercent,pricingSnapshot,storefrontPriceIqd};
 })();
 
 /* PUBLIC_SITE_SETTINGS_CMS_V3 */

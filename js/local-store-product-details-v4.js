@@ -21,8 +21,8 @@
   }
 
   const moneyNumber=v=>{const n=Number(String(v||'').replace(/[^0-9.-]/g,''));return Number.isFinite(n)?n:null};
-  function currentUnitPrice(product,store){const pricing=window.MeshwarLocalPricing,vendor=Number(product?.discount_price??product?.base_price);let unit=Number.isFinite(vendor)?pricing?.customerPriceLocal?.(vendor,store?.commission_rate,store?.exchange_rate):null;if(!Number.isFinite(Number(unit))){const card=[...document.querySelectorAll('.local-v3-card')].find(c=>String(c.dataset.productCard||'')===String(product?.id||''));unit=moneyNumber(card?.querySelector('.local-v3-local')?.textContent)}return Number.isFinite(Number(unit))?Math.ceil(Number(unit)):null}
-  function oldUnitPrice(product,store){const base=Number(product?.base_price),discount=Number(product?.discount_price);if(!Number.isFinite(base)||!Number.isFinite(discount)||discount>=base)return null;const pricing=window.MeshwarLocalPricing;let old=pricing?.customerPriceLocal?.(base,store?.commission_rate,store?.exchange_rate);if(!Number.isFinite(Number(old))){const card=[...document.querySelectorAll('.local-v3-card')].find(c=>String(c.dataset.productCard||'')===String(product?.id||''));old=moneyNumber(card?.querySelector('.local-v3-old')?.textContent)}return Number.isFinite(Number(old))?Math.ceil(Number(old)):null}
+  function currentUnitPrice(product,store){const pricing=window.MeshwarLocalPricing,vendor=Number(product?.discount_price??product?.base_price);let unit=Number.isFinite(vendor)?pricing?.customerPriceLocal?.(vendor,store?.commission_rate,store?.exchange_rate,store?.fixed_price_addition):null;if(!Number.isFinite(Number(unit))){const card=[...document.querySelectorAll('.local-v3-card')].find(c=>String(c.dataset.productCard||'')===String(product?.id||''));unit=moneyNumber(card?.querySelector('.local-v3-local')?.textContent)}return Number.isFinite(Number(unit))?Math.ceil(Number(unit)):null}
+  function oldUnitPrice(product,store){const base=Number(product?.base_price),discount=Number(product?.discount_price);if(!Number.isFinite(base)||!Number.isFinite(discount)||discount>=base)return null;const pricing=window.MeshwarLocalPricing;let old=pricing?.customerPriceLocal?.(base,store?.commission_rate,store?.exchange_rate,store?.fixed_price_addition);if(!Number.isFinite(Number(old))){const card=[...document.querySelectorAll('.local-v3-card')].find(c=>String(c.dataset.productCard||'')===String(product?.id||''));old=moneyNumber(card?.querySelector('.local-v3-old')?.textContent)}return Number.isFinite(Number(old))?Math.ceil(Number(old)):null}
   function labelModalCartCta(){const btn=document.querySelector('#mwLocalProductDetailsModal.open .mw-modal-confirm:not(:disabled)');if(btn)btn.textContent='أضف للسلة'}
 
   async function hydrateStoreContext(productId){
@@ -36,7 +36,7 @@
       storeId=String(product?.store_id||storeId).trim();
     }
     if(!storeId)throw new Error('تعذر تحديد المتجر المرتبط بالمنتج.');
-    const stores=await rest(`kinto_local_stores_public_v1?select=id,store_name,logo_url,commission_rate,exchange_rate,status&id=eq.${encodeURIComponent(storeId)}&limit=1`);
+    const stores=await rest(`kinto_local_stores_public_v1?select=id,store_name,logo_url,commission_rate,exchange_rate,fixed_price_addition,status&id=eq.${encodeURIComponent(storeId)}&limit=1`);
     const store=Array.isArray(stores)?stores[0]:null;
     if(!store)throw new Error('تعذر تحميل بيانات المتجر المرتبط بالمنتج.');
     window.MeshwarLocalStoreV4Context={...context,store};
@@ -75,10 +75,10 @@
     const originalText=confirmBtn.textContent;confirmBtn.disabled=true;confirmBtn.textContent='جاري الإضافة للسلة...';
     try{
       const rows=await rest(`local_products?select=id,store_id,product_name,image_url,base_price,discount_price,options&id=eq.${encodeURIComponent(activeProductId)}&limit=1`),product=Array.isArray(rows)?rows[0]:null;if(!product)throw new Error('تعذر تحميل المنتج المحدد.');
-      let store=window.MeshwarLocalStoreV4Context?.store||null;if(!store||String(store.id)!==String(product.store_id)){const stores=await rest(`kinto_local_stores_public_v1?select=id,store_name,commission_rate,exchange_rate,status&id=eq.${encodeURIComponent(product.store_id)}&limit=1`);store=Array.isArray(stores)?stores[0]:null}if(!store)throw new Error('تعذر تحميل بيانات المتجر.');
+      let store=window.MeshwarLocalStoreV4Context?.store||null;if(!store||String(store.id)!==String(product.store_id)){const stores=await rest(`kinto_local_stores_public_v1?select=id,store_name,commission_rate,exchange_rate,fixed_price_addition,status&id=eq.${encodeURIComponent(product.store_id)}&limit=1`);store=Array.isArray(stores)?stores[0]:null}if(!store)throw new Error('تعذر تحميل بيانات المتجر.');
       const unit=currentUnitPrice(product,store),oldUnit=oldUnitPrice(product,store);if(unit===null)throw new Error('سعر المنتج غير صالح.');
       const cart=await ensureCart(),vendor=Number(product.discount_price??product.base_price),pricing=window.MeshwarLocalPricing;
-      cart.addItem({store_id:String(store.id),store_name:store.store_name||'',product_id:String(product.id),product_name:product.product_name||'',image_url:product.image_url||'',selected_options:selection,quantity,unit_price_local:unit,old_unit_price_local:oldUnit,currency:'IQD',pricing_snapshot:{vendor_price_usd:Number.isFinite(vendor)?vendor:0,customer_price_usd:Number(pricing?.customerPriceUSD?.(vendor,store.commission_rate))||0,exchange_rate:Number(store.exchange_rate)||0,commission_rate:Number(store.commission_rate)||0}});
+      cart.addItem({store_id:String(store.id),store_name:store.store_name||'',product_id:String(product.id),product_name:product.product_name||'',image_url:product.image_url||'',selected_options:selection,quantity,unit_price_local:unit,old_unit_price_local:oldUnit,currency:'IQD',fixed_price_addition:pricing.fixedPriceAddition?.(store.fixed_price_addition)||0,pricing_snapshot:{vendor_price_usd:Number.isFinite(vendor)?vendor:0,customer_price_usd:Number(pricing?.customerPriceUSD?.(vendor,store.commission_rate))||0,exchange_rate:Number(store.exchange_rate)||0,commission_rate:Number(store.commission_rate)||0}});
       modal.classList.remove('open');cart.open?.();
     }catch(err){console.error('V93 modal cart add failed',err);alert('تعذر إضافة المنتج للسلة: '+(err?.message||err));confirmBtn.disabled=false;confirmBtn.textContent=originalText}
   },true);
@@ -169,7 +169,7 @@
       await coreReady;
       if(typeof window.MeshwarStoreCategoriesV9?.initStorefront==='function')await window.MeshwarStoreCategoriesV9.initStorefront(sid);
       if(typeof window.MeshwarLocalStoreGlobalSearchV12?.init==='function')await window.MeshwarLocalStoreGlobalSearchV12.init(sid);
-      const rows=await rest(`kinto_local_stores_public_v1?select=id,store_name,logo_url,specialty,store_type,country,governorate,commission_rate,exchange_rate,status&id=eq.${encodeURIComponent(sid)}&limit=1`);
+      const rows=await rest(`kinto_local_stores_public_v1?select=id,store_name,logo_url,specialty,store_type,country,governorate,commission_rate,exchange_rate,fixed_price_addition,status&id=eq.${encodeURIComponent(sid)}&limit=1`);
       const store=Array.isArray(rows)?rows[0]:null;
       if(!store)return;
       window.MeshwarLocalStoreV4Context={...(window.MeshwarLocalStoreV4Context||{}),store:{...(window.MeshwarLocalStoreV4Context?.store||{}),...store}};
