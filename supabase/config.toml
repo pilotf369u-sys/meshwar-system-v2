@@ -19,3 +19,7 @@ verify_jwt = false
 
 [functions.kinto-transfer-destination-v1]
 verify_jwt = false
+
+# Employee edit uses its own server-verified KINTO admin session and email OTP.
+[functions.kinto-employee-edit]
+verify_jwt = false
