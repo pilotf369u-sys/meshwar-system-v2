@@ -23,3 +23,16 @@ assert.equal(p.storefrontPriceIqd({...product,options:{pricing:snap}},{...store,
 assert.equal(p.pricingSnapshot(15,5,1850,'IQD').customer_price_local,snap.customer_price_local);
 assert.equal(p.customerPriceUSD(18,5),18/.95);
 console.log('15 fixed-price assertions passed');
+
+// Exercise the actual opening request (not just the fallback query in the card module).
+const html=fs.readFileSync(new URL('../store.html',import.meta.url),'utf8');
+const opening=html.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
+const calls=[];
+const fixture={id:'test-store',commission_rate:5,exchange_rate:1850,fixed_price_addition:1000};
+const browser={window:{},location:{search:'?storeId=test-store&productId=test-product'},URLSearchParams,AbortController,setTimeout:()=>0,clearTimeout:()=>{},fetch:async url=>{calls.push(url);const parsed=new URL(url);const fields=parsed.searchParams.get('select').split(',');return {ok:true,json:async()=>parsed.pathname.endsWith('/kinto_local_stores_public_v1')?[Object.fromEntries(fields.filter(f=>f in fixture).map(f=>[f,fixture[f]]))]:[]};}};
+vm.runInNewContext(opening,browser);
+const {data:openingStores}=await browser.window.kintoStoreStart.store;
+assert.equal(openingStores[0].fixed_price_addition,1000);
+assert.equal(p.storefrontPriceIqd({base_price:18},openingStores[0]),36250);
+assert.equal(calls.length,2,'opening still uses exactly two requests');
+console.log('Store opening regression passed');
