@@ -21,7 +21,7 @@
   }
   window.kintoStoreStart={
     id,
-    store:read('kinto_local_stores_public_v1?select=id,store_name,logo_url,country,governorate,store_type,specialty,status,commission_rate,exchange_rate&id=eq.'+encoded+'&status=eq.active&limit=1'),
+    store:read('kinto_local_stores_public_v1?select=id,store_name,logo_url,country,governorate,store_type,specialty,status,commission_rate,exchange_rate,fixed_price_addition&id=eq.'+encoded+'&status=eq.active&limit=1'),
     products:read('local_products?select=id,product_name,image_url,description,base_price,discount_price,stock_quantity,low_stock_threshold,is_out_of_stock,options,barcode,category_id,is_featured,store_id&store_id=eq.'+encoded+'&order=created_at.desc')
   };
   // Reuse the opening read for the search, category and featured indexes.
