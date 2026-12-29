@@ -1,0 +1,23 @@
+name: COD settlement direction isolation
+on:
+  push:
+    branches: [fix/cod-admin-liability-20261229]
+    paths:
+      - 'supabase/migrations/20261229190000_vendor_cod_finance_direction.sql'
+      - 'supabase/rollback/20261229190000_vendor_cod_finance_direction.sql'
+      - 'ci/cod-admin-liability*.cjs'
+      - '.github/workflows/cod-admin-liability.yml'
+permissions:
+  contents: read
+jobs:
+  local-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --prefix /tmp/kinto-cod-tests --no-audit --no-fund @electric-sql/pglite@0.5.8
+      - run: node ci/cod-admin-liability.test.cjs
+      - run: NODE_PATH=/tmp/kinto-cod-tests/node_modules node ci/cod-admin-liability-pg.test.cjs
