@@ -46,12 +46,21 @@ async function storeLoad(p=1){
 async function historyLoad(p=1){
  historyPage=p;try{
  const sb=await client(),{data,error}=await sb.rpc('admin_customer_notices_v415',{p_session_token:token(),p_page:p,p_page_size:8});if(error)throw error;
- $('acnHistory').innerHTML=(data.items||[]).map(n=>'<tr><td>'+esc(n.title)+'<div class="mini">'+esc(n.body)+'</div></td><td>'+esc(n.kind)+'</td><td>'+Number(n.recipients||0)+'</td><td>'+Number(n.read_count||0)+'</td><td>'+esc(new Date(n.created_at).toLocaleString('en-GB'))+'</td><td><button type="button" class="acn-delete" data-id="'+esc(n.id)+'">حذف</button></td></tr>').join('')||'<tr><td colspan="6">لا توجد إشعارات.</td></tr>';
+ $('acnHistory').innerHTML=(data.items||[]).map(n=>'<tr><td>'+esc(n.title)+'<div class="mini">'+esc(n.body)+'</div></td><td>'+esc(n.kind)+'</td><td>'+Number(n.recipients||0)+'</td><td>'+Number(n.read_count||0)+'</td><td>'+esc(new Date(n.created_at).toLocaleString('en-GB'))+'</td><td><button type="button" class="acn-attach" data-id="'+esc(n.id)+'">إرفاق صورة</button> <button type="button" class="acn-delete" data-id="'+esc(n.id)+'">حذف</button></td></tr>').join('')||'<tr><td colspan="6">لا توجد إشعارات.</td></tr>';
  const nav=$('acnHistoryPager');nav.textContent='';
  const prev=document.createElement('button');prev.textContent='السابق';prev.disabled=p<=1;prev.onclick=()=>historyLoad(p-1);
  const span=document.createElement('span');span.textContent=' '+p+' / '+Math.max(1,Math.ceil(Number(data.total||0)/8))+' ';
  const next=document.createElement('button');next.textContent='التالي';next.disabled=p*8>=Number(data.total||0);next.onclick=()=>historyLoad(p+1);nav.append(prev,span,next);
  }catch(e){$('acnMessage').textContent='تعذر تحميل السجل: '+e.message}
+}
+async function attachImage(sb,id,file){
+ const form=new FormData();
+ form.append('action','upload');form.append('session_token',token());form.append('notice_id',id);form.append('file',file,'notice');
+ const {data,error}=await sb.functions.invoke('customer-notice-media-v427',{body:form});
+ if(error||data?.attached!==true){
+  if(error?.context?.status===409)throw Error('توجد صورة مرفقة مسبقاً.');
+  throw Error('تعذّر إرفاق الصورة. تأكد من الاتصال ومن استخدام حساب مرسل التبليغ.');
+ }
 }
 async function send(){
  if(busy)return;const all=$('acnAll').checked,title=$('acnTitle').value.trim(),body=$('acnBody').value.trim(),kind=$('acnKind').value;
@@ -59,15 +68,14 @@ async function send(){
  if(!all&&(!selected.size||selected.size>500))return $('acnMessage').textContent='حدد بين 1 و500 عميل.';
  if($('acnMediaV427')?.files?.length&&!mediaFile)return $('acnMessage').textContent='انتظر تجهيز الصورة أو اختر صورة صالحة.';
  if(!confirm('تأكيد إرسال الإشعار إلى '+(all?'جميع العملاء':selected.size+' عميل')+'؟'))return;
- busy=true;$('acnSend').disabled=true;$('acnMessage').textContent='جاري الإرسال...';
+ const chosen=mediaFile;busy=true;$('acnSend').disabled=true;$('acnMessage').textContent='جاري الإرسال...';
  try{
  const sb=await client(),{data,error}=await sb.rpc('admin_send_customer_notice_v420',{p_session_token:token(),p_request_key:crypto.randomUUID(),p_title:title,p_body:body,p_kind:kind,p_customer_ids:all?null:[...selected.keys()],p_all_customers:all,p_store_ids:[...linkedStores.keys()]});
  if(error)throw error;
  let mediaMessage='';
- if(mediaFile){
-  const form=new FormData();form.append('action','upload');form.append('session_token',token());form.append('notice_id',data.notice_id);form.append('file',mediaFile);
-  const result=await sb.functions.invoke('customer-notice-media-v427',{body:form});
-  if(result.error||result.data?.ok!==true)mediaMessage=' لكن تعذر إرفاق الصورة؛ الإشعار النصي أُرسل بالفعل.';
+ if(chosen){
+  try{await attachImage(sb,data.notice_id,chosen);mediaMessage=' تم إرفاق الصورة.'}
+  catch(e){mediaMessage=' أُرسل النص فقط. '+e.message+' استخدم «إرفاق صورة» من السجل بدون إعادة الإرسال.';alert(mediaMessage)}
  }
  $('acnMessage').textContent='تم الإرسال إلى '+data.recipients+' عميل.'+mediaMessage;
  mediaFile=null;$('acnMediaV427').value='';$('acnMediaPreviewV427').textContent='';selected.clear();linkedStores.clear();$('acnStoreSelectedV420').textContent='المتاجر المحددة: 0';renderPeople();await storeLoad(1);await historyLoad(1);
@@ -95,6 +103,21 @@ window.addEventListener('DOMContentLoaded',()=>{
  });
  $('acnSend')?.addEventListener('click',send);
  $('acnHistory')?.addEventListener('click',async event=>{
+ const attach=event.target.closest('.acn-attach');
+ if(attach&&!busy){
+  const input=document.createElement('input');input.type='file';input.accept='image/jpeg,image/png,image/webp,image/gif';
+  input.onchange=async()=>{
+   const file=input.files[0];if(!file||busy||!confirm('إرفاق الصورة بتبليغ «'+attach.closest('tr').querySelector('td').firstChild.textContent+'» للمستلمين الحاليين؟'))return;
+   busy=true;attach.disabled=true;attach.textContent='جارٍ الرفع…';
+   try{
+    const prepared=await window.KintoNoticeMediaPrepareV424.prepare(file);
+    await attachImage(await client(),attach.dataset.id,prepared);
+    attach.textContent='تم إرفاق الصورة ✓';$('acnMessage').textContent='تم إرفاق الصورة بالتبليغ نفسه.';
+   }catch(e){attach.textContent='إرفاق صورة';attach.disabled=false;alert(e.message)}
+   finally{busy=false}
+  };
+  input.click();return;
+ }
  const button=event.target.closest('.acn-delete');if(!button||busy)return;
  const id=button.dataset.id;
  if(!/^[0-9a-f-]{36}$/i.test(id)||!confirm('حذف هذا الإشعار نهائياً من جميع العملاء وسجل القراءة؟'))return;
