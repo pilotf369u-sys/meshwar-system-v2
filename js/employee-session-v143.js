@@ -22,7 +22,7 @@
     sessionStorage.setItem(STORAGE_KEY,JSON.stringify(session));
     return session;
   }
-  function clear(){sessionStorage.removeItem(STORAGE_KEY)}
+  function clear(){global.KintoWork?.forget('employee');sessionStorage.removeItem(STORAGE_KEY)}
   function rpcUnavailable(error){
     const code=String(error?.code||''),message=String(error?.message||error||'').toLowerCase();
     return code==='PGRST202'||code==='42883'||(message.includes('employee_login_v143')&&message.includes('not find'));
@@ -38,13 +38,13 @@
     const session=read();
     if(!session)throw new Error('EMPLOYEE_SESSION_REQUIRED');
     const {data,error}=await supabase.rpc('employee_session_identity_v143',{p_session_token:session.token});
-    if(error||!data?.ok||!data?.employee){clear();throw error||new Error('EMPLOYEE_SESSION_INVALID')}
+    if(read()?.token!==session.token)throw new Error('SESSION_CHANGED');if(error&&!/EMPLOYEE_SESSION_(INVALID|REQUIRED|EXPIRED|ACTOR_DISABLED|ACTOR_NOT_FOUND)/.test(error.message))throw error;if(error||!data?.ok||!data?.employee){clear();throw error||new Error('EMPLOYEE_SESSION_INVALID')}
     save({...session,employee:data.employee});
     global.document?.documentElement?.classList.remove('employee-auth-pending');
     return data.employee;
   }
   async function logout(supabase){
-    const session=read();
+    const session=read();clear();
     try{if(session?.token&&supabase)await supabase.rpc('employee_logout_v143',{p_session_token:session.token})}finally{clear()}
   }
   global.KintoEmployeeSessionV143=Object.freeze({STORAGE_KEY,read,save,clear,login,identity,logout});
