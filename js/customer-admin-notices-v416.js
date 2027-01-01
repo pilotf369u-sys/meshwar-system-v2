@@ -139,21 +139,56 @@ function row(n){
   });content.append(btn);
  }
  details.append(content);el.append(details);
+ function localMedia(key,value){
+ return new Promise((resolve,reject)=>{
+  const req=indexedDB.open('kinto-notices-25',1);
+  req.onupgradeneeded=()=>req.result.createObjectStore('images');
+  req.onerror=req.onblocked=()=>reject(Error('storage unavailable'));
+  req.onsuccess=()=>{
+   const db=req.result,tx=db.transaction('images',value?'readwrite':'readonly'),items=tx.objectStore('images');
+   const call=value?items.put(value,key):items.get(key);
+   tx.oncomplete=()=>{db.close();resolve(call.result)};
+   tx.onabort=()=>{db.close();reject(tx.error)};
+  };
+ });
+}
  let mediaLoaded=false;
- details.addEventListener('toggle',async()=>{
+ const retry=document.createElement('button');
+ retry.type='button';retry.className='btn-details';retry.textContent='إعادة تحميل المرفق';
+ retry.onclick=()=>{retry.remove();loadMedia()};
+ details.addEventListener('toggle',loadMedia);
+ async function loadMedia(){
   if(!details.open||mediaLoaded||!token())return;
-  mediaLoaded=true;
+  retry.remove();mediaLoaded=true;
   try{
-   const sb=await ensureCustomerPortalSupabase(),form=new FormData();
-   form.append('action','read');form.append('session_token',token());form.append('notice_id',n.id);
+   const active=token(),sb=await ensureCustomerPortalSupabase(),form=new FormData();
+   form.append('action','read');form.append('session_token',active);form.append('notice_id',n.id);
    const {data,error}=await sb.functions.invoke('customer-notice-media-v427',{body:form});
    if(error||data?.ok!==true)throw error||new Error(data?.error||'MEDIA_FAILED');
-   if(data.has_media&&typeof data.url==='string'&&data.url.startsWith('https://')){
-    const img=document.createElement('img');img.alt='صورة الإشعار';img.loading='lazy';img.referrerPolicy='no-referrer';img.style.cssText='display:block;max-width:100%;max-height:380px;width:auto;height:auto;object-fit:contain;border-radius:10px;margin:8px 0';img.src=data.url;
+   if(active!==token())return;
+   let src=data.url?.startsWith('https://')?data.url:'',cacheKey;
+   if(data.version&&data.recipient){
+    cacheKey=JSON.stringify([data.recipient,n.id,data.version]);
+    src=data.src||await localMedia(cacheKey);
+    if(!src){const note=document.createElement('small');note.textContent='انتهت مدة تنزيل الصورة وهي غير محفوظة على هذا الجهاز.';content.append(note);return}
+    if(!/^data:image\/(jpeg|png|webp|gif);base64,/.test(src))throw Error('INVALID_MEDIA');
+   }
+   if(data.has_media&&src&&active===token()){
+
+    const img=document.createElement('img');img.alt='صورة الإشعار';img.loading='eager';img.onerror=()=>{img.remove();mediaLoaded=false;content.append(retry)};img.referrerPolicy='no-referrer';img.style.cssText='display:block;max-width:100%;max-height:380px;width:auto;height:auto;object-fit:contain;border-radius:10px;margin:8px 0';if(cacheKey)img.onload=async()=>{
+      try{
+       if(data.src)await localMedia(cacheKey,src);
+       if(active!==token())return;
+       form.set('action','ack');form.set('version',data.version);
+       await sb.functions.invoke('customer-notice-media-v427',{body:form});
+      }catch{const note=document.createElement('small');note.textContent='تعذر حفظ الصورة على الجهاز.';content.append(note)}
+    };
+    img.src=src;
     content.insertBefore(img,content.children[2]||null);
    }
-  }catch(e){mediaLoaded=false;console.warn('Notice media unavailable',e)}
- });return el;
+   else mediaLoaded=false;
+  }catch(e){mediaLoaded=false;content.append(retry);console.warn('Notice media unavailable',e)}
+ }return el;
 }
 async function load(p=1){
  const t=token(),container=$('notificationsContainer');if(!container||pending)return;
