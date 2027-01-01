@@ -35,6 +35,17 @@ if(saved&&Object.hasOwn(keys,saved.role)){
   }
  }
 }
+// Android 50 treats changed setItem values as logout. Only refresh
+// metadata for the very same validated token and principal.
+function refreshMetadata(role,next){
+ if(!Object.hasOwn(keys,role))return false;
+ const old=read(sessionStorage,keys[role]);
+ const id=x=>role==='vendor'?x?.storeId:x?.employee?.id;
+ if(!old?.token||old.token!==next?.token||!id(old)||String(id(old))!==String(id(next)))return false;
+ if(role==='employee'&&next.employee?.role!==old.employee?.role)return false;
+ sessionStorage[keys[role]]=JSON.stringify(next);
+ return true;
+}
 let busy=false;
 function start(role,sb){
  async function renew(){
@@ -51,7 +62,8 @@ function start(role,sb){
     return;
    }
    if(!data?.id||String(data.id)!==String(role==='vendor'?s.storeId:s.employee?.id)||!Date.parse(data.expires_at))return;
-   put(sessionStorage,keys[role],{...s,expiresAt:data.expires_at});
+   const current=read(sessionStorage,keys[role]);
+   if(!refreshMetadata(role,{...current,expiresAt:data.expires_at}))return;
    remember(role);
   }catch{}finally{busy=false}
  }
@@ -62,5 +74,5 @@ function start(role,sb){
  setInterval(renew,3600000);
  return renew;
 }
-window.KintoWork={start,remember,forget};
+window.KintoWork={start,remember,forget,refreshMetadata};
 })();
