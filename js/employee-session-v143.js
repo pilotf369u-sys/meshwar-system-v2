@@ -39,7 +39,8 @@
     if(!session)throw new Error('EMPLOYEE_SESSION_REQUIRED');
     const {data,error}=await supabase.rpc('employee_session_identity_v143',{p_session_token:session.token});
     if(read()?.token!==session.token)throw new Error('SESSION_CHANGED');if(error&&!/EMPLOYEE_SESSION_(INVALID|REQUIRED|EXPIRED|ACTOR_DISABLED|ACTOR_NOT_FOUND)/.test(error.message))throw error;if(error||!data?.ok||!data?.employee){clear();throw error||new Error('EMPLOYEE_SESSION_INVALID')}
-    save({...session,employee:data.employee});
+    const next={...read(),employee:data.employee};
+    if(!global.KintoWork?.refreshMetadata?.('employee',next))save(next);
     global.document?.documentElement?.classList.remove('employee-auth-pending');
     return data.employee;
   }
