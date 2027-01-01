@@ -48,7 +48,7 @@ async function performSegmentOrdersLoad(){
   const active=session();
   if(!active){runtime.requireSecureLogin?.('انتهت جلسة المتجر الآمنة. سجّل الدخول مجدداً لعرض المنتجات والطلبات.');return}
   try{
-    let rows;
+    let rows,amountRequest;
     if(active){
       const[segmentResult,legacy]=await Promise.all([runtime.sb.rpc('vendor_list_order_segments_v163',{p_session_token:active.token,p_limit:200,p_offset:0}),fetchLegacy(storeId)]);let data=segmentResult.data,error=segmentResult.error;const needsLegacyProjection=!error&&!Array.isArray(data);if(needsLegacyProjection){const legacyResult=await runtime.sb.rpc('vendor_list_order_segments',{p_session_token:active.token,p_limit:200,p_offset:0});data=legacyResult.data;error=legacyResult.error;}
       if(error)throw error;
@@ -56,6 +56,9 @@ async function performSegmentOrdersLoad(){
       const segments=data.map(row=>projectSegment(row,storeId)),segmentOrderIds=new Set(segments.map(o=>String(o._v95OrderId||'')));
       const legacyById=new Map(legacy.map(row=>[String(row.id),row]));
       for(const row of segments){const original=legacyById.get(String(row._v95OrderId));row._v66CampaignId=parse(original?.details).deal_campaign_id||null}
+      rows=[...segments,...legacy.filter(o=>o._v95Source==='legacy-local'||(o._v95Source==='legacy-global'&&o._v94Paid&&!segmentOrderIds.has(String(o.id))))];
+      amountRequest=Promise.resolve(runtime.loadVendorOrderGoodsAmounts?.(rows,active.token));
+      amountRequest.catch(()=>{}); // Shipping can fail before the join below.
       const missingLocations=segments.filter(row=>!row.customer_location.label);
       const locationRequest=missingLocations.length&&!needsLegacyProjection?loadSegmentLocations(active.token):null;
       if(segments.length){
@@ -81,7 +84,6 @@ async function performSegmentOrdersLoad(){
           row.customer_location=location?.label?location:readOrderLocation(legacyById.get(String(row._v95OrderId)));
         }
       }
-      rows=[...segments,...legacy.filter(o=>o._v95Source==='legacy-local'||(o._v95Source==='legacy-global'&&o._v94Paid&&!segmentOrderIds.has(String(o.id))))];
     }else{
       rows=await fetchLegacy(storeId);
       if(rows.some(o=>o._v95Source==='legacy-global')){
@@ -89,8 +91,8 @@ async function performSegmentOrdersLoad(){
         return;
       }
     }
-    await runtime.loadVendorOrderGoodsAmounts?.(rows,active.token);
-    if(session()?.token!==active.token)return;
+    await (amountRequest ?? runtime.loadVendorOrderGoodsAmounts?.(rows,active.token));
+    if(session()?.token!==active.token||String(runtime.getStore()?.id)!==storeId)return;
     runtime.setOrders(rows);renderOrders();runtime.renderFinance();runtime.renderStats();window.MeshwarVendorOrderStatusContrastV18?.decorateStatuses(window);
   }catch(e){
     if(session()?.token!==active.token||String(runtime.getStore()?.id)!==storeId)return;
@@ -128,7 +130,27 @@ async function checkConfirmedOrders(){
   }catch(e){console.warn('Vendor order refresh check failed',e)}
   finally{probing=false}
 }
-setInterval(checkConfirmedOrders,15000);
+const ordersVisible=()=>document.getElementById('vendorTab-orders')?.classList.contains('active');
+let lastCheck=0,lastTap;
+setInterval(()=>{
+  if(document.hidden||!navigator.onLine)return;
+  const now=Date.now();
+  if(now-lastCheck<(ordersVisible()?4000:15000))return;
+  lastCheck=now;
+  checkConfirmedOrders();
+},1000);
+// Android 50 records taps even when orders is already selected.
+// Read local state only. Refresh once without opening a modal or changing tabs.
+setInterval(()=>{
+  const taps=window.__kintoTapState;
+  if(!taps||document.hidden||!navigator.onLine)return;
+  const event=Object.keys(taps).pop();
+  if(!event||event===lastTap||!ordersVisible()||!session()?.token||!runtime.getStore()?.id)return;
+  if(document.activeElement?.matches('#ordersBody input,#ordersBody select,#ordersBody textarea'))return;
+  lastTap=event;
+  lastCheck=Date.now();
+  loadSegmentOrders();
+},400);
 // The parent already refreshes on focus and visibility changes.
 window.addEventListener('online',checkConfirmedOrders);
 window.addEventListener('pageshow',e=>{if(e.persisted)checkConfirmedOrders()});
