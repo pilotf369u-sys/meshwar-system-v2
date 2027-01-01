@@ -28,5 +28,45 @@ function mount(key,options){
   state.set(key,{...previous,...options,page:options.reset?1:(previous.page||1),pageSize:Math.max(1,Number(options.pageSize)||8)});
   paint(key);
 }
+
+// Android 50 calls the details function synchronously during a notification tap.
+function focusPushOrder(index){
+  const order=currentCustomerOrdersGlobal[index];
+  if(!order||typeof switchCustomerTab!=='function')return false;
+  const code=String(order.order_code||order.id).trim();
+  for(const [key,tab] of [['activeOrders','activeOrders'],['historyOrders','orderHistory']]){
+    const cfg=state.get(key);
+    const box=document.getElementById(cfg?.containerId||key+'TableBody');
+    const button=document.querySelector('.tabs-nav [data-tab="'+tab+'"]');
+    if(!box||!button)continue;
+    const rows=Array.from(box.rows).filter(row=>!row.querySelector('.empty-state'));
+    const pos=rows.findIndex(row=>row.cells[0]?.querySelector('b')?.textContent.trim()===code);
+    if(pos<0)continue;
+    window.closeCustomerOrderDetails?.();
+    switchCustomerTab(tab,button);
+    if(cfg){
+      cfg.page=1+Math.floor(pos/cfg.pageSize);
+      paint(key);
+    }
+    const row=rows[pos];
+    requestAnimationFrame(()=>{
+      if(!row.isConnected||row.hidden||!document.getElementById(tab)?.classList.contains('active'))return;
+      row.scrollIntoView({block:'center',behavior:'instant'});
+      row.animate?.([{outline:'3px solid #e4b947',outlineOffset:'-3px'},{outline:'3px solid transparent',outlineOffset:'-3px'}],4000);
+    });
+    return true;
+  }
+  return false;
+}
+const manualDetails=window.openCustomerOrderDetails;
+if(typeof manualDetails==='function'){
+  window.openCustomerOrderDetails=function(index,...args){
+    if(window.__kintoTapState&&Object.values(window.__kintoTapState).includes('pending')){
+      if(!focusPushOrder(index))throw new Error('Waiting for customer order rows');
+      return;
+    }
+    return manualDetails.call(this,index,...args);
+  };
+}
 window.KintoCustomerPagination={mount,refresh:paint};
 })();
